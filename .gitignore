@@ -1,0 +1,63 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+secrets.*
+credentials.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Generated artifacts
+sessions/
+outputs/
+reports/generated/
+validation/generated/
+tmp/
+cache/
+
+# Large media and model artifacts
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.pt
+*.onnx
+*.engine
+
+# Keep intentionally committed tiny fixtures
+!tests/fixtures/**/*.mp4
+!tests/fixtures/**/*.json
+!tests/fixtures/**/*.csv
+
+# Planning, private, and document material
+*.md
+*.pdf
+*.doc
+*.docx
+.agent/
+docs/
+AGENTS.md
+
+# Historical backups
+app_backup_before_ball_hoop.py
+src_backup_before_ball_hoop/
