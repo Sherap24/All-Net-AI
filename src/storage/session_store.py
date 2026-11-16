@@ -86,6 +86,11 @@ class SessionStore:
         df.to_csv(out, index=False)
         return out
 
+    def save_shot_review(self, df: pd.DataFrame) -> Path:
+        out = self.session_dir / "shot_review.csv"
+        df.to_csv(out, index=False)
+        return out
+
     def save_metrics(self, metrics: Dict[str, Any]) -> Path:
         out = self.session_dir / "metrics.json"
         with open(out, "w", encoding="utf-8") as f:

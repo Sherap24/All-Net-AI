@@ -1,4 +1,4 @@
-"""Ball and hoop/rim detection: YOLO, orange HSV fallback, manual hoop config."""
+"""Ball and hoop/rim detection: YOLO, HSV fallbacks, manual hoop config."""
 
 from __future__ import annotations
 
@@ -194,6 +194,8 @@ def detect_ball_and_hoop(
 ORANGE_BALL_MIN_SCORE = 0.52
 ORANGE_BALL_MIN_CIRCULARITY = 0.62
 ORANGE_BALL_MIN_MASK_DENSITY = 0.28
+AUTO_RIM_MIN_SCORE = 0.58
+AUTO_RIM_MIN_MASK_DENSITY = 0.20
 
 
 def _shoulder_y_from_context(context: Optional[Dict[str, Any]]) -> Optional[float]:
@@ -300,6 +302,14 @@ def detect_orange_ball_fallback(
         x, y, bw, bh = cv2.boundingRect(cnt)
         if bw < 6 or bh < 6:
             continue
+        edge_margin = max(2, int(round(min(w, h) * 0.006)))
+        if (
+            x <= edge_margin
+            or y <= edge_margin
+            or x + bw >= w - edge_margin
+            or y + bh >= h - edge_margin
+        ):
+            continue
         aspect = bw / max(bh, 1)
         if aspect < 0.72 or aspect > 1.38:
             continue
@@ -400,6 +410,182 @@ def detect_backboard_fallback(
     return best
 
 
+def _clip_box(
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    frame_w: int,
+    frame_h: int,
+) -> Optional[Tuple[float, float, float, float]]:
+    x1 = max(0.0, min(float(frame_w - 1), x1))
+    y1 = max(0.0, min(float(frame_h - 1), y1))
+    x2 = max(0.0, min(float(frame_w - 1), x2))
+    y2 = max(0.0, min(float(frame_h - 1), y2))
+    if x2 <= x1 or y2 <= y1:
+        return None
+    return x1, y1, x2, y2
+
+
+def _expand_rim_line_to_hoop_box(
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+    frame_w: int,
+    frame_h: int,
+) -> Optional[Tuple[float, float, float, float]]:
+    """
+    Convert a visible rim-line candidate into the broad hoop box expected downstream.
+
+    The make/miss code derives an inner scoring zone from a broad hoop region, so
+    this expansion keeps the existing contract while the visual cue is rim-like.
+    """
+    rim_w = max(float(width), 1.0)
+    rim_h = max(float(height), frame_h * 0.012)
+    cx = float(x) + rim_w / 2.0
+    cy = float(y) + rim_h / 2.0
+
+    hoop_w = max(rim_w / 0.44, rim_w + frame_w * 0.035)
+    hoop_h = max(hoop_w * 0.72, rim_h / 0.20, frame_h * 0.09)
+    hoop_w = min(hoop_w, frame_w * 0.38)
+    hoop_h = min(hoop_h, frame_h * 0.30)
+
+    x1 = cx - hoop_w / 2.0
+    x2 = cx + hoop_w / 2.0
+    y1 = cy - hoop_h * 0.43
+    y2 = y1 + hoop_h
+    return _clip_box(x1, y1, x2, y2, frame_w, frame_h)
+
+
+def _rim_color_mask(frame: np.ndarray) -> np.ndarray:
+    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+    orange = cv2.inRange(
+        hsv,
+        np.array([3, 80, 70], dtype=np.uint8),
+        np.array([28, 255, 255], dtype=np.uint8),
+    )
+    red_low = cv2.inRange(
+        hsv,
+        np.array([0, 70, 60], dtype=np.uint8),
+        np.array([8, 255, 255], dtype=np.uint8),
+    )
+    red_high = cv2.inRange(
+        hsv,
+        np.array([170, 70, 60], dtype=np.uint8),
+        np.array([180, 255, 255], dtype=np.uint8),
+    )
+    mask = cv2.bitwise_or(orange, cv2.bitwise_or(red_low, red_high))
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 3))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel, iterations=1)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=2)
+    return mask
+
+
+def detect_rim_fallback(
+    frame: np.ndarray,
+    frame_index: int,
+    time_sec: float,
+    context: Optional[Dict[str, Any]] = None,
+    min_score: float = AUTO_RIM_MIN_SCORE,
+) -> Optional[Dict[str, Any]]:
+    """
+    Conservative colored-rim detector for controlled footage without a YOLO model.
+
+    It looks for a horizontal orange/red rim-like contour in the upper/mid frame
+    and returns a broad hoop-region detection only when the composite score is
+    strong enough. Prefer no detection over a plausible-but-weak false positive.
+    """
+    frame_h, frame_w = frame.shape[:2]
+    mask = _rim_color_mask(frame)
+    shoulder_y = _shoulder_y_from_context(context)
+    upper_limit = int(frame_h * 0.45)
+    if shoulder_y is not None:
+        upper_limit = min(upper_limit, int(shoulder_y + frame_h * 0.04))
+    mask[upper_limit:, :] = 0
+
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not contours:
+        return None
+
+    frame_area = frame_h * frame_w
+    min_w = max(18.0, frame_w * 0.035)
+    max_w = frame_w * 0.15
+    min_h = max(3.0, frame_h * 0.006)
+    max_h = frame_h * 0.075
+    best: Optional[Dict[str, Any]] = None
+    best_score = 0.0
+
+    for cnt in contours:
+        area = cv2.contourArea(cnt)
+        if area < frame_area * 0.000025 or area > frame_area * 0.008:
+            continue
+        x, y, bw, bh = cv2.boundingRect(cnt)
+        if bw < min_w or bw > max_w or bh < min_h or bh > max_h:
+            continue
+        cy = y + bh / 2.0
+        if cy < frame_h * 0.04 or cy > upper_limit:
+            continue
+        if shoulder_y is not None and cy > shoulder_y + frame_h * 0.02:
+            continue
+        aspect = bw / max(bh, 1)
+        if aspect < 2.4 or aspect > 8.5:
+            continue
+
+        roi = mask[y : y + bh, x : x + bw]
+        mask_density = float(np.count_nonzero(roi)) / max(roi.size, 1)
+        if mask_density < AUTO_RIM_MIN_MASK_DENSITY:
+            continue
+
+        rect_area = max(float(bw * bh), 1.0)
+        extent = min(1.0, area / rect_area)
+        aspect_score = float(np.exp(-abs(np.log(aspect / 4.0))))
+        density_score = min(1.0, mask_density / 0.48)
+        width_target = max(frame_w * 0.08, 1.0)
+        width_score = float(np.exp(-abs(np.log((bw + 1.0) / (width_target + 1.0)))))
+        position_score = 1.0 - min(1.0, abs((cy / frame_h) - 0.32) / 0.42)
+        context_score = 0.0
+        if shoulder_y is not None:
+            context_score = min(1.0, max(0.0, (shoulder_y - cy) / (frame_h * 0.22)))
+
+        score = (
+            aspect_score * 0.30
+            + density_score * 0.27
+            + width_score * 0.20
+            + extent * 0.10
+            + position_score * 0.08
+            + context_score * 0.05
+        )
+        if score < min_score or score <= best_score:
+            continue
+
+        hoop_box = _expand_rim_line_to_hoop_box(
+            float(x), float(y), float(bw), float(bh), frame_w, frame_h
+        )
+        if hoop_box is None:
+            continue
+        if (
+            hoop_box[0] <= 1.0
+            or hoop_box[1] <= 1.0
+            or hoop_box[2] >= frame_w - 2.0
+            or hoop_box[3] >= frame_h - 2.0
+        ):
+            continue
+        best_score = score
+        best = _bbox_to_detection(
+            frame_index,
+            time_sec,
+            "hoop",
+            min(0.88, score),
+            hoop_box[0],
+            hoop_box[1],
+            hoop_box[2],
+            hoop_box[3],
+        )
+
+    return best
+
+
 def manual_hoop_detection(
     manual_box: Dict[str, float],
     frame_index: int,
@@ -427,6 +613,7 @@ def detect_frame_all(
     conf_threshold: float = 0.25,
     use_orange_fallback: bool = True,
     manual_hoop_box: Optional[Dict[str, float]] = None,
+    use_auto_rim_fallback: bool = True,
     use_backboard_fallback: bool = False,
     ball_context: Optional[Dict[str, Any]] = None,
 ) -> Tuple[List[Dict[str, Any]], str, str]:
@@ -435,7 +622,7 @@ def detect_frame_all(
 
     Returns (detections, ball_method_note, hoop_method_note) for session tracking.
     ball_method / hoop_method values: yolo, orange_hsv_fallback, manual_config,
-    backboard_fallback, none.
+    auto_rim_fallback, backboard_fallback, none.
     """
     detections: List[Dict[str, Any]] = []
     ball_method = "none"
@@ -469,6 +656,11 @@ def detect_frame_all(
     if manual_hoop_box is not None:
         detections.append(manual_hoop_detection(manual_hoop_box, frame_index, time_sec))
         hoop_method = "manual_config"
+    elif not has_hoop_like and use_auto_rim_fallback:
+        rim = detect_rim_fallback(frame, frame_index, time_sec, context=ctx)
+        if rim is not None:
+            detections.append(rim)
+            hoop_method = "auto_rim_fallback"
     elif not has_hoop_like and use_backboard_fallback:
         bb = detect_backboard_fallback(frame, frame_index, time_sec)
         if bb is not None:
@@ -534,6 +726,12 @@ def resolve_session_detection_methods(
         hoop = "manual_config"
     elif hoop_methods_seen == {"yolo"}:
         hoop = "yolo"
+    elif "auto_rim_fallback" in hoop_methods_seen:
+        hoop = (
+            "auto_rim_fallback"
+            if hoop_methods_seen <= {"auto_rim_fallback"}
+            else "+".join(sorted(hoop_methods_seen))
+        )
     elif "backboard_fallback" in hoop_methods_seen:
         hoop = "backboard_fallback"
     else:

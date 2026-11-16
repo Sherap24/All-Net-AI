@@ -139,6 +139,12 @@ def build_summary_text(
         lines.append(
             "  Note: orange HSV fallback used for ball (prototype; may fail in bad lighting)."
         )
+    if metrics.get("hoop_detection_method") == "auto_rim_fallback":
+        lines.append(
+            "  Note: automatic rim fallback used for hoop (heuristic; inspect alignment)."
+        )
+    if metrics.get("auto_rim_detection_note"):
+        lines.append(f"  {metrics.get('auto_rim_detection_note')}")
     lines.append(
         f"  Valid ball track points:     {metrics.get('valid_ball_track_points', 0)}"
     )
@@ -194,7 +200,7 @@ def build_summary_text(
         [
             "",
             "  Validation checklist:",
-            "    [ ] Check manual hoop box alignment on debug frames / annotated video.",
+            "    [ ] Check detected or manual hoop box alignment on debug frames / annotated video.",
             "    [ ] Check rim/scoring zone (inner dashed box) aligns with rim opening.",
             "    [ ] Check ball boxes during each shot window.",
             "    [ ] Check per-shot debug_shots/*.jpg — track should link release to hoop.",

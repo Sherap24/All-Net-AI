@@ -27,6 +27,7 @@ from src.analysis.pose_metrics import compute_session_metrics
 from src.analysis.shot_detector import ShotDetector, group_shot_candidates
 from src.input.video_capture import frames_from_bytes
 from src.reporting.plots import plot_movement_path
+from src.reporting.shot_review import build_shot_review_table, export_shot_review_clips
 from src.reporting.session_report import write_summary_report
 from src.storage.calibration_profiles import (
     list_profiles,
@@ -41,6 +42,10 @@ from src.vision.ball_hoop_detector import (
     save_ball_hoop_detections,
 )
 from src.vision.debug_frames import export_shot_debug_frames, export_shot_outcome_debug_images
+from src.vision.hoop_selection import (
+    detections_for_outcome_with_selected_hoop,
+    select_detected_hoop_box,
+)
 from src.vision.hoop_zones import resolve_rim_scoring_zone
 from src.vision.overlay_renderer import OverlayRenderer
 
@@ -72,6 +77,7 @@ MANUAL_HOOP_BOX: Optional[Dict[str, float]] = None
 
 DEFAULT_MODEL_PATH = ROOT / "models" / "basketball_yolo.pt"
 USE_ORANGE_BALL_FALLBACK = True
+USE_AUTO_RIM_FALLBACK = True
 USE_BACKBOARD_FALLBACK = False
 SHOW_DEBUG_OVERLAYS_DEFAULT = False
 SHOT_WINDOW_PRE_SEC = 0.5
@@ -159,6 +165,7 @@ def _ball_context_for_frame(
         ctx["in_shot_window"] = 1.0
     return ctx
 
+
 st.set_page_config(
     page_title="Basketball All Net AI",
     page_icon="🏀",
@@ -181,6 +188,7 @@ def process_video(
     ball_conf_threshold: float = 0.25,
     manual_hoop_box: Optional[Dict[str, float]] = None,
     manual_rim_zone: Optional[Dict[str, float]] = None,
+    use_auto_rim_fallback: bool = True,
     show_debug_overlays: bool = False,
 ):
     """Run the full analysis pipeline on a frame iterator."""
@@ -234,6 +242,7 @@ def process_video(
                 conf_threshold=ball_conf_threshold,
                 use_orange_fallback=USE_ORANGE_BALL_FALLBACK,
                 manual_hoop_box=manual_hoop_box,
+                use_auto_rim_fallback=use_auto_rim_fallback,
                 use_backboard_fallback=USE_BACKBOARD_FALLBACK,
                 ball_context=ball_context,
             )
@@ -277,6 +286,21 @@ def process_video(
         )
 
         detections_df = pd.DataFrame(ball_hoop_detections)
+        pose_df = pd.DataFrame(pose_rows)
+        resolved_hoop_box = manual_hoop_box or select_detected_hoop_box(
+            detections_df,
+            pose_df,
+            grouped_attempts,
+            frame_w,
+            frame_h,
+        )
+        outcome_detections_df = detections_for_outcome_with_selected_hoop(
+            detections_df,
+            resolved_hoop_box,
+            grouped_attempts,
+            metadata.fps,
+            hoop_detection_method,
+        )
         ball_tracks_df = track_ball(
             detections_df,
             metadata.fps,
@@ -288,12 +312,11 @@ def process_video(
             track_stats["rejected_ball_jumps"] = int(
                 ball_tracks_df.attrs["rejected_ball_jumps"]
             )
-        pose_df = pd.DataFrame(pose_rows)
         shots_df = pd.DataFrame([g.to_dict() for g in grouped_attempts])
         outcomes_df = detect_shot_outcomes(
             shots_df,
             ball_tracks_df,
-            detections_df,
+            outcome_detections_df,
             metadata.fps,
             manual_hoop_box=manual_hoop_box,
             hoop_detection_method=hoop_detection_method,
@@ -330,8 +353,8 @@ def process_video(
                 secondary = "Shot motion candidate"
 
             rim_zone = (
-                resolve_rim_scoring_zone(manual_hoop_box, manual_rim_zone)
-                if manual_hoop_box
+                resolve_rim_scoring_zone(resolved_hoop_box, manual_rim_zone)
+                if resolved_hoop_box
                 else None
             )
             annotated = renderer.draw(
@@ -341,7 +364,7 @@ def process_video(
                 label=" | ".join(label_parts) if label_parts else None,
                 secondary_label=secondary,
                 detections=detections_by_frame.get(frame_index),
-                hoop_box=manual_hoop_box,
+                hoop_box=resolved_hoop_box,
                 rim_zone=rim_zone,
                 show_debug_overlays=show_debug_overlays,
             )
@@ -385,6 +408,7 @@ def process_video(
             "track_stats": track_stats,
             "manual_hoop_box": manual_hoop_box,
             "manual_rim_zone": manual_rim_zone,
+            "resolved_hoop_box": resolved_hoop_box,
             "frames_buffer": frames_buffer,
             "detections_by_frame": detections_by_frame,
             "debug_frames": [],
@@ -435,8 +459,26 @@ def save_session_results(pipeline_result, metadata, store: SessionStore):
     manual_rim = pipeline_result.get("manual_rim_zone")
     if manual_rim:
         metrics_dict["manual_rim_zone"] = manual_rim
+    if (
+        pipeline_result.get("hoop_detection_method") == "auto_rim_fallback"
+        and pipeline_result.get("resolved_hoop_box")
+    ):
+        auto_hoop = pipeline_result["resolved_hoop_box"]
+        metrics_dict["auto_hoop_box"] = {
+            key: float(auto_hoop[key])
+            for key in ("x1", "y1", "x2", "y2")
+            if key in auto_hoop
+        }
+        for key in ("confidence", "selection_score", "support_count", "raw_hoop_detections"):
+            if key in auto_hoop:
+                metrics_dict[f"auto_hoop_{key}"] = round(float(auto_hoop[key]), 4)
+        metrics_dict["auto_rim_detection_note"] = (
+            "Auto rim fallback used a conservative colored-rim heuristic with "
+            "session-level cluster selection. "
+            "Inspect overlays and debug frames before trusting outcomes."
+        )
     metrics_dict["outcome_limitations"] = (
-        "Orange HSV ball detection and manual hoop boxes are heuristic. "
+        "Orange HSV ball detection, auto rim fallback, and manual hoop boxes are heuristic. "
         "Outcomes remain estimates; uncertain is preferred over wrong."
     )
     metrics_dict["make_miss_detection_note"] = (
@@ -472,12 +514,16 @@ def save_session_results(pipeline_result, metadata, store: SessionStore):
         dest = store.path_for("annotated_video.mp4")
         dest.write_bytes(Path(src_video).read_bytes())
 
+    debug_hoop_box = (
+        pipeline_result.get("manual_hoop_box")
+        or pipeline_result.get("resolved_hoop_box")
+    )
     debug_paths = export_shot_debug_frames(
         pipeline_result.get("frames_buffer") or [],
         grouped,
         pipeline_result.get("detections_by_frame") or {},
         store.path,
-        manual_hoop_box=pipeline_result.get("manual_hoop_box"),
+        manual_hoop_box=debug_hoop_box,
         manual_rim_zone=pipeline_result.get("manual_rim_zone"),
         pose_rows=pd.DataFrame(pipeline_result["pose_rows"]),
         shot_indices=[1, 4, 7] if len(grouped) >= 7 else None,
@@ -489,12 +535,32 @@ def save_session_results(pipeline_result, metadata, store: SessionStore):
         pipeline_result.get("ball_tracks_df"),
         pipeline_result.get("detections_by_frame") or {},
         store.path,
-        manual_hoop_box=pipeline_result.get("manual_hoop_box"),
+        manual_hoop_box=debug_hoop_box,
         manual_rim_zone=pipeline_result.get("manual_rim_zone"),
         pose_rows=pd.DataFrame(pipeline_result["pose_rows"]),
     )
     pipeline_result["debug_frames"] = debug_paths
     pipeline_result["outcome_debug_frames"] = outcome_debug_paths
+    shot_review_df = build_shot_review_table(
+        grouped,
+        outcomes_df,
+        metadata.fps,
+        total_frames=len(pipeline_result.get("frames_buffer") or []),
+    )
+    store.save_shot_review(shot_review_df)
+    shot_review_paths = export_shot_review_clips(
+        pipeline_result.get("frames_buffer") or [],
+        pipeline_result.get("poses") or [],
+        grouped,
+        outcomes_df,
+        pipeline_result.get("detections_by_frame") or {},
+        store.path,
+        metadata.fps,
+        manual_hoop_box=debug_hoop_box,
+        manual_rim_zone=pipeline_result.get("manual_rim_zone"),
+    )
+    pipeline_result["shot_review_df"] = shot_review_df
+    pipeline_result["shot_review_paths"] = shot_review_paths
 
     return store
 
@@ -529,6 +595,10 @@ ball_conf_threshold = st.sidebar.slider(
     max_value=0.8,
     value=0.25,
     step=0.05,
+)
+use_auto_rim_fallback = st.sidebar.checkbox(
+    "Use automatic rim fallback",
+    value=USE_AUTO_RIM_FALLBACK,
 )
 st.sidebar.subheader("Manual hoop box")
 use_manual_hoop_sidebar = st.sidebar.checkbox(
@@ -639,7 +709,10 @@ if active_manual_hoop:
                 f"–({derived['x2']:.0f},{derived['y2']:.0f})"
             )
 else:
-    st.sidebar.info("No manual hoop box — outcomes need YOLO hoop or sidebar config.")
+    if use_auto_rim_fallback:
+        st.sidebar.info("Manual hoop off; automatic rim fallback will be attempted.")
+    else:
+        st.sidebar.info("No manual hoop box; outcomes need YOLO hoop or sidebar config.")
 
 uploaded = None
 if source_mode == "Upload video":
@@ -668,7 +741,7 @@ if not run:
         1. Pose tracking + persistent HUD  
         2. Grouped estimated shot attempts (pose heuristic)  
         3. Ball detection (YOLO or orange HSV fallback)  
-        4. Hoop region (YOLO or `MANUAL_HOOP_BOX` in app.py)  
+        4. Hoop region (YOLO, automatic rim fallback, or manual box)  
         5. Automatic make/miss/uncertain estimates  
 
         Upload footage and click **Run analysis**.
@@ -717,6 +790,7 @@ try:
         ball_conf_threshold=ball_conf_threshold,
         manual_hoop_box=active_manual_hoop,
         manual_rim_zone=active_manual_rim,
+        use_auto_rim_fallback=use_auto_rim_fallback,
         show_debug_overlays=show_debug_overlays,
     )
 
@@ -729,6 +803,8 @@ try:
     form_summary = result.get("form_summary") or {}
     form_df = result.get("form_metrics")
     outcomes_df = result.get("outcomes_df")
+    shot_review_df = result.get("shot_review_df")
+    shot_review_paths = result.get("shot_review_paths") or []
 
     col1, col2, col3, col4 = st.columns(4)
     col1.metric("Frames", metrics["frames_processed"])
@@ -774,6 +850,33 @@ try:
         st.subheader("Shot outcomes (automatic estimates)")
         st.dataframe(outcomes_df, use_container_width=True, hide_index=True)
 
+    if shot_review_df is not None and not shot_review_df.empty:
+        st.subheader("Shot review clips")
+        review_options = {
+            f"Shot #{int(row.shot_id)} ({row.estimated_outcome or 'pending'})": int(row.shot_id)
+            for row in shot_review_df.itertuples()
+        }
+        selected_review = st.selectbox(
+            "Review a detected shot",
+            options=list(review_options.keys()),
+        )
+        selected_shot_id = review_options[selected_review]
+        selected_row = shot_review_df.loc[
+            shot_review_df["shot_id"] == selected_shot_id
+        ]
+        if not selected_row.empty:
+            st.dataframe(selected_row, use_container_width=True, hide_index=True)
+        selected_clip = next(
+            (
+                path
+                for path in shot_review_paths
+                if Path(path).stem == f"shot_{selected_shot_id:03d}"
+            ),
+            None,
+        )
+        if selected_clip and Path(selected_clip).exists():
+            st.video(str(selected_clip))
+
     if result.get("outcome_debug_frames"):
         st.subheader("Per-shot outcome debug")
         ocols = st.columns(min(4, len(result["outcome_debug_frames"])))
@@ -816,6 +919,7 @@ try:
         "ball_hoop_detections.csv",
         "ball_tracks.csv",
         "shot_outcomes.csv",
+        "shot_review.csv",
         "debug_frame_shot_001.jpg",
         "debug_frame_shot_004.jpg",
         "debug_frame_shot_007.jpg",
@@ -825,6 +929,15 @@ try:
         fp = store.path_for(name)
         if fp.exists():
             st.download_button(f"Download {name}", fp.read_bytes(), file_name=name)
+    if shot_review_paths:
+        for clip_path in shot_review_paths:
+            clip_path = Path(clip_path)
+            if clip_path.exists():
+                st.download_button(
+                    f"Download {clip_path.name}",
+                    clip_path.read_bytes(),
+                    file_name=clip_path.name,
+                )
 
 except ValueError as e:
     st.error(f"Video error: {e}")
