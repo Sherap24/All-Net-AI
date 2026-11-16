@@ -125,6 +125,10 @@ def build_summary_text(
         lines.append(
             f"  Hoop calibration status:     {metrics.get('hoop_calibration_status')}"
         )
+    if metrics.get("hoop_confirmation_note"):
+        lines.append(
+            f"  Hoop confirmation:           {metrics.get('hoop_confirmation_note')}"
+        )
     if metrics.get("auto_hoop_selection_reason"):
         lines.append(
             f"  Automatic hoop selection:    {metrics.get('auto_hoop_selection_reason')}"

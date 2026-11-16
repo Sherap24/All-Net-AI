@@ -30,7 +30,9 @@ MAX_RELEASE_POINTS_INSIDE_SHARE = 0.5
 CALIBRATION_MANUAL = "manual_confirmed"
 CALIBRATION_AUTO_UNCONFIRMED = "automatic_estimate_unconfirmed"
 CALIBRATION_AUTO_REJECTED = "automatic_estimate_rejected"
+CALIBRATION_AUTO_CONFIRMED = "automatic_estimate_user_confirmed"
 CALIBRATION_DETECTOR_UNCONFIRMED = "detector_estimate_unconfirmed"
+CALIBRATION_DETECTOR_CONFIRMED = "detector_estimate_user_confirmed"
 CALIBRATION_NONE = "none"
 
 STATUS_ACCEPTED = "accepted_unconfirmed"
@@ -241,18 +243,39 @@ def resolve_hoop_calibration_status(
     manual_hoop_box: Optional[Dict[str, float]],
     hoop_detection_method: str,
     selection: Optional[HoopSelection],
+    user_confirmed: bool = False,
 ) -> str:
-    """Label how the hoop used for outcomes was established."""
+    """
+    Label how the hoop used for outcomes was established.
+
+    An automatic or detector hoop becomes ``*_user_confirmed`` only when the
+    user explicitly confirmed it for this run (``user_confirmed``).
+    """
     if manual_hoop_box is not None:
         return CALIBRATION_MANUAL
     method = hoop_detection_method or "none"
     if "auto_rim_fallback" in method:
         if selection is not None and selection.box is not None:
-            return CALIBRATION_AUTO_UNCONFIRMED
+            return CALIBRATION_AUTO_CONFIRMED if user_confirmed else CALIBRATION_AUTO_UNCONFIRMED
         return CALIBRATION_AUTO_REJECTED
     if method == "none":
         return CALIBRATION_NONE
-    return CALIBRATION_DETECTOR_UNCONFIRMED
+    return CALIBRATION_DETECTOR_CONFIRMED if user_confirmed else CALIBRATION_DETECTOR_UNCONFIRMED
+
+
+def hoop_confirmation_block_reason(calibration_status: str) -> Optional[str]:
+    """
+    Reason outcomes must stay uncertain because the hoop was never confirmed.
+
+    Only a manual box or an automatic/detector hoop the user explicitly
+    confirmed may produce made/missed outcomes.
+    """
+    if calibration_status in (CALIBRATION_AUTO_UNCONFIRMED, CALIBRATION_DETECTOR_UNCONFIRMED):
+        return (
+            "automatic hoop calibration not confirmed by user; review the hoop "
+            "overlay, then confirm it or enter a manual hoop box"
+        )
+    return None
 
 
 def detections_for_outcome_with_selected_hoop(

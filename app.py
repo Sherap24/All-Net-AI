@@ -45,6 +45,7 @@ from src.vision.debug_frames import export_shot_debug_frames, export_shot_outcom
 from src.vision.hoop_selection import (
     CALIBRATION_AUTO_REJECTED,
     detections_for_outcome_with_selected_hoop,
+    hoop_confirmation_block_reason,
     evaluate_auto_hoop_selection,
     resolve_hoop_calibration_status,
 )
@@ -192,6 +193,7 @@ def process_video(
     manual_rim_zone: Optional[Dict[str, float]] = None,
     use_auto_rim_fallback: bool = True,
     show_debug_overlays: bool = False,
+    auto_hoop_confirmed: bool = False,
 ):
     """Run the full analysis pipeline on a frame iterator."""
     tracker = PoseTracker()
@@ -302,18 +304,21 @@ def process_video(
             auto_hoop_selection.box if auto_hoop_selection is not None else None
         )
         hoop_calibration_status = resolve_hoop_calibration_status(
-            manual_hoop_box, hoop_detection_method, auto_hoop_selection
+            manual_hoop_box,
+            hoop_detection_method,
+            auto_hoop_selection,
+            user_confirmed=auto_hoop_confirmed,
         )
         hoop_unavailable_reason = (
             auto_hoop_selection.reason
             if hoop_calibration_status == CALIBRATION_AUTO_REJECTED
             and auto_hoop_selection is not None
-            else None
+            else hoop_confirmation_block_reason(hoop_calibration_status)
         )
         outcomes_enabled = (
             ball_detection_method != "none"
             and hoop_detection_method != "none"
-            and hoop_calibration_status != CALIBRATION_AUTO_REJECTED
+            and hoop_unavailable_reason is None
         )
         outcome_detections_df = detections_for_outcome_with_selected_hoop(
             detections_df,
@@ -486,6 +491,11 @@ def save_session_results(pipeline_result, metadata, store: SessionStore):
     metrics_dict["hoop_calibration_status"] = pipeline_result.get(
         "hoop_calibration_status", "none"
     )
+    confirmation_block = hoop_confirmation_block_reason(
+        metrics_dict["hoop_calibration_status"]
+    )
+    if confirmation_block:
+        metrics_dict["hoop_confirmation_note"] = confirmation_block
     auto_selection = pipeline_result.get("auto_hoop_selection")
     if auto_selection is not None:
         metrics_dict["auto_hoop_selection_status"] = auto_selection.status
@@ -637,6 +647,15 @@ ball_conf_threshold = st.sidebar.slider(
 use_auto_rim_fallback = st.sidebar.checkbox(
     "Use automatic rim fallback",
     value=USE_AUTO_RIM_FALLBACK,
+)
+auto_hoop_confirmed = st.sidebar.checkbox(
+    "I reviewed the automatic hoop overlay and confirm it is correct",
+    value=False,
+    help=(
+        "Without a manual hoop box, make/miss outcomes stay uncertain until you "
+        "confirm the automatic hoop. Run once, check the overlay, then tick this "
+        "and run again."
+    ),
 )
 st.sidebar.subheader("Manual hoop box")
 use_manual_hoop_sidebar = st.sidebar.checkbox(
@@ -830,6 +849,7 @@ try:
         manual_rim_zone=active_manual_rim,
         use_auto_rim_fallback=use_auto_rim_fallback,
         show_debug_overlays=show_debug_overlays,
+        auto_hoop_confirmed=auto_hoop_confirmed,
     )
 
     store = SessionStore(base_dir=ROOT / "sessions")
@@ -863,6 +883,10 @@ try:
         o3.metric("Uncertain", metrics.get("uncertain_outcomes", 0))
         o4.metric("Est. FG%", "N/A")
 
+    if metrics.get("hoop_confirmation_note"):
+        st.warning(
+            "Outcomes are uncertain: " + str(metrics["hoop_confirmation_note"]) + "."
+        )
     if metrics.get("hoop_calibration_status") == CALIBRATION_AUTO_REJECTED:
         st.warning(
             "No validated hoop: "

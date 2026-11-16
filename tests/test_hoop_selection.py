@@ -239,3 +239,64 @@ def test_release_points_fall_back_to_other_wrist():
     result = evaluate_auto_hoop_selection(dets, pose, attempts, FRAME_W, FRAME_H, FPS)
     assert result.diagnostics["release_points_checked"] == 3
     assert result.box is None
+
+
+def test_unconfirmed_automatic_hoop_cannot_produce_made_or_missed():
+    # A clean straight-through path with an accepted but UNCONFIRMED automatic
+    # hoop must stay uncertain; once the user confirms it, the same evidence
+    # is allowed to produce made. Manual boxes are unaffected.
+    from outcome_helpers import HOOP_BOX, STRAIGHT_THROUGH, ball_detections, densify
+    from src.analysis.ball_tracker import track_ball
+    from src.vision.hoop_selection import (
+        CALIBRATION_AUTO_CONFIRMED,
+        hoop_confirmation_block_reason,
+    )
+
+    balls = ball_detections(densify(STRAIGHT_THROUGH))
+    tracks = track_ball(balls, 30.0, frame_size=(FRAME_W, FRAME_H))
+    shots = pd.DataFrame(
+        [{"shot_id": 1, "start_frame": 95, "peak_frame": 100, "end_frame": 112, "shooting_side": "right"}]
+    )
+    pose = _pose_at([(100, 400.0, 200.0)])
+    hoop_rows = pd.DataFrame(
+        _hoop_rows(472.5, 117.5, 40, start_frame=0, step=1, w=85, h=95)
+    )
+    dets = pd.concat([balls, hoop_rows], ignore_index=True)
+    selection = evaluate_auto_hoop_selection(
+        hoop_rows, pose, [_Attempt(1, 100, "right", 95, 112)], FRAME_W, FRAME_H, 10.0
+    )
+    assert selection.box is not None  # accepted, but still only an estimate
+
+    def run(confirmed):
+        status = resolve_hoop_calibration_status(
+            None, "auto_rim_fallback", selection, user_confirmed=confirmed
+        )
+        reason = hoop_confirmation_block_reason(status)
+        outcome_dets = detections_for_outcome_with_selected_hoop(
+            dets, selection.box, [_Attempt(1, 100, "right", 95, 112)], 30.0, "auto_rim_fallback"
+        )
+        row = detect_shot_outcomes(
+            shots, tracks, outcome_dets, 30.0,
+            hoop_detection_method="auto_rim_fallback",
+            ball_detection_method="orange_hsv_fallback",
+            pose_df=pose, hoop_unavailable_reason=reason,
+        ).iloc[0]
+        return status, reason, row
+
+    status, reason, row = run(confirmed=False)
+    assert status == CALIBRATION_AUTO_UNCONFIRMED
+    assert reason is not None
+    assert row["outcome"] == "uncertain"
+    assert "not confirmed by user" in row["make_miss_reason"]
+
+    status, reason, row = run(confirmed=True)
+    assert status == CALIBRATION_AUTO_CONFIRMED
+    assert reason is None
+    assert row["outcome"] == "made", row["make_miss_reason"]
+
+    assert (
+        hoop_confirmation_block_reason(
+            resolve_hoop_calibration_status(HOOP_BOX, "manual_config", None)
+        )
+        is None
+    )
