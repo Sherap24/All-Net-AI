@@ -5,6 +5,7 @@ Run: streamlit run app.py
 
 from __future__ import annotations
 
+import hashlib
 import sys
 import tempfile
 from pathlib import Path
@@ -45,7 +46,10 @@ from src.vision.debug_frames import export_shot_debug_frames, export_shot_outcom
 from src.vision.hoop_selection import (
     CALIBRATION_AUTO_REJECTED,
     detections_for_outcome_with_selected_hoop,
+    STALE_CONFIRMATION_REASON,
+    confirmation_applies,
     hoop_confirmation_block_reason,
+    hoop_review_fingerprint,
     evaluate_auto_hoop_selection,
     resolve_hoop_calibration_status,
 )
@@ -194,6 +198,8 @@ def process_video(
     use_auto_rim_fallback: bool = True,
     show_debug_overlays: bool = False,
     auto_hoop_confirmed: bool = False,
+    video_id: Optional[str] = None,
+    reviewed_hoop: Optional[Dict[str, object]] = None,
 ):
     """Run the full analysis pipeline on a frame iterator."""
     tracker = PoseTracker()
@@ -303,11 +309,19 @@ def process_video(
         resolved_hoop_box = manual_hoop_box or (
             auto_hoop_selection.box if auto_hoop_selection is not None else None
         )
+        # A confirmation only counts for the video and hoop the user reviewed.
+        hoop_review = hoop_review_fingerprint(
+            video_id, hoop_detection_method, resolved_hoop_box
+        )
+        confirmation_applied = bool(
+            auto_hoop_confirmed and confirmation_applies(reviewed_hoop, hoop_review)
+        )
+        stale_confirmation = bool(auto_hoop_confirmed and not confirmation_applied)
         hoop_calibration_status = resolve_hoop_calibration_status(
             manual_hoop_box,
             hoop_detection_method,
             auto_hoop_selection,
-            user_confirmed=auto_hoop_confirmed,
+            user_confirmed=confirmation_applied,
         )
         hoop_unavailable_reason = (
             auto_hoop_selection.reason
@@ -315,6 +329,8 @@ def process_video(
             and auto_hoop_selection is not None
             else hoop_confirmation_block_reason(hoop_calibration_status)
         )
+        if stale_confirmation and hoop_unavailable_reason is not None:
+            hoop_unavailable_reason = STALE_CONFIRMATION_REASON + "; " + hoop_unavailable_reason
         outcomes_enabled = (
             ball_detection_method != "none"
             and hoop_detection_method != "none"
@@ -437,6 +453,8 @@ def process_video(
             "manual_rim_zone": manual_rim_zone,
             "resolved_hoop_box": resolved_hoop_box,
             "hoop_calibration_status": hoop_calibration_status,
+            "hoop_review": hoop_review,
+            "stale_hoop_confirmation": stale_confirmation,
             "auto_hoop_selection": auto_hoop_selection,
             "frames_buffer": frames_buffer,
             "detections_by_frame": detections_by_frame,
@@ -495,7 +513,10 @@ def save_session_results(pipeline_result, metadata, store: SessionStore):
         metrics_dict["hoop_calibration_status"]
     )
     if confirmation_block:
+        if pipeline_result.get("stale_hoop_confirmation"):
+            confirmation_block = STALE_CONFIRMATION_REASON + "; " + confirmation_block
         metrics_dict["hoop_confirmation_note"] = confirmation_block
+    metrics_dict["hoop_review"] = pipeline_result.get("hoop_review")
     auto_selection = pipeline_result.get("auto_hoop_selection")
     if auto_selection is not None:
         metrics_dict["auto_hoop_selection_status"] = auto_selection.status
@@ -651,6 +672,7 @@ use_auto_rim_fallback = st.sidebar.checkbox(
 auto_hoop_confirmed = st.sidebar.checkbox(
     "I reviewed the automatic hoop overlay and confirm it is correct",
     value=False,
+    key=f"auto_hoop_confirmed_{st.session_state.get('hoop_confirm_epoch', 0)}",
     help=(
         "Without a manual hoop box, make/miss outcomes stay uncertain until you "
         "confirm the automatic hoop. Run once, check the overlay, then tick this "
@@ -816,11 +838,13 @@ status = st.empty()
 try:
     if source_mode == "Upload video":
         video_bytes = uploaded.read()
+        current_video_id = hashlib.sha256(video_bytes).hexdigest()
         metadata, frame_iter = frames_from_bytes(video_bytes, max_frames=max_frames_val)
         st.session_state["cal_frame_w"] = metadata.width
         st.session_state["cal_frame_h"] = metadata.height
     elif "webcam_frame" in st.session_state:
         frame = st.session_state["webcam_frame"]
+        current_video_id = hashlib.sha256(frame.tobytes()).hexdigest()
         h, w = frame.shape[:2]
 
         class _Meta:
@@ -850,7 +874,16 @@ try:
         use_auto_rim_fallback=use_auto_rim_fallback,
         show_debug_overlays=show_debug_overlays,
         auto_hoop_confirmed=auto_hoop_confirmed,
+        video_id=current_video_id,
+        reviewed_hoop=st.session_state.get("reviewed_hoop"),
     )
+    # Remember which video + hoop the user just saw; a later confirmation
+    # applies only to that pair. A stale tick is cleared by changing the
+    # checkbox key so a fresh, deliberate confirmation is required.
+    if result.get("hoop_review") is not None:
+        st.session_state["reviewed_hoop"] = result["hoop_review"]
+    if result.get("stale_hoop_confirmation"):
+        st.session_state["hoop_confirm_epoch"] = st.session_state.get("hoop_confirm_epoch", 0) + 1
 
     store = SessionStore(base_dir=ROOT / "sessions")
     save_session_results(result, metadata, store)

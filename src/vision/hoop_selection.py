@@ -263,6 +263,52 @@ def resolve_hoop_calibration_status(
     return CALIBRATION_DETECTOR_CONFIRMED if user_confirmed else CALIBRATION_DETECTOR_UNCONFIRMED
 
 
+def hoop_review_fingerprint(
+    video_id: Optional[str],
+    hoop_detection_method: str,
+    hoop_box: Optional[Dict[str, float]],
+) -> Dict[str, object]:
+    """
+    Identify exactly what the user reviewed: the video and the hoop estimate.
+
+    A confirmation is only meaningful for this pair, so it is compared against
+    the fingerprint of the run the user actually looked at.
+    """
+    box = None
+    if hoop_box is not None:
+        box = [int(round(float(hoop_box[k]))) for k in ("x1", "y1", "x2", "y2")]
+    return {
+        "video_id": video_id,
+        "hoop_detection_method": hoop_detection_method or "none",
+        "box": box,
+    }
+
+
+STALE_CONFIRMATION_REASON = (
+    "hoop confirmation does not apply to this video or hoop configuration; "
+    "it was given for a different review. Review the new overlay, confirm it, "
+    "and run again"
+)
+
+
+def confirmation_applies(
+    reviewed: Optional[Dict[str, object]],
+    current: Dict[str, object],
+    box_tolerance_px: int = 2,
+) -> bool:
+    """True only when the confirmed review matches the current video and hoop."""
+    if not reviewed or not current:
+        return False
+    if reviewed.get("video_id") is None or reviewed.get("video_id") != current.get("video_id"):
+        return False
+    if reviewed.get("hoop_detection_method") != current.get("hoop_detection_method"):
+        return False
+    rb, cb = reviewed.get("box"), current.get("box")
+    if rb is None or cb is None:
+        return rb is None and cb is None
+    return all(abs(int(a) - int(b)) <= box_tolerance_px for a, b in zip(rb, cb))
+
+
 def hoop_confirmation_block_reason(calibration_status: str) -> Optional[str]:
     """
     Reason outcomes must stay uncertain because the hoop was never confirmed.

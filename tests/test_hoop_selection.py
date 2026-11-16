@@ -300,3 +300,59 @@ def test_unconfirmed_automatic_hoop_cannot_produce_made_or_missed():
         )
         is None
     )
+
+
+def test_confirmation_applies_only_to_the_reviewed_video_and_hoop():
+    # A confirmation given for one video/hoop must not carry over to another
+    # video, a moved hoop estimate, or a different hoop method: the outcome
+    # gate has to stay closed (uncertain) until the new overlay is reviewed.
+    from src.vision.hoop_selection import (
+        CALIBRATION_AUTO_CONFIRMED,
+        confirmation_applies,
+        hoop_confirmation_block_reason,
+        hoop_review_fingerprint,
+    )
+
+    box = {"x1": 430.0, "y1": 70.0, "x2": 515.0, "y2": 165.0}
+    reviewed = hoop_review_fingerprint("video-a", "auto_rim_fallback", box)
+
+    assert confirmation_applies(reviewed, hoop_review_fingerprint("video-a", "auto_rim_fallback", box))
+    # Sub-pixel/1px jitter of the same estimate is still the same hoop.
+    nudged = {k: v + 1 for k, v in box.items()}
+    assert confirmation_applies(reviewed, hoop_review_fingerprint("video-a", "auto_rim_fallback", nudged))
+
+    moved = {k: v + 40 for k, v in box.items()}
+    stale_cases = [
+        hoop_review_fingerprint("video-b", "auto_rim_fallback", box),  # different video
+        hoop_review_fingerprint("video-a", "auto_rim_fallback", moved),  # hoop moved
+        hoop_review_fingerprint("video-a", "auto_rim_fallback", None),  # estimate gone
+        hoop_review_fingerprint("video-a", "yolo", box),  # different method
+    ]
+    for current in stale_cases:
+        assert not confirmation_applies(reviewed, current)
+    assert not confirmation_applies(None, reviewed)  # nothing was reviewed
+    assert not confirmation_applies(hoop_review_fingerprint(None, "auto_rim_fallback", box), reviewed)
+
+    # A stale tick resolves to the unconfirmed status, so outcomes stay uncertain.
+    selection = _accepted_selection(box)
+    ticked = True
+    for current in stale_cases[:2]:
+        applied = ticked and confirmation_applies(reviewed, current)
+        status = resolve_hoop_calibration_status(
+            None, "auto_rim_fallback", selection, user_confirmed=applied
+        )
+        assert status == CALIBRATION_AUTO_UNCONFIRMED
+        assert "not confirmed by user" in hoop_confirmation_block_reason(status)
+    applied = ticked and confirmation_applies(
+        reviewed, hoop_review_fingerprint("video-a", "auto_rim_fallback", box)
+    )
+    assert (
+        resolve_hoop_calibration_status(None, "auto_rim_fallback", selection, user_confirmed=applied)
+        == CALIBRATION_AUTO_CONFIRMED
+    )
+
+
+def _accepted_selection(box):
+    from src.vision.hoop_selection import HoopSelection
+
+    return HoopSelection(box=dict(box), status="accepted", reason="test", diagnostics={})
