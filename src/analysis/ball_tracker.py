@@ -60,7 +60,19 @@ def _spatially_plausible(
 
 
 def summarize_ball_tracks(tracks: pd.DataFrame) -> Dict[str, Any]:
-    """Aggregate ball track quality stats for metrics/reporting."""
+    """
+    Aggregate ball track quality stats for metrics/reporting.
+
+    Each count is the number of ``ball_tracks.csv`` rows with the matching
+    flag, so the summary reconciles with the saved rows:
+
+    - ``valid_ball_track_points``: rows with ``track_valid == 1`` (observed,
+      accepted detections).
+    - ``interpolated_ball_track_points``: rows with ``interpolated == 1``
+      (gap-filled positions; never observed).
+    - ``rejected_ball_jumps``: rows with ``rejected_jump == 1`` (frames whose
+      observed detection was rejected as a physically implausible jump).
+    """
     if tracks.empty:
         rejected = 0
         if hasattr(tracks, "attrs"):
@@ -94,6 +106,14 @@ def track_ball(
 
     Keeps highest-confidence ball per frame, fills short gaps (default <=3 frames)
     only when spatially plausible, and rejects impossible jumps.
+
+    Row semantics (one row per frame):
+
+    - observed: ``track_valid=1, interpolated=0, rejected_jump=0``
+    - interpolated: ``track_valid=0, interpolated=1`` (``rejected_jump=1`` when
+      the frame also had a detection that was rejected)
+    - rejected only: ``track_valid=0, interpolated=0, rejected_jump=1``; cx/cy
+      are the rejected detection's position, kept as raw evidence
     """
     max_gap_frames = min(max(1, max_gap_frames), MAX_ALLOWED_GAP_FRAMES)
     if detections.empty or "class_name" not in detections.columns:
@@ -117,7 +137,7 @@ def track_ball(
         return _empty_tracks_df()
 
     accepted: Dict[int, Dict[str, Any]] = {}
-    rejected_jumps = 0
+    rejected: Dict[int, Dict[str, Any]] = {}
     last_fi: Optional[int] = None
     last_cx: Optional[float] = None
     last_cy: Optional[float] = None
@@ -131,7 +151,7 @@ def track_ball(
             if gap > 0 and not _spatially_plausible(
                 cx, cy, last_cx, last_cy, gap, fps, frame_w, frame_h
             ):
-                rejected_jumps += 1
+                rejected[fi] = row
                 continue
         accepted[fi] = {
             **row,
@@ -177,6 +197,22 @@ def track_ball(
                 "_rejected_jump": 0,
             }
 
+    # Record every rejected detection on its own frame so the row flags
+    # reconcile with the summary count. If the frame was gap-filled the row
+    # keeps the interpolated position; otherwise it keeps the rejected
+    # detection's position as raw evidence. Either way it is never track_valid.
+    for rfi, rrow in rejected.items():
+        if rfi in filled:
+            filled[rfi]["_rejected_jump"] = 1
+        else:
+            rconf = float(rrow.get("confidence", 0))
+            filled[rfi] = {
+                **rrow,
+                "_source_confidence": rconf,
+                "_rejected_jump": 1,
+                "_rejected_only": True,
+            }
+
     track_rows: List[Dict[str, Any]] = []
     prev: Optional[Dict[str, Any]] = None
     conf_window: List[float] = []
@@ -187,10 +223,33 @@ def track_ball(
         time_sec = fi / fps if fps > 0 else 0.0
         src_conf = float(row.get("_source_confidence", row.get("confidence", 0)))
         interpolated = bool(row.get("_interpolated", False))
+        rejected_only = bool(row.get("_rejected_only", False))
 
         dx = dy = np.nan
         speed = np.nan
         v_vel = np.nan
+        if rejected_only:
+            # Not part of the track: no motion values, no effect on smoothing
+            # or on the motion of later points.
+            track_rows.append(
+                {
+                    "frame_index": fi,
+                    "time_sec": round(time_sec, 3),
+                    "cx": round(cx, 2),
+                    "cy": round(cy, 2),
+                    "confidence": round(src_conf, 4),
+                    "dx": np.nan,
+                    "dy": np.nan,
+                    "speed_px_per_frame": np.nan,
+                    "vertical_velocity_px_per_frame": np.nan,
+                    "interpolated": 0,
+                    "track_valid": 0,
+                    "rejected_jump": 1,
+                    "source_detection_confidence": round(src_conf, 4),
+                    "smoothed_confidence": np.nan,
+                }
+            )
+            continue
         if prev is not None:
             dfi = fi - int(prev["frame_index"])
             if dfi > 0:
@@ -231,8 +290,8 @@ def track_ball(
         prev = {"frame_index": fi, "cx": cx, "cy": cy}
 
     df = pd.DataFrame(track_rows)
-    if rejected_jumps > 0 and not df.empty:
-        df.attrs["rejected_ball_jumps"] = rejected_jumps
+    if rejected and not df.empty:
+        df.attrs["rejected_ball_jumps"] = len(rejected)
     return df
 
 

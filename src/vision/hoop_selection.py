@@ -1,16 +1,56 @@
-"""Select a session-level hoop box from noisy automatic hoop detections."""
+"""Select a session-level hoop box from noisy automatic hoop detections.
+
+An automatic hoop is only ever an *estimate*. The selector returns a box only
+when the detections themselves support one location: a single cluster must
+dominate the session's hoop detections, persist over time, be spatially
+stable, and not sit on the shooter's release points. When that evidence is
+missing it returns no hoop, so outcomes stay ``uncertain`` instead of being
+computed against a guessed location.
+"""
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
 
-import numpy as np
 import pandas as pd
+
+AUTO_HOOP_CLASSES = ("hoop", "rim", "basket")
+# Everything the outcome logic would treat as a hoop location.
+OUTCOME_HOOP_LIKE_CLASSES = ("hoop", "rim", "basket", "backboard")
+
+# Evidence gates for accepting an automatic hoop estimate.
+MIN_SUPPORT_DETECTIONS = 12
+MIN_SUPPORT_SHARE = 0.60
+MIN_DISTINCT_SECONDS = 3
+MAX_CENTER_IQR_FRACTION = 0.35
+MAX_RELEASE_POINTS_INSIDE_SHARE = 0.5
+
+# How the hoop location used for outcomes was established.
+CALIBRATION_MANUAL = "manual_confirmed"
+CALIBRATION_AUTO_UNCONFIRMED = "automatic_estimate_unconfirmed"
+CALIBRATION_AUTO_REJECTED = "automatic_estimate_rejected"
+CALIBRATION_DETECTOR_UNCONFIRMED = "detector_estimate_unconfirmed"
+CALIBRATION_NONE = "none"
+
+STATUS_ACCEPTED = "accepted_unconfirmed"
+STATUS_REJECTED = "rejected"
+STATUS_NO_DETECTIONS = "no_detections"
+
+
+@dataclass
+class HoopSelection:
+    """Outcome of automatic hoop selection for one session."""
+
+    box: Optional[Dict[str, float]]
+    status: str
+    reason: str
+    diagnostics: Dict[str, Any] = field(default_factory=dict)
 
 
 def release_points_from_pose(pose_df: pd.DataFrame, grouped_attempts) -> List[Dict[str, float]]:
     points: List[Dict[str, float]] = []
-    if pose_df.empty or not grouped_attempts:
+    if pose_df is None or pose_df.empty or not grouped_attempts:
         return points
     for attempt in grouped_attempts:
         release_frame = int(attempt.peak_frame)
@@ -21,6 +61,10 @@ def release_points_from_pose(pose_df: pd.DataFrame, grouped_attempts) -> List[Di
         side = attempt.shooting_side if attempt.shooting_side in ("left", "right") else "right"
         wx = row.get(f"{side}_wrist_x")
         wy = row.get(f"{side}_wrist_y")
+        if pd.isna(wx) or pd.isna(wy):
+            other = "left" if side == "right" else "right"
+            wx = row.get(f"{other}_wrist_x")
+            wy = row.get(f"{other}_wrist_y")
         if pd.isna(wx) or pd.isna(wy):
             continue
         points.append(
@@ -37,7 +81,7 @@ def release_points_from_pose(pose_df: pd.DataFrame, grouped_attempts) -> List[Di
 def _hoop_detection_clusters(hoops: pd.DataFrame, frame_w: int) -> List[pd.DataFrame]:
     clusters: List[List[int]] = []
     max_dist = max(55.0, frame_w * 0.085)
-    sorted_hoops = hoops.sort_values("confidence", ascending=False)
+    sorted_hoops = hoops.sort_values("confidence", ascending=False, kind="mergesort")
     for idx, row in sorted_hoops.iterrows():
         cx = float(row["cx"])
         cy = float(row["cy"])
@@ -58,81 +102,157 @@ def _hoop_detection_clusters(hoops: pd.DataFrame, frame_w: int) -> List[pd.DataF
     return [hoops.loc[members].copy() for members in clusters]
 
 
-def score_hoop_cluster(
-    cluster: pd.DataFrame,
-    release_points: List[Dict[str, float]],
+def _iqr(series: pd.Series) -> float:
+    return float(series.quantile(0.75) - series.quantile(0.25))
+
+
+def _distinct_seconds(cluster: pd.DataFrame, fps: Optional[float]) -> int:
+    rate = float(fps) if fps and fps > 0 else 30.0
+    return int((cluster["frame_index"].astype(float) // rate).nunique())
+
+
+def evaluate_auto_hoop_selection(
+    detections_df: pd.DataFrame,
+    pose_df: Optional[pd.DataFrame],
+    grouped_attempts,
     frame_w: int,
     frame_h: int,
-) -> float:
-    cx = float(cluster["cx"].median())
-    cy = float(cluster["cy"].median())
-    width = float(cluster["width"].median())
-    confidence = float(cluster["confidence"].mean())
-    count_score = min(1.0, len(cluster) / 12.0)
-    conf_score = min(1.0, max(0.0, confidence))
-    size_score = 1.0 - min(1.0, abs(width - frame_w * 0.09) / max(frame_w * 0.12, 1.0))
-    position_score = 1.0 - min(1.0, abs((cy / max(frame_h, 1)) - 0.34) / 0.34)
+    fps: Optional[float] = None,
+) -> HoopSelection:
+    """
+    Decide whether automatic hoop detections support one session-level hoop box.
 
-    geometry_score = 0.45
-    distance_score = 0.45
-    if release_points:
-        margin = frame_w * 0.035
-        right = sum(1 for pt in release_points if cx > pt["x"] + margin)
-        left = sum(1 for pt in release_points if cx < pt["x"] - margin)
-        geometry_score = max(right, left) / len(release_points)
+    Returns a ``HoopSelection`` whose ``box`` is ``None`` unless every evidence
+    gate passes. An accepted box is still an unconfirmed automatic estimate and
+    is labelled as such (``calibration_status``).
+    """
+    if (
+        detections_df is None
+        or detections_df.empty
+        or "class_name" not in detections_df.columns
+    ):
+        return HoopSelection(None, STATUS_NO_DETECTIONS, "no automatic hoop detections")
+    hoops = detections_df[
+        detections_df["class_name"].str.lower().isin(AUTO_HOOP_CLASSES)
+    ].copy()
+    total = len(hoops)
+    if total == 0:
+        return HoopSelection(None, STATUS_NO_DETECTIONS, "no automatic hoop detections")
 
-        distances = [abs(cx - pt["x"]) for pt in release_points]
-        median_dist = float(pd.Series(distances).median())
-        ideal_dist = max(35.0, frame_w * 0.085)
-        distance_score = float(
-            np.exp(-abs(np.log((median_dist + 1.0) / (ideal_dist + 1.0))))
+    clusters = _hoop_detection_clusters(hoops, frame_w)
+    clusters.sort(key=len, reverse=True)
+    top = clusters[0]
+    support = len(top)
+    share = support / total
+    runner_up = len(clusters[1]) if len(clusters) > 1 else 0
+    seconds = _distinct_seconds(top, fps)
+    width = float(top["width"].median())
+    height = float(top["height"].median())
+    box = {
+        "x1": float(top["x1"].median()),
+        "y1": float(top["y1"].median()),
+        "x2": float(top["x2"].median()),
+        "y2": float(top["y2"].median()),
+    }
+    release_points = release_points_from_pose(pose_df, grouped_attempts)
+    inside = sum(
+        1
+        for pt in release_points
+        if box["x1"] <= pt["x"] <= box["x2"] and box["y1"] <= pt["y"] <= box["y2"]
+    )
+    inside_share = inside / len(release_points) if release_points else 0.0
+    diagnostics: Dict[str, Any] = {
+        "raw_hoop_detections": total,
+        "cluster_count": len(clusters),
+        "top_cluster_support": support,
+        "top_cluster_share": round(share, 4),
+        "runner_up_support": runner_up,
+        "top_cluster_distinct_seconds": seconds,
+        "release_points_checked": len(release_points),
+        "release_points_inside_box": inside,
+        "candidate_box": {k: round(v, 2) for k, v in box.items()},
+    }
+
+    def _reject(reason: str) -> HoopSelection:
+        return HoopSelection(None, STATUS_REJECTED, reason, diagnostics)
+
+    if support < MIN_SUPPORT_DETECTIONS:
+        return _reject(
+            f"automatic rim estimate rejected: only {support} supporting "
+            f"detections (need {MIN_SUPPORT_DETECTIONS})"
+        )
+    if share < MIN_SUPPORT_SHARE:
+        return _reject(
+            "automatic rim estimate rejected: no dominant hoop location "
+            f"({len(clusters)} competing clusters, largest holds {share:.0%} of "
+            f"{total} detections; need {MIN_SUPPORT_SHARE:.0%})"
+        )
+    if seconds < MIN_DISTINCT_SECONDS:
+        return _reject(
+            "automatic rim estimate rejected: detections do not persist "
+            f"(seen in {seconds} distinct second(s); need {MIN_DISTINCT_SECONDS})"
+        )
+    if (
+        _iqr(top["cx"]) > MAX_CENTER_IQR_FRACTION * max(width, 1.0)
+        or _iqr(top["cy"]) > MAX_CENTER_IQR_FRACTION * max(height, 1.0)
+    ):
+        return _reject("automatic rim estimate rejected: hoop location is not stable")
+    if release_points and inside_share > MAX_RELEASE_POINTS_INSIDE_SHARE:
+        return _reject(
+            "automatic rim estimate rejected: box covers the shooter's release "
+            f"points ({inside} of {len(release_points)})"
         )
 
-    return (
-        geometry_score * 0.28
-        + distance_score * 0.36
-        + conf_score * 0.16
-        + count_score * 0.08
-        + size_score * 0.06
-        + position_score * 0.06
+    selected = dict(box)
+    selected.update(
+        {
+            "confidence": float(top["confidence"].mean()),
+            # Share of all hoop detections that support this box.
+            "selection_score": float(share),
+            "support_count": float(support),
+            "raw_hoop_detections": float(total),
+            "calibration_status": CALIBRATION_AUTO_UNCONFIRMED,
+        }
+    )
+    return HoopSelection(
+        selected,
+        STATUS_ACCEPTED,
+        "automatic rim estimate accepted as unconfirmed "
+        f"({support} of {total} detections agree)",
+        diagnostics,
     )
 
 
 def select_detected_hoop_box(
     detections_df: pd.DataFrame,
-    pose_df: pd.DataFrame,
+    pose_df: Optional[pd.DataFrame],
     grouped_attempts,
     frame_w: int,
     frame_h: int,
+    fps: Optional[float] = None,
 ) -> Optional[Dict[str, float]]:
-    if detections_df.empty or "class_name" not in detections_df.columns:
-        return None
-    hoops = detections_df[
-        detections_df["class_name"].str.lower().isin(("hoop", "rim", "basket"))
-    ].copy()
-    if len(hoops) < 2:
-        return None
-    release_points = release_points_from_pose(pose_df, grouped_attempts)
-    clusters = _hoop_detection_clusters(hoops, frame_w)
-    if not clusters:
-        return None
-    ranked = sorted(
-        clusters,
-        key=lambda c: score_hoop_cluster(c, release_points, frame_w, frame_h),
-        reverse=True,
-    )
-    selected = ranked[0]
-    score = score_hoop_cluster(selected, release_points, frame_w, frame_h)
-    return {
-        "x1": float(selected["x1"].median()),
-        "y1": float(selected["y1"].median()),
-        "x2": float(selected["x2"].median()),
-        "y2": float(selected["y2"].median()),
-        "confidence": float(selected["confidence"].mean()),
-        "selection_score": float(score),
-        "support_count": float(len(selected)),
-        "raw_hoop_detections": float(len(hoops)),
-    }
+    """Return the accepted automatic hoop box, or ``None`` when unsupported."""
+    return evaluate_auto_hoop_selection(
+        detections_df, pose_df, grouped_attempts, frame_w, frame_h, fps
+    ).box
+
+
+def resolve_hoop_calibration_status(
+    manual_hoop_box: Optional[Dict[str, float]],
+    hoop_detection_method: str,
+    selection: Optional[HoopSelection],
+) -> str:
+    """Label how the hoop used for outcomes was established."""
+    if manual_hoop_box is not None:
+        return CALIBRATION_MANUAL
+    method = hoop_detection_method or "none"
+    if "auto_rim_fallback" in method:
+        if selection is not None and selection.box is not None:
+            return CALIBRATION_AUTO_UNCONFIRMED
+        return CALIBRATION_AUTO_REJECTED
+    if method == "none":
+        return CALIBRATION_NONE
+    return CALIBRATION_DETECTOR_UNCONFIRMED
 
 
 def detections_for_outcome_with_selected_hoop(
@@ -142,15 +262,26 @@ def detections_for_outcome_with_selected_hoop(
     fps: float,
     hoop_detection_method: str,
 ) -> pd.DataFrame:
+    """
+    Build the detections the outcome logic may use for the hoop.
+
+    With the automatic rim fallback, raw per-frame hoop rows are never passed
+    on: they are replaced by the accepted session-level box, or removed
+    entirely when no box was accepted (so no hoop is available for outcomes).
+    The raw rows stay untouched in ``ball_hoop_detections.csv``.
+    """
     if (
-        selected_hoop_box is None
-        or hoop_detection_method != "auto_rim_fallback"
+        "auto_rim_fallback" not in (hoop_detection_method or "")
+        or detections_df is None
         or detections_df.empty
+        or "class_name" not in detections_df.columns
     ):
         return detections_df
     rows = detections_df[
-        ~detections_df["class_name"].str.lower().isin(("hoop", "rim", "basket"))
+        ~detections_df["class_name"].str.lower().isin(OUTCOME_HOOP_LIKE_CLASSES)
     ].copy()
+    if selected_hoop_box is None:
+        return rows
     x1 = float(selected_hoop_box["x1"])
     y1 = float(selected_hoop_box["y1"])
     x2 = float(selected_hoop_box["x2"])

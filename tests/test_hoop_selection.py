@@ -1,8 +1,24 @@
+"""P0-a: automatic hoop selection must return no hoop rather than a guess."""
+
 from dataclasses import dataclass
+from pathlib import Path
 
 import pandas as pd
 
-from src.vision.hoop_selection import select_detected_hoop_box
+from src.analysis.make_miss_detector import detect_shot_outcomes
+from src.vision.hoop_selection import (
+    CALIBRATION_AUTO_REJECTED,
+    CALIBRATION_AUTO_UNCONFIRMED,
+    CALIBRATION_MANUAL,
+    detections_for_outcome_with_selected_hoop,
+    evaluate_auto_hoop_selection,
+    resolve_hoop_calibration_status,
+    select_detected_hoop_box,
+)
+
+FIXTURES = Path(__file__).parent / "fixtures" / "auto_rim"
+FRAME_W, FRAME_H, FPS = 848, 478, 30.0
+CLIP_FPS = 59.0  # the fixture clips were recorded at about 59 fps
 
 
 @dataclass
@@ -14,55 +30,212 @@ class _Attempt:
     end_frame: int = 0
 
 
-def _hoop_rows(cx: float, cy: float, count: int, confidence: float):
+def _hoop_rows(cx, cy, count, confidence=0.7, start_frame=0, step=30, w=70, h=50):
     rows = []
     for i in range(count):
-        x1 = cx - 35
-        x2 = cx + 35
-        y1 = cy - 25
-        y2 = cy + 25
+        fi = start_frame + i * step
         rows.append(
             {
-                "frame_index": i,
-                "time_sec": i / 30.0,
+                "frame_index": fi,
+                "time_sec": fi / FPS,
                 "class_name": "hoop",
                 "confidence": confidence,
-                "x1": x1,
-                "y1": y1,
-                "x2": x2,
-                "y2": y2,
+                "x1": cx - w / 2,
+                "y1": cy - h / 2,
+                "x2": cx + w / 2,
+                "y2": cy + h / 2,
                 "cx": cx,
                 "cy": cy,
-                "width": x2 - x1,
-                "height": y2 - y1,
+                "width": w,
+                "height": h,
             }
         )
     return rows
 
 
-def test_select_detected_hoop_box_prefers_release_consistent_cluster():
-    detections = pd.DataFrame(
-        _hoop_rows(cx=290, cy=132, count=40, confidence=0.70)
-        + _hoop_rows(cx=555, cy=189, count=8, confidence=0.68)
-    )
+def _load_clip(tag):
+    hoops = pd.read_csv(FIXTURES / f"{tag}_hoop_detections.csv")
+    ctx = pd.read_csv(FIXTURES / f"{tag}_release_context.csv")
     attempts = [
-        _Attempt(1, 10, "right"),
-        _Attempt(2, 20, "right"),
-        _Attempt(3, 30, "left"),
-        _Attempt(4, 40, "left"),
+        _Attempt(int(r.shot_id), int(r.peak_frame), r.shooting_side, int(r.start_frame), int(r.end_frame))
+        for r in ctx.itertuples()
     ]
-    pose = pd.DataFrame(
+    pose = ctx.rename(columns={"peak_frame": "frame_index"})
+    return hoops, pose, attempts
+
+
+def _pose_at(points):
+    return pd.DataFrame(
         [
-            {"frame_index": 10, "right_wrist_x": 490, "right_wrist_y": 165},
-            {"frame_index": 20, "right_wrist_x": 510, "right_wrist_y": 160},
-            {"frame_index": 30, "left_wrist_x": 520, "left_wrist_y": 155},
-            {"frame_index": 40, "left_wrist_x": 516, "left_wrist_y": 196},
+            {"frame_index": f, "right_wrist_x": x, "right_wrist_y": y}
+            for f, x, y in points
         ]
     )
 
-    selected = select_detected_hoop_box(detections, pose, attempts, 848, 478)
 
-    assert selected is not None
-    assert 520 <= selected["x1"] <= 530
-    assert selected["support_count"] == 8.0
-    assert selected["raw_hoop_detections"] == 48.0
+def test_real_session_with_competing_clusters_returns_no_validated_hoop():
+    # Hoop rows from session_20260723_123928, where the previous selector chose
+    # a box over the shooter (x 257-432, y 38-171). No cluster dominates, so
+    # the only supportable answer is "no validated hoop".
+    hoops, pose, attempts = _load_clip("clip_a")
+    result = evaluate_auto_hoop_selection(hoops, pose, attempts, FRAME_W, FRAME_H, CLIP_FPS)
+
+    assert result.box is None
+    assert result.status == "rejected"
+    assert "dominant" in result.reason
+    assert select_detected_hoop_box(hoops, pose, attempts, FRAME_W, FRAME_H, CLIP_FPS) is None
+
+
+def test_real_session_does_not_select_box_at_the_shooter():
+    # Hoop rows from session_20260723_120031. The previous selector preferred a
+    # 10-detection cluster beside the shooter's release points over the
+    # persistent 199-detection cluster.
+    hoops, pose, attempts = _load_clip("clip_b")
+    result = evaluate_auto_hoop_selection(hoops, pose, attempts, FRAME_W, FRAME_H, CLIP_FPS)
+
+    assert result.box is not None
+    assert result.box["support_count"] == 199.0
+    assert result.diagnostics["release_points_checked"] == len(attempts)
+    assert result.diagnostics["release_points_inside_box"] == 0
+    assert result.box["calibration_status"] == CALIBRATION_AUTO_UNCONFIRMED
+    # The accepted box must not be next to the release points the way the old
+    # pick was: every release wrist is farther than one box-width away.
+    width = result.box["x2"] - result.box["x1"]
+    cx = (result.box["x1"] + result.box["x2"]) / 2
+    side = {a.peak_frame: a.shooting_side for a in attempts}
+    near = [
+        r
+        for r in pose.itertuples()
+        if abs(getattr(r, f"{side[r.frame_index]}_wrist_x") - cx) < width
+    ]
+    assert len(near) <= len(attempts) // 2
+
+
+def test_dominant_persistent_cluster_is_accepted_as_unconfirmed_estimate():
+    dets = pd.DataFrame(_hoop_rows(600, 120, 40) + _hoop_rows(200, 300, 5))
+    attempts = [_Attempt(1, 100, "right"), _Attempt(2, 400, "right")]
+    pose = _pose_at([(100, 300, 220), (400, 310, 215)])
+
+    result = evaluate_auto_hoop_selection(dets, pose, attempts, FRAME_W, FRAME_H, FPS)
+
+    assert result.status == "accepted_unconfirmed"
+    assert 560 <= result.box["x1"] <= 570
+    assert result.box["support_count"] == 40.0
+    assert result.box["raw_hoop_detections"] == 45.0
+    assert result.box["calibration_status"] == CALIBRATION_AUTO_UNCONFIRMED
+
+
+def test_cluster_sitting_on_release_points_is_rejected():
+    dets = pd.DataFrame(_hoop_rows(300, 200, 40))
+    attempts = [_Attempt(i, 100 * i, "right") for i in (1, 2, 3)]
+    pose = _pose_at([(100, 295, 205), (200, 305, 195), (300, 300, 210)])
+
+    result = evaluate_auto_hoop_selection(dets, pose, attempts, FRAME_W, FRAME_H, FPS)
+
+    assert result.box is None
+    assert "release" in result.reason
+
+
+def test_short_burst_of_detections_is_rejected():
+    dets = pd.DataFrame(_hoop_rows(600, 120, 20, step=1))
+    result = evaluate_auto_hoop_selection(dets, pd.DataFrame(), [], FRAME_W, FRAME_H, FPS)
+    assert result.box is None
+    assert "persist" in result.reason
+
+
+def test_too_few_detections_is_rejected():
+    dets = pd.DataFrame(_hoop_rows(600, 120, 5))
+    result = evaluate_auto_hoop_selection(dets, pd.DataFrame(), [], FRAME_W, FRAME_H, FPS)
+    assert result.box is None
+
+
+def test_rejected_auto_hoop_yields_uncertain_outcomes_with_explicit_reason():
+    hoops, pose, attempts = _load_clip("clip_a")
+    result = evaluate_auto_hoop_selection(hoops, pose, attempts, FRAME_W, FRAME_H, FPS)
+    outcome_dets = detections_for_outcome_with_selected_hoop(
+        hoops, result.box, attempts, FPS, "auto_rim_fallback"
+    )
+    # Raw, unvalidated automatic hoop rows must not reach the outcome logic.
+    assert outcome_dets[outcome_dets["class_name"] == "hoop"].empty
+
+    shots = pd.DataFrame(
+        [
+            {"shot_id": a.shot_id, "start_frame": a.start_frame, "peak_frame": a.peak_frame,
+             "end_frame": a.end_frame, "shooting_side": a.shooting_side}
+            for a in attempts
+        ]
+    )
+    outcomes = detect_shot_outcomes(
+        shots,
+        pd.DataFrame(),
+        outcome_dets,
+        FPS,
+        hoop_detection_method="auto_rim_fallback",
+        ball_detection_method="orange_hsv_fallback",
+        pose_df=pose,
+        hoop_unavailable_reason=result.reason,
+    )
+    assert len(outcomes) == len(attempts)
+    assert (outcomes["outcome"] == "uncertain").all()
+    assert outcomes["make_miss_reason"].str.contains("no validated hoop").all()
+    assert outcomes["hoop_x1"].isna().all()
+
+
+def test_calibration_status_distinguishes_manual_from_automatic():
+    manual = {"x1": 1.0, "y1": 1.0, "x2": 2.0, "y2": 2.0}
+    hoops, pose, attempts = _load_clip("clip_a")
+    rejected = evaluate_auto_hoop_selection(hoops, pose, attempts, FRAME_W, FRAME_H, FPS)
+    accepted = evaluate_auto_hoop_selection(
+        pd.DataFrame(_hoop_rows(600, 120, 40)), pd.DataFrame(), [], FRAME_W, FRAME_H, FPS
+    )
+    assert resolve_hoop_calibration_status(manual, "manual_config", None) == CALIBRATION_MANUAL
+    assert (
+        resolve_hoop_calibration_status(None, "auto_rim_fallback", accepted)
+        == CALIBRATION_AUTO_UNCONFIRMED
+    )
+    assert (
+        resolve_hoop_calibration_status(None, "auto_rim_fallback", rejected)
+        == CALIBRATION_AUTO_REJECTED
+    )
+
+
+def test_rejected_hoop_stays_uncertain_even_with_other_hoop_like_rows():
+    # Combination method with backboard rows present: a rejected automatic
+    # hoop must still give uncertain outcomes, never made/missed.
+    from outcome_helpers import STRAIGHT_THROUGH, ball_detections, densify
+    from src.analysis.ball_tracker import track_ball
+
+    balls = ball_detections(densify(STRAIGHT_THROUGH))
+    backboard = pd.DataFrame(_hoop_rows(472, 117, 4, start_frame=96, step=4, w=85, h=95))
+    backboard["class_name"] = "backboard"
+    dets = pd.concat([balls, backboard], ignore_index=True)
+    attempts = [_Attempt(1, 100, "right", 95, 112)]
+    outcome_dets = detections_for_outcome_with_selected_hoop(
+        dets, None, attempts, 30.0, "auto_rim_fallback+yolo"
+    )
+    assert outcome_dets[outcome_dets["class_name"] == "backboard"].empty
+
+    shots = pd.DataFrame(
+        [{"shot_id": 1, "start_frame": 95, "peak_frame": 100, "end_frame": 112, "shooting_side": "right"}]
+    )
+    pose = _pose_at([(100, 400.0, 200.0)])
+    tracks = track_ball(dets, 30.0, frame_size=(FRAME_W, FRAME_H))
+    # Even if hoop-like rows slipped through, the stated reason wins.
+    outcomes = detect_shot_outcomes(
+        shots, tracks, dets, 30.0,
+        hoop_detection_method="auto_rim_fallback+yolo",
+        ball_detection_method="orange_hsv_fallback",
+        pose_df=pose,
+        hoop_unavailable_reason="automatic rim estimate rejected: test",
+    )
+    assert outcomes.iloc[0]["outcome"] == "uncertain"
+    assert "no validated hoop" in outcomes.iloc[0]["make_miss_reason"]
+
+
+def test_release_points_fall_back_to_other_wrist():
+    dets = pd.DataFrame(_hoop_rows(300, 200, 40))
+    attempts = [_Attempt(i, 100 * i, "left") for i in (1, 2, 3)]
+    pose = _pose_at([(100, 295, 205), (200, 305, 195), (300, 300, 210)])  # right wrist only
+    result = evaluate_auto_hoop_selection(dets, pose, attempts, FRAME_W, FRAME_H, FPS)
+    assert result.diagnostics["release_points_checked"] == 3
+    assert result.box is None

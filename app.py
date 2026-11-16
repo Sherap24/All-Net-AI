@@ -43,8 +43,10 @@ from src.vision.ball_hoop_detector import (
 )
 from src.vision.debug_frames import export_shot_debug_frames, export_shot_outcome_debug_images
 from src.vision.hoop_selection import (
+    CALIBRATION_AUTO_REJECTED,
     detections_for_outcome_with_selected_hoop,
-    select_detected_hoop_box,
+    evaluate_auto_hoop_selection,
+    resolve_hoop_calibration_status,
 )
 from src.vision.hoop_zones import resolve_rim_scoring_zone
 from src.vision.overlay_renderer import OverlayRenderer
@@ -281,18 +283,37 @@ def process_video(
         ball_detection_method, hoop_detection_method = resolve_session_detection_methods(
             ball_methods_seen, hoop_methods_seen
         )
-        outcomes_enabled = (
-            ball_detection_method != "none" and hoop_detection_method != "none"
-        )
-
         detections_df = pd.DataFrame(ball_hoop_detections)
         pose_df = pd.DataFrame(pose_rows)
-        resolved_hoop_box = manual_hoop_box or select_detected_hoop_box(
-            detections_df,
-            pose_df,
-            grouped_attempts,
-            frame_w,
-            frame_h,
+        # A manual box is the only confirmed calibration. Without one, an
+        # automatic estimate is used only when the detections support a single
+        # hoop location; otherwise there is no validated hoop for this session.
+        auto_hoop_selection = None
+        if manual_hoop_box is None and "auto_rim_fallback" in hoop_detection_method:
+            auto_hoop_selection = evaluate_auto_hoop_selection(
+                detections_df,
+                pose_df,
+                grouped_attempts,
+                frame_w,
+                frame_h,
+                metadata.fps,
+            )
+        resolved_hoop_box = manual_hoop_box or (
+            auto_hoop_selection.box if auto_hoop_selection is not None else None
+        )
+        hoop_calibration_status = resolve_hoop_calibration_status(
+            manual_hoop_box, hoop_detection_method, auto_hoop_selection
+        )
+        hoop_unavailable_reason = (
+            auto_hoop_selection.reason
+            if hoop_calibration_status == CALIBRATION_AUTO_REJECTED
+            and auto_hoop_selection is not None
+            else None
+        )
+        outcomes_enabled = (
+            ball_detection_method != "none"
+            and hoop_detection_method != "none"
+            and hoop_calibration_status != CALIBRATION_AUTO_REJECTED
         )
         outcome_detections_df = detections_for_outcome_with_selected_hoop(
             detections_df,
@@ -323,6 +344,7 @@ def process_video(
             ball_detection_method=ball_detection_method,
             pose_df=pose_df,
             manual_rim_zone=manual_rim_zone,
+            hoop_unavailable_reason=hoop_unavailable_reason,
         )
         outcome_summary = summarize_outcomes(outcomes_df)
 
@@ -409,6 +431,8 @@ def process_video(
             "manual_hoop_box": manual_hoop_box,
             "manual_rim_zone": manual_rim_zone,
             "resolved_hoop_box": resolved_hoop_box,
+            "hoop_calibration_status": hoop_calibration_status,
+            "auto_hoop_selection": auto_hoop_selection,
             "frames_buffer": frames_buffer,
             "detections_by_frame": detections_by_frame,
             "debug_frames": [],
@@ -459,6 +483,14 @@ def save_session_results(pipeline_result, metadata, store: SessionStore):
     manual_rim = pipeline_result.get("manual_rim_zone")
     if manual_rim:
         metrics_dict["manual_rim_zone"] = manual_rim
+    metrics_dict["hoop_calibration_status"] = pipeline_result.get(
+        "hoop_calibration_status", "none"
+    )
+    auto_selection = pipeline_result.get("auto_hoop_selection")
+    if auto_selection is not None:
+        metrics_dict["auto_hoop_selection_status"] = auto_selection.status
+        metrics_dict["auto_hoop_selection_reason"] = auto_selection.reason
+        metrics_dict["auto_hoop_selection_diagnostics"] = auto_selection.diagnostics
     if (
         pipeline_result.get("hoop_detection_method") == "auto_rim_fallback"
         and pipeline_result.get("resolved_hoop_box")
@@ -474,8 +506,14 @@ def save_session_results(pipeline_result, metadata, store: SessionStore):
                 metrics_dict[f"auto_hoop_{key}"] = round(float(auto_hoop[key]), 4)
         metrics_dict["auto_rim_detection_note"] = (
             "Auto rim fallback used a conservative colored-rim heuristic with "
-            "session-level cluster selection. "
+            "session-level cluster selection. The hoop box is an unconfirmed "
+            "automatic estimate, not a manual calibration. "
             "Inspect overlays and debug frames before trusting outcomes."
+        )
+    elif metrics_dict["hoop_calibration_status"] == CALIBRATION_AUTO_REJECTED:
+        metrics_dict["auto_rim_detection_note"] = (
+            "No validated hoop: the automatic rim estimate was rejected, so all "
+            "outcomes are uncertain. Enter a manual hoop box to calibrate."
         )
     metrics_dict["outcome_limitations"] = (
         "Orange HSV ball detection, auto rim fallback, and manual hoop boxes are heuristic. "
@@ -825,9 +863,16 @@ try:
         o3.metric("Uncertain", metrics.get("uncertain_outcomes", 0))
         o4.metric("Est. FG%", "N/A")
 
+    if metrics.get("hoop_calibration_status") == CALIBRATION_AUTO_REJECTED:
+        st.warning(
+            "No validated hoop: "
+            f"{metrics.get('auto_hoop_selection_reason')}. "
+            "All outcomes are uncertain. Enable the manual hoop box to calibrate."
+        )
     st.caption(
         f"Ball: **{metrics.get('ball_detection_method')}** · "
-        f"Hoop: **{metrics.get('hoop_detection_method')}** · "
+        f"Hoop: **{metrics.get('hoop_detection_method')}** "
+        f"({metrics.get('hoop_calibration_status')}) · "
         f"Cooldown **{metrics['shot_cooldown_sec']}s**. "
         "Automatic estimates — not ground truth."
     )

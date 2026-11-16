@@ -64,8 +64,12 @@ def _draw_shot_track(frame: np.ndarray, shot_track: pd.DataFrame) -> None:
     pts_detected: List[Tuple[int, int]] = []
     pts_interp: List[Tuple[int, int]] = []
     for _, row in shot_track.sort_values("frame_index").iterrows():
+        interpolated = int(row.get("interpolated", 0)) == 1
+        if int(row.get("rejected_jump", 0)) == 1 and not interpolated:
+            # Rejected detection kept as raw evidence; not part of the track.
+            continue
         pt = (int(row["cx"]), int(row["cy"]))
-        if int(row.get("interpolated", 0)) == 1:
+        if interpolated:
             pts_interp.append(pt)
         else:
             pts_detected.append(pt)
@@ -318,7 +322,11 @@ def export_shot_outcome_debug_images(
         first_linked = None
         if manual_hoop_box is not None and rim is not None and not shot_track.empty:
             link = analyze_release_linkage(
-                shot_track,
+                (
+                    shot_track[shot_track["track_valid"] == 1]
+                    if "track_valid" in shot_track.columns
+                    else shot_track
+                ),
                 attempt.peak_frame,
                 release_pt,
                 rim,

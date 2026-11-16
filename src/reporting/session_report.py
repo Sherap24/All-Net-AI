@@ -121,6 +121,14 @@ def build_summary_text(
     lines.append(
         f"  Hoop detection method:       {metrics.get('hoop_detection_method', 'none')}"
     )
+    if metrics.get("hoop_calibration_status"):
+        lines.append(
+            f"  Hoop calibration status:     {metrics.get('hoop_calibration_status')}"
+        )
+    if metrics.get("auto_hoop_selection_reason"):
+        lines.append(
+            f"  Automatic hoop selection:    {metrics.get('auto_hoop_selection_reason')}"
+        )
     manual_hoop = metrics.get("manual_hoop_box")
     if manual_hoop:
         lines.append(
