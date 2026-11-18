@@ -61,3 +61,9 @@ AGENTS.md
 # Historical backups
 app_backup_before_ball_hoop.py
 src_backup_before_ball_hoop/
+
+# ---- Public GitHub release: files that ARE published ----
+!README.md
+!LICENSE
+!assets/
+!assets/**
