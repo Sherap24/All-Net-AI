@@ -44,6 +44,7 @@ from src.vision.ball_hoop_detector import (
 )
 from src.vision.debug_frames import export_shot_debug_frames, export_shot_outcome_debug_images
 from src.vision.hoop_selection import (
+    CALIBRATION_AUTO_CONFIRMED,
     CALIBRATION_AUTO_REJECTED,
     detections_for_outcome_with_selected_hoop,
     STALE_CONFIRMATION_REASON,
@@ -54,9 +55,18 @@ from src.vision.hoop_selection import (
     resolve_hoop_calibration_status,
 )
 from src.vision.hoop_zones import resolve_rim_scoring_zone
+from src.vision.setup_preview import (
+    build_setup_preview,
+    draw_setup_overlay,
+    locked_calibration_applies,
+    make_locked_calibration,
+    resolve_locked_calibration,
+    validate_hoop_box,
+    video_fingerprint,
+)
 from src.vision.overlay_renderer import OverlayRenderer
 
-from src.vision.pose_tracker import PoseTracker
+from src.vision.pose_tracker import PoseTracker, summarize_pose_coverage
 
 # =============================================================================
 # Ball / hoop config — edit these constants OR use the Streamlit sidebar
@@ -200,6 +210,7 @@ def process_video(
     auto_hoop_confirmed: bool = False,
     video_id: Optional[str] = None,
     reviewed_hoop: Optional[Dict[str, object]] = None,
+    locked_calibration: Optional[Dict[str, object]] = None,
 ):
     """Run the full analysis pipeline on a frame iterator."""
     tracker = PoseTracker()
@@ -221,6 +232,16 @@ def process_video(
     prev_ball: Optional[Dict[str, float]] = None
     frame_w = int(getattr(metadata, "width", 1280))
     frame_h = int(getattr(metadata, "height", 720))
+
+    # A hoop locked in the setup preview is used only for the video and frame
+    # size it was confirmed for. Otherwise it is ignored with an explicit reason
+    # and the normal P0 confirmation protections apply.
+    lock_res = resolve_locked_calibration(
+        locked_calibration, manual_hoop_box, video_id, frame_w, frame_h
+    )
+    manual_hoop_box = lock_res.manual_hoop_box
+    lock_applied, lock_source = lock_res.applied, lock_res.source
+    stale_lock_reason = lock_res.stale_reason
 
     try:
         for frame_index, frame in frame_iter:
@@ -323,12 +344,18 @@ def process_video(
             auto_hoop_selection,
             user_confirmed=confirmation_applied,
         )
+        # The user confirmed the automatic proposal itself in the preview.
+        hoop_calibration_status = lock_res.status_override(
+            hoop_calibration_status, CALIBRATION_AUTO_CONFIRMED
+        )
         hoop_unavailable_reason = (
             auto_hoop_selection.reason
             if hoop_calibration_status == CALIBRATION_AUTO_REJECTED
             and auto_hoop_selection is not None
             else hoop_confirmation_block_reason(hoop_calibration_status)
         )
+        if stale_lock_reason and hoop_unavailable_reason is not None:
+            hoop_unavailable_reason = stale_lock_reason + "; " + hoop_unavailable_reason
         if stale_confirmation and hoop_unavailable_reason is not None:
             hoop_unavailable_reason = STALE_CONFIRMATION_REASON + "; " + hoop_unavailable_reason
         outcomes_enabled = (
@@ -455,6 +482,18 @@ def process_video(
             "hoop_calibration_status": hoop_calibration_status,
             "hoop_review": hoop_review,
             "stale_hoop_confirmation": stale_confirmation,
+            "stale_hoop_lock_reason": stale_lock_reason,
+            "hoop_calibration_lock": (
+                {
+                    "video_id": locked_calibration["video_id"],
+                    "source": lock_source,
+                    "frame_w": frame_w,
+                    "frame_h": frame_h,
+                    "box": locked_calibration["box"],
+                }
+                if lock_applied
+                else None
+            ),
             "auto_hoop_selection": auto_hoop_selection,
             "frames_buffer": frames_buffer,
             "detections_by_frame": detections_by_frame,
@@ -517,6 +556,13 @@ def save_session_results(pipeline_result, metadata, store: SessionStore):
             confirmation_block = STALE_CONFIRMATION_REASON + "; " + confirmation_block
         metrics_dict["hoop_confirmation_note"] = confirmation_block
     metrics_dict["hoop_review"] = pipeline_result.get("hoop_review")
+    if pipeline_result.get("hoop_calibration_lock"):
+        metrics_dict["hoop_calibration_lock"] = pipeline_result["hoop_calibration_lock"]
+    if pipeline_result.get("stale_hoop_lock_reason") and confirmation_block:
+        metrics_dict["hoop_confirmation_note"] = (
+            pipeline_result["stale_hoop_lock_reason"] + "; " + metrics_dict["hoop_confirmation_note"]
+        )
+    metrics_dict.update(summarize_pose_coverage(pipeline_result["pose_rows"]))
     auto_selection = pipeline_result.get("auto_hoop_selection")
     if auto_selection is not None:
         metrics_dict["auto_hoop_selection_status"] = auto_selection.status
@@ -811,6 +857,70 @@ else:
                 if st.sidebar.button("Process webcam frame"):
                     st.session_state["webcam_frame"] = frame
 
+def _render_setup_preview(uploaded_file, manual_rim_zone) -> None:
+    """Sample frames, propose a hoop, let the user adjust it, and lock it to this video."""
+    video_bytes = uploaded_file.getvalue()
+    vid = video_fingerprint(video_bytes)
+    with st.expander("Setup preview: review the hoop before the full analysis", expanded=True):
+        st.caption(
+            "Samples frames from this video (no full run needed), proposes the hoop, and "
+            "shows the rim line the made-basket rules use. Adjust the box if needed, "
+            "then confirm to lock it to this video."
+        )
+        pv = st.session_state.get("setup_preview")
+        if pv is not None and pv.video_id != vid:
+            pv = None
+            st.session_state.pop("setup_preview", None)
+        if st.button("Sample frames and propose hoop"):
+            with st.spinner("Sampling frames..."):
+                pv = build_setup_preview(video_bytes)
+            st.session_state["setup_preview"] = pv
+            start = pv.starting_box
+            for k in ("x1", "y1", "x2", "y2"):
+                st.session_state[f"pv_{k}"] = int(round(start[k]))
+        if pv is None:
+            st.info("Click the button to preview the hoop for this video.")
+            return
+        if pv.proposed_box is not None:
+            st.success("Automatic hoop proposed (an unconfirmed estimate until you confirm it).")
+        else:
+            st.warning(
+                f"No automatic hoop accepted: {pv.selection.reason}. Position the box manually."
+            )
+        cols = st.columns(4)
+        box = {}
+        for col, k, hi in zip(cols, ("x1", "y1", "x2", "y2"), (pv.frame_w, pv.frame_h, pv.frame_w, pv.frame_h)):
+            box[k] = float(
+                col.number_input(f"Hoop {k}", min_value=0, max_value=int(hi), step=1, key=f"pv_{k}")
+            )
+        problem = validate_hoop_box(box, pv.frame_w, pv.frame_h)
+        if problem:
+            st.error(problem)
+        labels = [f"frame {i} ({i / max(pv.fps, 1e-6):.1f}s)" for i, _ in pv.display_frames]
+        choice = st.select_slider("Sample frame", options=labels, value=labels[0]) if len(labels) > 1 else labels[0]
+        frame = pv.display_frames[labels.index(choice)][1]
+        shown = draw_setup_overlay(frame, None if problem else box, manual_rim_zone)
+        st.image(cv2.cvtColor(shown, cv2.COLOR_BGR2RGB), caption="Blue: hoop box. Green: scoring zone. Yellow: rim line.")
+        lock = st.session_state.get("locked_calibration")
+        if st.button("Confirm hoop and lock to this video", disabled=bool(problem)):
+            lock = make_locked_calibration(vid, pv.frame_w, pv.frame_h, box, pv.proposed_box)
+            st.session_state["locked_calibration"] = lock
+        if lock is not None:
+            applies, why = locked_calibration_applies(lock, vid, pv.frame_w, pv.frame_h)
+            if applies and any(abs(lock["box"][k] - box[k]) > 0.5 for k in box):
+                st.warning("The box differs from the locked hoop. Confirm again to lock the new box.")
+            elif applies:
+                st.success(f"Hoop locked to this video ({lock['source']}). Run the analysis next.")
+            else:
+                st.warning(why)
+            if st.button("Clear locked hoop"):
+                st.session_state.pop("locked_calibration", None)
+                st.rerun()
+
+
+if source_mode == "Upload video" and uploaded is not None:
+    _render_setup_preview(uploaded, active_manual_rim)
+
 run = st.sidebar.button("Run analysis", type="primary")
 
 if not run:
@@ -875,6 +985,7 @@ try:
         show_debug_overlays=show_debug_overlays,
         auto_hoop_confirmed=auto_hoop_confirmed,
         video_id=current_video_id,
+        locked_calibration=st.session_state.get("locked_calibration"),
         reviewed_hoop=st.session_state.get("reviewed_hoop"),
     )
     # Remember which video + hoop the user just saw; a later confirmation

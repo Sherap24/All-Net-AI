@@ -10,6 +10,8 @@ import cv2
 import mediapipe as mp
 import numpy as np
 
+from src.vision.person_roi import PersonROIProposer, Roi, expand_roi
+
 # MediaPipe Pose landmark indices (subset used by this demo)
 NOSE = 0
 LEFT_SHOULDER, RIGHT_SHOULDER = 11, 12
@@ -42,6 +44,11 @@ class FramePose:
     left_knee_angle: Optional[float] = None
     right_knee_angle: Optional[float] = None
     tracking_quality: float = 0.0
+    # Where the pose came from and, when there is none, why. These separate a
+    # person-detection miss from a drawing/coordinate problem in the CSV.
+    source: str = "full_frame"
+    failure_reason: Optional[str] = None
+    roi: Optional[Tuple[int, int, int, int]] = None
 
     def to_flat_dict(self) -> Dict[str, Any]:
         """Flatten landmarks for CSV export."""
@@ -55,6 +62,12 @@ class FramePose:
             "left_knee_angle": self.left_knee_angle,
             "right_knee_angle": self.right_knee_angle,
             "tracking_quality": self.tracking_quality,
+            "pose_source": self.source if self.detected else "none",
+            "pose_failure_reason": self.failure_reason,
+            "pose_roi_x1": self.roi[0] if self.roi else None,
+            "pose_roi_y1": self.roi[1] if self.roi else None,
+            "pose_roi_x2": self.roi[2] if self.roi else None,
+            "pose_roi_y2": self.roi[3] if self.roi else None,
         }
         for name, pt in self.landmarks.items():
             row[f"{name}_x"] = pt.x
@@ -111,30 +124,139 @@ class PoseTracker:
         RIGHT_KNEE: "right_knee",
     }
 
-    def __init__(self, min_detection_confidence: float = 0.5):
-        self._mp_pose = mp.solutions.pose
-        self._pose = self._mp_pose.Pose(
+    FAIL_NO_CANDIDATE = "no_person_candidate"
+    FAIL_ROI_NO_POSE = "roi_pose_not_found"
+    FAIL_ROI_REJECTED = "roi_pose_rejected"
+    FAIL_FULL_FRAME = "full_frame_pose_not_found"
+
+    def __init__(
+        self,
+        min_detection_confidence: float = 0.5,
+        enable_roi_retry: bool = True,
+        roi_target_height: int = 512,
+        full_pose: Any = None,
+        roi_pose: Any = None,
+        roi_proposer: Optional[PersonROIProposer] = None,
+    ):
+        """
+        ``enable_roi_retry`` re-runs the same Pose model on an enlarged crop of
+        the moving player when the full frame yields nothing. No new model is
+        added. ``full_pose`` / ``roi_pose`` are injectable for tests.
+        """
+        needs_mp = full_pose is None or (enable_roi_retry and roi_pose is None)
+        self._mp_pose = mp.solutions.pose if needs_mp else None
+        self._pose = full_pose or self._mp_pose.Pose(
             static_image_mode=False,
             model_complexity=1,
             min_detection_confidence=min_detection_confidence,
             min_tracking_confidence=0.5,
         )
+        self._roi_pose = None
+        self._roi_proposer = None
+        if enable_roi_retry:
+            self._roi_pose = roi_pose or self._mp_pose.Pose(
+                static_image_mode=True,
+                model_complexity=1,
+                min_detection_confidence=min_detection_confidence,
+            )
+            self._roi_proposer = roi_proposer or PersonROIProposer()
+        self._roi_target_height = int(roi_target_height)
 
     def process(self, frame_index: int, frame_bgr: np.ndarray) -> FramePose:
         h, w = frame_bgr.shape[:2]
+        # The proposer must see every frame to learn the background.
+        person_roi = self._roi_proposer.observe(frame_bgr) if self._roi_proposer else None
+
         rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         results = self._pose.process(rgb)
+        if results.pose_landmarks:
+            return self._frame_pose(frame_index, results.pose_landmarks, w, h)
 
-        if not results.pose_landmarks:
-            return FramePose(frame_index=frame_index, detected=False)
+        if self._roi_pose is None:
+            return FramePose(
+                frame_index=frame_index, detected=False, failure_reason=self.FAIL_FULL_FRAME
+            )
+        if person_roi is None:
+            return FramePose(
+                frame_index=frame_index, detected=False, failure_reason=self.FAIL_NO_CANDIDATE
+            )
+        return self._process_roi(frame_index, frame_bgr, person_roi)
 
-        lms = results.pose_landmarks
+    def _process_roi(self, frame_index: int, frame_bgr: np.ndarray, person_roi: Roi) -> FramePose:
+        h, w = frame_bgr.shape[:2]
+        crop_roi = expand_roi(person_roi, w, h)
+        crop = frame_bgr[crop_roi.y1 : crop_roi.y2, crop_roi.x1 : crop_roi.x2]
+        if crop.size == 0 or crop_roi.width < 8 or crop_roi.height < 8:
+            return FramePose(
+                frame_index=frame_index,
+                detected=False,
+                failure_reason=self.FAIL_NO_CANDIDATE,
+            )
+        scale = max(1.0, self._roi_target_height / float(crop_roi.height))
+        big = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+        res = self._roi_pose.process(cv2.cvtColor(big, cv2.COLOR_BGR2RGB))
+        if not res.pose_landmarks:
+            return FramePose(
+                frame_index=frame_index,
+                detected=False,
+                failure_reason=self.FAIL_ROI_NO_POSE,
+                roi=crop_roi.as_tuple(),
+            )
+        # Normalized landmarks are relative to the crop: map back to the full
+        # frame so the overlay, movement path and shot logic share one space.
+        fp = self._frame_pose(
+            frame_index,
+            res.pose_landmarks,
+            crop_roi.width,
+            crop_roi.height,
+            x_off=crop_roi.x1,
+            y_off=crop_roi.y1,
+            source="roi",
+            roi=crop_roi.as_tuple(),
+        )
+        if not self._roi_pose_plausible(fp, crop_roi, person_roi):
+            return FramePose(
+                frame_index=frame_index,
+                detected=False,
+                failure_reason=self.FAIL_ROI_REJECTED,
+                roi=crop_roi.as_tuple(),
+            )
+        return fp
+
+    @staticmethod
+    def _roi_pose_plausible(fp: FramePose, crop_roi: Roi, person_roi: Roi) -> bool:
+        """Reject a crop pose that is low quality or not on the proposed player."""
+        if fp.tracking_quality < 0.5:
+            return False
+        sh = [fp.landmarks.get("left_shoulder"), fp.landmarks.get("right_shoulder")]
+        sh = [p for p in sh if p is not None]
+        if not sh:
+            return False
+        cx = sum(p.x for p in sh) / len(sh)
+        cy = sum(p.y for p in sh) / len(sh)
+        if not crop_roi.contains(cx, cy):
+            return False
+        ys = [p.y for p in fp.landmarks.values()]
+        return (max(ys) - min(ys)) >= 0.35 * person_roi.height
+
+    def _frame_pose(
+        self,
+        frame_index: int,
+        lms: Any,
+        w: int,
+        h: int,
+        x_off: float = 0.0,
+        y_off: float = 0.0,
+        source: str = "full_frame",
+        roi: Optional[Tuple[int, int, int, int]] = None,
+    ) -> FramePose:
         landmarks: Dict[str, LandmarkPoint] = {}
         visibilities: List[float] = []
 
         for idx, name in self.TRACKED_NAMES.items():
             pt = _get_lm(lms, idx, name, w, h)
             if pt is not None:
+                pt = LandmarkPoint(x=pt.x + x_off, y=pt.y + y_off, z=pt.z, visibility=pt.visibility)
                 landmarks[name] = pt
                 visibilities.append(pt.visibility)
 
@@ -143,7 +265,6 @@ class PoseTracker:
         re = self._joint_angle(landmarks, "right_shoulder", "right_elbow", "right_wrist")
         lk = self._knee_angle(landmarks, "left")
         rk = self._knee_angle(landmarks, "right")
-
         quality = float(np.mean(visibilities)) if visibilities else 0.0
 
         return FramePose(
@@ -156,6 +277,8 @@ class PoseTracker:
             left_knee_angle=lk,
             right_knee_angle=rk,
             tracking_quality=quality,
+            source=source,
+            roi=roi,
         )
 
     @staticmethod
@@ -202,6 +325,26 @@ class PoseTracker:
 
     def close(self) -> None:
         self._pose.close()
+        if self._roi_pose is not None:
+            self._roi_pose.close()
 
     def get_connections(self) -> List[Tuple[int, int]]:
-        return list(self._mp_pose.POSE_CONNECTIONS)
+        return list((self._mp_pose or mp.solutions.pose).POSE_CONNECTIONS)
+
+
+def summarize_pose_coverage(pose_rows) -> Dict[str, Any]:
+    """Pose coverage by source and failure reason, for ``metrics.json``."""
+    total = len(pose_rows)
+    full = sum(1 for r in pose_rows if r.get("pose_source") == "full_frame")
+    roi = sum(1 for r in pose_rows if r.get("pose_source") == "roi")
+    reasons: Dict[str, int] = {}
+    for r in pose_rows:
+        reason = r.get("pose_failure_reason")
+        if reason:
+            reasons[str(reason)] = reasons.get(str(reason), 0) + 1
+    return {
+        "pose_frames_total": total,
+        "pose_frames_full_frame": full,
+        "pose_frames_roi_retry": roi,
+        "pose_failure_reasons": reasons,
+    }
