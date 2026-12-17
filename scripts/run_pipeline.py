@@ -55,7 +55,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--out", type=Path, default=ROOT / "sessions", help="base folder for session_<timestamp>/")
     ap.add_argument("--cooldown", type=float, default=DEFAULT_SHOT_COOLDOWN_SEC, help="shot grouping cooldown (s)")
     ap.add_argument("--conf", type=float, default=DEFAULT_BALL_CONF_THRESHOLD, help="detection confidence threshold")
-    ap.add_argument("--yolo-model", type=str, default=None, help="optional YOLO weights path")
+    ap.add_argument(
+        "--model", "--yolo-model", dest="yolo_model", type=str, default=None,
+        help="detector model: .onnx = RF-DETR (default models/rfdetr_ball_rim.onnx if present), .pt = YOLO",
+    )
     ap.add_argument("--no-auto-rim", action="store_true", help="disable the automatic rim fallback")
     return ap
 

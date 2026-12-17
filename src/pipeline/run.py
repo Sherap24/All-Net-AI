@@ -51,7 +51,10 @@ from src.vision.overlay_renderer import OverlayRenderer
 from src.vision.pose_tracker import PoseTracker, summarize_pose_coverage
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_MODEL_PATH = ROOT / "models" / "basketball_yolo.pt"
+RFDETR_MODEL_PATH = ROOT / "models" / "rfdetr_ball_rim.onnx"
+YOLO_MODEL_PATH = ROOT / "models" / "basketball_yolo.pt"
+# Prefer the Apache-2.0 RF-DETR detector; YOLO (AGPL) only as a local research fallback.
+DEFAULT_MODEL_PATH = RFDETR_MODEL_PATH if RFDETR_MODEL_PATH.exists() else YOLO_MODEL_PATH
 USE_ORANGE_BALL_FALLBACK = True
 USE_AUTO_RIM_FALLBACK = True
 USE_BACKBOARD_FALLBACK = False

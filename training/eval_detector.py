@@ -50,8 +50,6 @@ import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
-IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
-IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 DET_FIELDS = ["frame_id", "class_name", "confidence", "x1", "y1", "x2", "y2"]
 
@@ -91,53 +89,33 @@ def iou_xyxy(a: Sequence[float], b: Sequence[float]) -> float:
 
 
 class OnnxDetector:
-    """RF-DETR ONNX graph via ONNX Runtime. Preprocessing and decoding follow the documented
-    reference: resize without antialiasing, ImageNet normalisation, outputs matched by name
-    (``dets`` = normalised cxcywh, ``labels`` = raw logits), per-class sigmoid scores."""
+    """RF-DETR ONNX graph via ONNX Runtime: the app's own backend
+    (``src.vision.rfdetr_backend.OnnxRFDETR``), raw model output only (no rim-ROI pass,
+    zone thresholds or motion check, which need a video and a known rim)."""
 
     def __init__(self, path: Path, class_names: Sequence[str], threads: Optional[int]):
-        import onnxruntime as ort
+        if str(REPO_ROOT) not in sys.path:
+            sys.path.insert(0, str(REPO_ROOT))
+        from src.vision.rfdetr_backend import OnnxRFDETR
 
-        options = ort.SessionOptions()
-        if threads:
-            options.intra_op_num_threads = threads
-        self.session = ort.InferenceSession(str(path), sess_options=options, providers=["CPUExecutionProvider"])
-        shape = self.session.get_inputs()[0].shape
-        self.input_name = self.session.get_inputs()[0].name
-        self.in_h, self.in_w = int(shape[2]), int(shape[3])
-        names = [o.name for o in self.session.get_outputs()]
-        self.boxes_name = next((n for n in names if "dets" in n), None)
-        self.logits_name = next((n for n in names if "labels" in n), None)
-        if self.boxes_name is None or self.logits_name is None:
-            raise SystemExit(f"ONNX outputs must include 'dets' and 'labels'; found {names}")
-        self.class_names = list(class_names)
-        self.describe = f"onnxruntime CPU {ort.__version__}, input {self.in_w}x{self.in_h}, threads={threads or 'default'}"
+        try:
+            self.model = OnnxRFDETR(path, threads=threads)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+        if class_names:
+            self.model.class_names = list(class_names)
+        self.class_names = self.model.class_names
+        self.describe = (
+            f"onnxruntime CPU {self.model.version}, input {self.model.in_w}x{self.model.in_h}, "
+            f"threads={threads or 'default'}"
+        )
 
     def predict(self, bgr: np.ndarray, conf_floor: float) -> List[Dict[str, Any]]:
-        h, w = bgr.shape[:2]
-        rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
-        resized = cv2.resize(rgb, (self.in_w, self.in_h), interpolation=cv2.INTER_LINEAR)
-        tensor = (resized.astype(np.float32) / 255.0 - IMAGENET_MEAN) / IMAGENET_STD
-        tensor = np.ascontiguousarray(tensor.transpose(2, 0, 1)[None])
-        out = self.session.run([self.boxes_name, self.logits_name], {self.input_name: tensor})
-        boxes, logits = out[0][0], out[1][0]
-        # Contiguous 0-based training ids put the "no object" slot last.
-        n_cls = len(self.class_names)
-        if logits.shape[-1] > n_cls:
-            logits = logits[:, :n_cls]
-        scores = 1.0 / (1.0 + np.exp(-np.clip(logits, -88, 88)))
-        dets = []
-        qi, ci = np.nonzero(scores >= conf_floor)
-        for q, c in zip(qi, ci):
-            cx, cy, bw, bh = boxes[q].astype(np.float32)
-            dets.append(
-                {
-                    "class_name": self.class_names[c],
-                    "confidence": float(scores[q, c]),
-                    "box": [(cx - bw / 2) * w, (cy - bh / 2) * h, (cx + bw / 2) * w, (cy + bh / 2) * h],
-                }
-            )
-        return dets
+        # A stock COCO model says "sports ball": score it as the label file's "basketball".
+        return [
+            dict(d, class_name="basketball") if d["class_name"] == "sports ball" else d
+            for d in self.model.predict(bgr, conf_floor)
+        ]
 
 
 class CheckpointDetector:
@@ -334,8 +312,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--model-size", choices=("small", "medium"), default="small", help="Checkpoint models only.")
     p.add_argument("--resolution", type=int, help="Checkpoint models only; the training resolution.")
     p.add_argument("--device", default="cpu", help="Checkpoint models only.")
-    p.add_argument("--classes", default="basketball,rim,backboard",
-                   help="Class names in training order (the order in the training COCO categories).")
+    p.add_argument("--classes", default="",
+                   help="Class names in training order (the order in the training COCO categories). "
+                        "Default: class_names.json next to the model (written by the training notebook), "
+                        "else basketball,rim,backboard.")
     src = p.add_mutually_exclusive_group(required=True)
     src.add_argument("--frames", type=Path, help="Folder of images.")
     src.add_argument("--video", type=Path, help="Video file.")
@@ -383,9 +363,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         else:
             detector = CheckpointDetector(args.model, args.model_size, args.resolution, classes, args.device)
         describe = detector.describe
+        if not classes:
+            model_classes = ["basketball" if c == "sports ball" else c for c in detector.class_names]
+            classes = [c for c in ("basketball", "rim", "backboard", "net") if c in model_classes]
         for _, img, _, _ in frames[: max(0, args.warmup)]:
             detector.predict(img, args.conf_floor)
 
+    classes = classes or ["basketball", "rim", "backboard"]
     hsv_fn, baseline_skipped = None, None
     if args.no_baseline:
         baseline_skipped = "--no-baseline"

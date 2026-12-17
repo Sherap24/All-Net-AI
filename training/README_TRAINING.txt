@@ -111,7 +111,7 @@ PART 4 - WHAT YOU GET AND HOW TO READ IT
 ----------------------------------------
 
 bb_detector_release.zip contains:
-  rfdetr-small.onnx (or -medium)   the model for the app (not wired into the app yet)
+  rfdetr-small.onnx (or -medium)   the model for the app (see PART 4b)
   checkpoint_best_total.pth        PyTorch weights (for more training / eval_detector.py)
   training_summary.json            versions, config, dataset counts, metrics, export checks
   metrics.csv                      per-epoch training/validation numbers
@@ -140,6 +140,34 @@ session's JPGs, which the model has never seen):
 It reports ball recall vs your labels, small-object recall, CPU milliseconds per frame, and the
 same numbers for the current orange-HSV fallback so you can see if the new model is really better.
 Add --video <clip> alone (no --labels) to time the model on a whole clip.
+
+
+PART 4b - PUT THE MODEL IN THE APP
+----------------------------------
+
+1. Copy rfdetr-small.onnx to  models\rfdetr_ball_rim.onnx  and class_names.json (from the same
+   zip) to  models\class_names.json . The app and scripts\run_pipeline.py pick up
+   models\rfdetr_ball_rim.onnx automatically (it wins over an old YOLO .pt). Or type any .onnx path
+   into the sidebar "Detector model path" box, or pass --model to run_pipeline.py.
+2. The app needs onnxruntime (now in requirements.txt): .\.venv\Scripts\pip install -r requirements.txt
+3. What the app does with it (src/vision/rfdetr_backend.py):
+     * full-frame pass, plus a second pass on a full-resolution crop around the rim when the rim is
+       known (locked in the setup preview or typed in the sidebar). Small balls near the rim are where
+       the full-frame pass loses them;
+     * ball threshold 0.15 inside the rim zone, 0.35 elsewhere; rim/backboard 0.35;
+     * a ball box under 0.6 confidence on pixels that did not move since the last frame is dropped
+       (stops static orange things such as wall pads and the scoreboard);
+     * HSV stays as the explicit fallback only on frames where the model finds no ball, and the
+       session report records which method found it (ball_detection_method = rfdetr / ...).
+4. Before trusting it, compare it with HSV on a real clip:
+     .\.venv\Scripts\python.exe training\compare_on_video.py --video "<clip>.mp4" --model models\rfdetr_ball_rim.onnx --hoop-box x1,y1,x2,y2 --stride 2 --out-dir tmp\compare
+   This gives detection rates (not recall) and contact sheets you check by eye.
+
+No trained model yet? The stock COCO RF-DETR Small (Apache-2.0) already finds a basketball as
+"sports ball" and works with all of the above for the ball (it has no rim class). To make it:
+     pip install "rfdetr[onnx]==1.13.2"   (separate environment)
+     python -c "import rfdetr; rfdetr.RFDETRSmall().export(output_dir='models/coco')"
+     copy models\coco\rfdetr-small.onnx models\rfdetr_ball_rim.onnx   (no class_names.json: COCO names are used)
 
 
 PART 5 - USING YOUR OWN FOOTAGE (this is what makes it good)

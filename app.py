@@ -65,7 +65,9 @@ MANUAL_HOOP_BOX: Optional[Dict[str, float]] = None
 # Example when USE_MANUAL_HOOP_BOX = True:
 # MANUAL_HOOP_BOX = {"x1": 805, "y1": 185, "x2": 925, "y2": 285}
 
-DEFAULT_MODEL_PATH = ROOT / "models" / "basketball_yolo.pt"
+RFDETR_MODEL_PATH = ROOT / "models" / "rfdetr_ball_rim.onnx"
+YOLO_MODEL_PATH = ROOT / "models" / "basketball_yolo.pt"
+DEFAULT_MODEL_PATH = RFDETR_MODEL_PATH if RFDETR_MODEL_PATH.exists() else YOLO_MODEL_PATH
 USE_ORANGE_BALL_FALLBACK = True
 USE_AUTO_RIM_FALLBACK = True
 USE_BACKBOARD_FALLBACK = False
@@ -105,7 +107,9 @@ shot_cooldown_sec = st.sidebar.slider(
 
 st.sidebar.subheader("Ball / hoop detection")
 default_model = str(DEFAULT_MODEL_PATH) if DEFAULT_MODEL_PATH.exists() else ""
-yolo_model_path = st.sidebar.text_input("YOLO model path (optional)", value=default_model)
+yolo_model_path = st.sidebar.text_input(
+    "Detector model path (optional: .onnx = RF-DETR, .pt = YOLO)", value=default_model
+)
 yolo_model_path = yolo_model_path.strip() or None
 ball_conf_threshold = st.sidebar.slider(
     "Detection confidence threshold",
@@ -240,7 +244,7 @@ else:
     if use_auto_rim_fallback:
         st.sidebar.info("Manual hoop off; automatic rim fallback will be attempted.")
     else:
-        st.sidebar.info("No manual hoop box; outcomes need YOLO hoop or sidebar config.")
+        st.sidebar.info("No manual hoop box; outcomes need a detector hoop or sidebar config.")
 
 uploaded = None
 if source_mode == "Upload video":
@@ -332,8 +336,8 @@ if not run:
         ### Pipeline
         1. Pose tracking + persistent HUD  
         2. Grouped estimated shot attempts (pose heuristic)  
-        3. Ball detection (YOLO or orange HSV fallback)  
-        4. Hoop region (YOLO, automatic rim fallback, or manual box)  
+        3. Ball detection (RF-DETR / YOLO model, or orange HSV fallback)  
+        4. Hoop region (model, automatic rim fallback, or manual box)  
         5. Automatic make/miss/uncertain estimates  
 
         Upload footage and click **Run analysis**.
