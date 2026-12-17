@@ -57,3 +57,13 @@ python training/compare_on_video.py --video "Horizontal 2.mp4" --model models/co
 ```
 Rim boxes used: Horizontal 2 `445,93,476,106`, Horizontal Video `313,106,344,115`,
 Video 1 `207,326,234,334`.
+
+## 3. End to end on Horizontal 2 (manual rim 445,93,476,106, all 2194 frames)
+
+| Detector | Attempts | Made | Missed | Uncertain |
+|---|---|---|---|---|
+| HSV (before) | 7 | 0 | 0 | 7 |
+| Pretrained RF-DETR | 7 | 1 | 2 | 4 |
+
+The made/missed calls have NOT been checked against what really happened: there are no
+outcome labels for this clip yet. This only shows the pipeline can now reach a decision.
