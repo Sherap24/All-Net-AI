@@ -1,4 +1,12 @@
-"""Ball and hoop/rim detection: YOLO, HSV fallbacks, manual hoop config."""
+"""Ball and hoop/rim detection: RF-DETR (ONNX) or YOLO, HSV fallbacks, manual hoop config.
+
+Model backends (chosen by the model file's suffix in ``load_ball_hoop_detector``):
+
+* ``.onnx``  RF-DETR via ONNX Runtime (``src/vision/rfdetr_backend.py``). Apache-2.0,
+  the backend meant for shipping. Adds a rim-ROI pass, per-zone thresholds and a
+  motion check.
+* ``.pt``    Ultralytics YOLO. AGPL-3.0: local research only, never in a shipped app.
+"""
 
 from __future__ import annotations
 
@@ -46,11 +54,16 @@ DETECTION_CSV_COLUMNS = [
 
 @dataclass
 class BallHoopDetector:
-    """Loaded YOLO model wrapper; model is None when unavailable."""
+    """Loaded detector wrapper; model is None when unavailable.
+
+    ``backend`` is ``"rfdetr"`` (model is an ``RFDETRDetector``) or ``"yolo"``.
+    It is also the method name recorded in ``ball_detection_method``.
+    """
 
     model: Any
     warning: str
     model_path: Optional[str] = None
+    backend: str = "yolo"
 
     @property
     def available(self) -> bool:
@@ -61,16 +74,20 @@ def load_ball_hoop_detector(
     model_path: Optional[str] = None,
 ) -> Tuple[Optional[BallHoopDetector], str]:
     """
-    Load YOLO when model_path exists and ultralytics is installed.
+    Load the detector at model_path: ``.onnx`` -> RF-DETR (onnxruntime),
+    anything else -> YOLO (ultralytics).
 
     Returns (detector_or_none, warning_message). Never raises.
     """
     if not model_path:
-        return None, "No YOLO model path provided."
+        return None, "No detector model path provided."
 
     path = Path(model_path)
     if not path.exists():
-        return None, f"YOLO model not found at {path}."
+        return None, f"Detector model not found at {path}."
+
+    if path.suffix.lower() == ".onnx":
+        return _load_rfdetr(path)
 
     try:
         from ultralytics import YOLO
@@ -89,6 +106,22 @@ def load_ball_hoop_detector(
         )
     except Exception as exc:
         return None, f"Failed to load YOLO model: {exc}"
+
+
+def _load_rfdetr(path: Path) -> Tuple[Optional[BallHoopDetector], str]:
+    try:
+        import onnxruntime  # noqa: F401
+    except ImportError:
+        return None, "onnxruntime not installed; RF-DETR detection unavailable (pip install onnxruntime)."
+    try:
+        from src.vision.rfdetr_backend import load_rfdetr_onnx
+
+        det = load_rfdetr_onnx(path)
+    except Exception as exc:  # corrupt file, wrong outputs, ...
+        return None, f"Failed to load RF-DETR model: {exc}"
+    classes = sorted({_normalize_class_name(c) for c in det.model.class_names} - {"unknown"})
+    msg = f"RF-DETR model loaded from {path} (classes: {', '.join(classes) or 'none'})."
+    return BallHoopDetector(model=det, warning=msg, model_path=str(path), backend="rfdetr"), msg
 
 
 # Backward-compatible alias
@@ -146,10 +179,22 @@ def detect_ball_and_hoop(
     frame_index: int,
     time_sec: float,
     conf_threshold: float = 0.25,
+    hoop_box: Optional[Dict[str, float]] = None,
 ) -> List[Dict[str, Any]]:
-    """Run YOLO ball/hoop detection on one frame. Empty if no model."""
+    """Run model ball/hoop detection on one frame. Empty if no model.
+
+    ``hoop_box`` (RF-DETR only) enables the rim-ROI pass and the low
+    near-rim ball threshold; ``conf_threshold`` is ignored by RF-DETR, which
+    uses its own per-zone thresholds (``RFDETRConfig``).
+    """
     if detector is None or not detector.available:
         return []
+
+    if detector.backend == "rfdetr":
+        return [
+            _bbox_to_detection(frame_index, time_sec, d["class_name"], d["confidence"], *d["box"])
+            for d in detector.model.detect(frame, hoop_box=hoop_box)
+        ]
 
     results = detector.model(frame, conf=conf_threshold, verbose=False)
     detections: List[Dict[str, Any]] = []
@@ -618,37 +663,47 @@ def detect_frame_all(
     ball_context: Optional[Dict[str, Any]] = None,
 ) -> Tuple[List[Dict[str, Any]], str, str]:
     """
-    Detect ball and hoop for one frame using YOLO + fallbacks.
+    Detect ball and hoop for one frame using the model (RF-DETR or YOLO) + fallbacks.
 
     Returns (detections, ball_method_note, hoop_method_note) for session tracking.
-    ball_method / hoop_method values: yolo, orange_hsv_fallback, manual_config,
-    auto_rim_fallback, backboard_fallback, none.
+    ball_method / hoop_method values: rfdetr, yolo, orange_hsv_fallback,
+    manual_config, auto_rim_fallback, backboard_fallback, none.
+    (``yolo_detector`` keeps its old name for compatibility; it holds any backend.)
     """
     detections: List[Dict[str, Any]] = []
     ball_method = "none"
     hoop_method = "none"
 
-    if yolo_detector is not None and yolo_detector.available:
-        detections.extend(
-            detect_ball_and_hoop(
-                frame, yolo_detector, frame_index, time_sec, conf_threshold
-            )
-        )
-        if any(d["class_name"] == "ball" for d in detections):
-            ball_method = "yolo"
-        if any(d["class_name"] in ("hoop", "rim", "basket") for d in detections):
-            hoop_method = "yolo"
-
     ctx = dict(ball_context) if ball_context else {}
     if manual_hoop_box is not None:
         ctx.setdefault("hoop_box", manual_hoop_box)
+
+    model_method = "none"
+    if yolo_detector is not None and yolo_detector.available:
+        model_method = yolo_detector.backend
+        detections.extend(
+            detect_ball_and_hoop(
+                frame,
+                yolo_detector,
+                frame_index,
+                time_sec,
+                conf_threshold,
+                hoop_box=ctx.get("hoop_box"),
+            )
+        )
+        if any(d["class_name"] == "ball" for d in detections):
+            ball_method = model_method
+        if any(d["class_name"] in ("hoop", "rim", "basket") for d in detections):
+            hoop_method = model_method
 
     has_ball = any(d["class_name"] == "ball" for d in detections)
     if use_orange_fallback and not has_ball:
         orange = detect_orange_ball_fallback(frame, frame_index, time_sec, context=ctx)
         if orange is not None:
             detections.append(orange)
-            ball_method = "orange_hsv_fallback" if ball_method == "none" else "yolo+orange_hsv_fallback"
+            ball_method = (
+                "orange_hsv_fallback" if ball_method == "none" else f"{ball_method}+orange_hsv_fallback"
+            )
 
     has_hoop_like = any(
         d["class_name"] in ("hoop", "rim", "basket", "backboard") for d in detections
@@ -711,12 +766,17 @@ def resolve_session_detection_methods(
     ball_methods_seen.discard("none")
     hoop_methods_seen.discard("none")
 
+    models = {"yolo", "rfdetr"}
     if not ball_methods_seen:
         ball = "none"
-    elif ball_methods_seen == {"yolo"}:
-        ball = "yolo"
-    elif "orange_hsv_fallback" in ball_methods_seen or "yolo+orange_hsv_fallback" in ball_methods_seen:
-        ball = "orange_hsv_fallback" if ball_methods_seen <= {"orange_hsv_fallback"} else "yolo+orange_hsv_fallback"
+    elif len(ball_methods_seen) == 1 and ball_methods_seen <= models:
+        ball = next(iter(ball_methods_seen))
+    elif any("orange_hsv_fallback" in m for m in ball_methods_seen):
+        if ball_methods_seen <= {"orange_hsv_fallback"}:
+            ball = "orange_hsv_fallback"
+        else:
+            used = sorted({m.split("+")[0] for m in ball_methods_seen} & models) or ["model"]
+            ball = f"{'+'.join(used)}+orange_hsv_fallback"
     else:
         ball = "+".join(sorted(ball_methods_seen))
 
@@ -724,8 +784,8 @@ def resolve_session_detection_methods(
         hoop = "none"
     elif "manual_config" in hoop_methods_seen:
         hoop = "manual_config"
-    elif hoop_methods_seen == {"yolo"}:
-        hoop = "yolo"
+    elif len(hoop_methods_seen) == 1 and hoop_methods_seen <= {"yolo", "rfdetr"}:
+        hoop = next(iter(hoop_methods_seen))
     elif "auto_rim_fallback" in hoop_methods_seen:
         hoop = (
             "auto_rim_fallback"
