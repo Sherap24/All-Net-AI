@@ -10,6 +10,20 @@ import pandas as pd
 from src.analysis.shot_detector import GroupedShotAttempt, ShotCandidate
 
 
+def _fmt(value: Any, suffix: str = "", ndigits: Optional[int] = None) -> str:
+    """Format a value for the text report; missing values read ``n/a``, never 0."""
+    if value is None:
+        return "n/a"
+    try:
+        if pd.isna(value):
+            return "n/a"
+    except (TypeError, ValueError):
+        pass
+    if ndigits is not None and isinstance(value, (int, float)):
+        value = round(float(value), ndigits)
+    return f"{value}{suffix}"
+
+
 def build_summary_text(
     metrics: Dict[str, Any],
     shot_candidates: List[ShotCandidate],
@@ -25,17 +39,19 @@ def build_summary_text(
         f"Session folder: {session_dir}",
         "",
         "Session metrics:",
-        f"  Duration (sec):              {metrics.get('duration_sec')}",
+        f"  Duration (sec):              {_fmt(metrics.get('duration_sec'))}",
         f"  Frames processed:            {metrics.get('frames_processed')}",
-        f"  Pose detection rate:         {metrics.get('pose_detection_rate')}",
+        f"  Pose detection rate:         {_fmt(metrics.get('pose_detection_rate'))}",
         f"  Estimated path length:       {metrics.get('estimated_path_length_px')} px",
         f"  Direction changes:           {metrics.get('direction_changes')}",
         f"  Estimated shot attempts:     {metrics.get('estimated_shot_attempts')}",
         f"  Raw shot-motion candidates:  {metrics.get('raw_shot_candidates')}",
         f"  Shot cooldown (sec):         {metrics.get('shot_cooldown_sec')}",
         f"  Avg elbow angle (deg):       {metrics.get('average_elbow_angle_deg')}",
-        f"  Avg knee angle (deg):        {metrics.get('average_knee_angle_deg')}",
-        f"  Tracking quality:            {metrics.get('tracking_quality')}",
+        f"  Avg knee flexion (deg):      {_fmt(metrics.get('average_knee_flexion_deg'))}",
+        f"  Avg thigh inclination (deg): {_fmt(metrics.get('average_knee_angle_deg'))}"
+        " (legacy 'knee angle', vs vertical)",
+        f"  Tracking quality:            {_fmt(metrics.get('tracking_quality'))}",
         "",
         "Shot detection (pose-based heuristic, not ground truth):",
         "  Primary count: estimated shot attempts (grouped shot events).",
@@ -92,23 +108,32 @@ def build_summary_text(
                 f"  Avg form confidence:         {form_summary.get('avg_form_confidence')}"
             )
             lines.append(
-                f"  High-release tags:           {form_summary.get('high_release_count')}"
+                "  Descriptive counts (not coaching; no evidence these separate better "
+                "from worse shots):"
             )
             lines.append(
-                f"  Limited knee-loading tags:   {form_summary.get('limited_knee_loading_count')}"
+                f"    Wrist-high-at-release shots:  {form_summary.get('high_release_count')}"
             )
             lines.append(
-                f"  Avg follow-through (sec):    {form_summary.get('avg_follow_through_sec')}"
+                f"    Straight-thigh knee shots:    {form_summary.get('limited_knee_loading_count')}"
+            )
+            lines.append(
+                f"  Avg follow-through (sec):    {_fmt(form_summary.get('avg_follow_through_sec'))}"
+                " (shots with unknown follow-through are excluded)"
             )
         lines.append("  Not make/miss detection — form proxies only.")
+        lines.append(
+            "  Release timing is a pose proxy (release_method=pose_proxy), not ball release."
+        )
         for _, row in form_metrics.head(20).iterrows():
-            tags = row.get("feedback_tags") or "none"
+            tags = row.get("feedback_tags")
+            tags = tags if isinstance(tags, str) and tags else "none"
             lines.append(
-                f"    - Shot #{int(row['shot_id'])} @ {row.get('release_time_sec')}s "
+                f"    - Shot #{int(row['shot_id'])} @ {_fmt(row.get('release_time_sec'), 's')} "
                 f"({row.get('shooting_side')}): "
-                f"elbow={row.get('release_elbow_angle_deg')}, "
-                f"knee={row.get('knee_bend_category')}, "
-                f"follow-through={row.get('follow_through_duration_sec')}s, "
+                f"elbow={_fmt(row.get('release_elbow_angle_deg'), ndigits=1)}, "
+                f"knee_flexion_min={_fmt(row.get('knee_flexion_min_deg'), ndigits=1)}, "
+                f"follow-through={_fmt(row.get('follow_through_duration_sec'), 's')}, "
                 f"tags={tags}"
             )
         if len(form_metrics) > 20:
@@ -236,7 +261,9 @@ def build_summary_text(
             "  - Grouping reduces overcounting but does not verify ball outcome.",
             "  - Make/miss labels require ball+hoop detection and remain estimates.",
             "  - Form metrics are research-grade pose proxies, not coaching verdicts.",
-            "  - Knee angles use a vertical proxy without ankle landmarks.",
+            "  - Knee flexion needs a visible ankle; the legacy 'knee angle' is thigh",
+            "    inclination against vertical, not knee flexion.",
+            "  - Pixel-based thresholds scale with torso length when it is available.",
             "  - Camera angle and distance strongly affect measurements.",
         ]
     )

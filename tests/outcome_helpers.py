@@ -36,11 +36,14 @@ def ball_detections(
     start_frame: int = RELEASE_FRAME + 1,
     skip_frames: Optional[Iterable[int]] = None,
     extra: Optional[Iterable[Tuple[int, float, float]]] = None,
+    fps: float = FPS,
+    size: float = 16.0,
 ) -> pd.DataFrame:
     """One ball detection per frame; ``skip_frames`` drops observations."""
     skip = set(skip_frames or [])
     rows = []
     replaced = {int(f): (x, y) for f, x, y in (extra or [])}
+    half = size / 2.0
     for offset, (x, y) in enumerate(points):
         frame = start_frame + offset
         if frame in skip:
@@ -50,25 +53,37 @@ def ball_detections(
         rows.append(
             {
                 "frame_index": frame,
-                "time_sec": frame / FPS,
+                "time_sec": frame / fps,
                 "class_name": "ball",
                 "confidence": 0.8,
-                "x1": x - 8,
-                "y1": y - 8,
-                "x2": x + 8,
-                "y2": y + 8,
+                "x1": x - half,
+                "y1": y - half,
+                "x2": x + half,
+                "y2": y + half,
                 "cx": x,
                 "cy": y,
-                "width": 16,
-                "height": 16,
+                "width": size,
+                "height": size,
             }
         )
     return pd.DataFrame(rows)
 
 
-def evaluate(detections: pd.DataFrame, end_frame: int = 112):
-    """Run tracker + outcome logic with a manually confirmed hoop box."""
-    tracks = track_ball(detections, FPS, frame_size=FRAME_SIZE)
+def evaluate(
+    detections: pd.DataFrame,
+    end_frame: int = 112,
+    fps: float = FPS,
+    hoop_box: Optional[dict] = None,
+    tracks: Optional[pd.DataFrame] = None,
+    **outcome_kwargs,
+):
+    """Run tracker + outcome logic with a manually confirmed hoop box.
+
+    ``tracks`` replaces the tracker output (for hand-edited track rows);
+    ``outcome_kwargs`` are passed to ``detect_shot_outcomes``.
+    """
+    if tracks is None:
+        tracks = track_ball(detections, fps, frame_size=FRAME_SIZE)
     shots = pd.DataFrame(
         [
             {
@@ -93,11 +108,12 @@ def evaluate(detections: pd.DataFrame, end_frame: int = 112):
         shots,
         tracks,
         detections,
-        FPS,
-        manual_hoop_box=HOOP_BOX,
+        fps,
+        manual_hoop_box=HOOP_BOX if hoop_box is None else hoop_box,
         hoop_detection_method="manual_config",
         ball_detection_method="orange_hsv_fallback",
         pose_df=pose,
+        **outcome_kwargs,
     )
     return tracks, outcomes.iloc[0]
 
