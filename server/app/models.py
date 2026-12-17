@@ -50,6 +50,8 @@ class User(Base):
     plan_override: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     trial_ends_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Bumped on password change: tokens carry it, so older tokens stop working.
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     sessions: Mapped[List["AnalysisSession"]] = relationship(
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True
@@ -105,6 +107,9 @@ class AnalysisSession(Base):
     job_worker: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
     job_claimed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     job_heartbeat_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # How many times a job was claimed for this session (a crash-looping video is failed).
+    job_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    job_started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     user: Mapped[User] = relationship(back_populates="sessions")
     labels: Mapped[List["Label"]] = relationship(

@@ -3,20 +3,27 @@
 from __future__ import annotations
 
 import math
-import os
-import tempfile
-from pathlib import Path
+import secrets
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DBSession
-from starlette.datastructures import UploadFile
 
 from server.app.config import Settings
 from server.app.db import utcnow
-from server.app.deps import current_user, get_db, get_settings, get_signer, get_storage, owned_session
+from server.app import pipeline_adapter, quotas
+from server.app.deps import (
+    ApiError,
+    current_user,
+    get_db,
+    get_settings,
+    get_signer,
+    get_storage,
+    owned_session,
+)
 from server.app.models import (
     LABEL_KIND_CORRECTION,
     LABEL_KIND_MISSED_SHOT,
@@ -36,13 +43,12 @@ from server.app.security import TokenSigner
 from server.app.serializers import MediaUrls, labels_for, session_out, shot_out, summary_out
 from server.app import entitlements as ent
 from server.app.storage import LocalStorage
+from server.app.uploads import ReceivedUpload, fmt_minutes, receive_video_upload, sniff_container, unsupported
 
 router = APIRouter()
 
 CAMERA_POSITIONS = ("side", "behind", "baseline", "front", "other")
 ORIENTATIONS = ("landscape", "portrait")
-VIDEO_EXTS = (".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".3gp")
-CHUNK = 1024 * 1024
 
 
 def base_url(request: Request, settings: Settings) -> str:
@@ -62,81 +68,145 @@ def _opt_enum(value, allowed, field):
     return value
 
 
+TITLE_MAX = 120
+NOTES_MAX = 500
+NOTE_MAX = 500
+
+
+def _text_field(value, field: str, max_len: int) -> str:
+    text = str(value or "").strip()
+    if len(text) > max_len:
+        raise ApiError(422, f"{field} must be at most {max_len} characters.", "field_too_long")
+    return text
+
+
+def upload_precheck(
+    user: User = Depends(current_user),
+    db: DBSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    storage: LocalStorage = Depends(get_storage),
+) -> User:
+    """Quota checks that need no body; runs (in the threadpool) before the upload is read."""
+    quotas.check_upload_allowed(db, user, settings, storage)
+    return user
+
+
+@router.get("/sessions/upload-check")
+def upload_check(
+    user: User = Depends(upload_precheck),
+    db: DBSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    storage: LocalStorage = Depends(get_storage),
+):
+    """Ask before sending a large file: 200 with limits, or the same 409/413/429/503 the upload would get."""
+    return {"ok": True, **quotas.usage_summary(db, user, settings, storage)}
+
+
+@router.get("/me/limits")
+def my_limits(
+    user: User = Depends(current_user),
+    db: DBSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    storage: LocalStorage = Depends(get_storage),
+):
+    return quotas.usage_summary(db, user, settings, storage)
+
+
+def _finish_upload(
+    received: ReceivedUpload,
+    user_id: str,
+    db: DBSession,
+    settings: Settings,
+    storage: LocalStorage,
+) -> AnalysisSession:
+    """Validate the stored file and create the session (sync: runs in the threadpool)."""
+    fields = received.fields
+    title = _text_field(fields.get("title"), "title", TITLE_MAX) or f"Session {utcnow():%b %d}"
+    camera = _opt_enum(fields.get("camera_position"), CAMERA_POSITIONS, "camera_position")
+    orientation = _opt_enum(fields.get("orientation"), ORIENTATIONS, "orientation")
+    notes = _text_field(fields.get("notes"), "notes", NOTES_MAX)
+
+    ext = sniff_container(received.head)
+    if ext is None:
+        raise unsupported("This file is not a supported video. Upload an MP4, MOV or WebM video.")
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Please sign in again.")
+    q = quotas.check_upload_allowed(db, user, settings, storage, incoming_bytes=received.size)
+    try:
+        probe = pipeline_adapter.probe_video(received.path)
+    except ValueError as exc:
+        raise ApiError(
+            422,
+            f"We couldn't read this video ({exc}). Try exporting it as MP4 (H.264) and upload again.",
+            "video_unreadable",
+        )
+    if probe.width < 64 or probe.height < 64:
+        raise ApiError(422, "This video is too small to analyze.", "video_unreadable")
+    if probe.width * probe.height > settings.max_video_pixels:
+        raise ApiError(
+            422,
+            f"This video's resolution ({probe.width}x{probe.height}) is too high. "
+            "Record or export at 4K or lower (1080p works best).",
+            "video_resolution",
+        )
+    # Small tolerance: container durations are rounded and include a last frame.
+    if probe.duration_s is not None and probe.duration_s > q.max_video_s * 1.01 + 0.5:
+        raise ApiError(
+            422,
+            f"This video is {probe.duration_s / 60:.1f} minutes long. The limit is "
+            f"{fmt_minutes(q.max_video_s)}: trim it and upload again.",
+            "video_too_long",
+        )
+
+    sess = AnalysisSession(
+        user_id=user.id,
+        title=title,
+        camera_position=camera,
+        orientation=orientation,
+        notes=notes,
+        status=STATUS_UPLOADED,
+        progress=0.0,
+        original_filename=received.filename or None,
+        size_bytes=received.size,
+        fps=probe.fps,
+        frame_count=probe.frame_count,
+        duration_s=probe.duration_s,
+    )
+    db.add(sess)
+    db.flush()
+    # Random server-side name; the client's file name is only a label.
+    sess.raw_key = f"sessions/{sess.id}/raw/{secrets.token_hex(8)}{ext}"
+    storage.move_file(sess.raw_key, received.path)
+    received.path = None
+    quotas.record_usage(db, user.id, quotas.EVENT_UPLOAD, {"session_id": sess.id, "bytes": received.size})
+    db.commit()
+    db.refresh(sess)
+    return sess
+
+
 @router.post("/sessions", status_code=201)
 async def create_session(
     request: Request,
-    user: User = Depends(current_user),
+    user: User = Depends(upload_precheck),
     db: DBSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
     signer: TokenSigner = Depends(get_signer),
     storage: LocalStorage = Depends(get_storage),
 ):
-    limit = settings.max_upload_bytes
-    too_big = f"Video is larger than the {settings.max_upload_mb} MB upload limit."
-    declared = request.headers.get("content-length")
-    if declared and declared.isdigit() and int(declared) > limit + 1024 * 1024:
-        raise HTTPException(status_code=413, detail=too_big)
+    received = await receive_video_upload(
+        request, storage.root / "tmp", settings.max_upload_bytes, settings.max_upload_mb
+    )
     try:
-        form = await request.form(max_files=1, max_fields=20)
-    except Exception as exc:  # malformed multipart
-        raise HTTPException(status_code=422, detail=f"Could not read the upload: {exc}")
-    upload = form.get("file")
-    if not isinstance(upload, UploadFile):
-        raise HTTPException(status_code=422, detail="Attach the video as the 'file' field.")
-    filename = upload.filename or "video.mp4"
-    ext = Path(filename).suffix.lower()
-    ctype = (upload.content_type or "").lower()
-    if ext not in VIDEO_EXTS and not ctype.startswith("video/"):
-        raise HTTPException(status_code=422, detail="Upload a video file (MP4 or MOV).")
-    if ext not in VIDEO_EXTS:
-        ext = ".mp4"
-
-    title = (str(form.get("title") or "")).strip()[:120] or f"Session {utcnow():%b %d}"
-    camera = _opt_enum(form.get("camera_position"), CAMERA_POSITIONS, "camera_position")
-    orientation = _opt_enum(form.get("orientation"), ORIENTATIONS, "orientation")
-    notes = str(form.get("notes") or "")[:2000]
-
-    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=ext)
-    size = 0
-    try:
-        with tmp:
-            while True:
-                chunk = await upload.read(CHUNK)
-                if not chunk:
-                    break
-                size += len(chunk)
-                if size > limit:
-                    raise HTTPException(status_code=413, detail=too_big)
-                tmp.write(chunk)
-        if size == 0:
-            raise HTTPException(status_code=422, detail="The uploaded file is empty.")
-        sess = AnalysisSession(
-            user_id=user.id,
-            title=title,
-            camera_position=camera,
-            orientation=orientation,
-            notes=notes,
-            status=STATUS_UPLOADED,
-            progress=0.0,
-            original_filename=filename[:255],
-            size_bytes=size,
-        )
-        db.add(sess)
-        db.flush()
-        sess.raw_key = f"sessions/{sess.id}/raw/upload{ext}"
-        storage.move_file(sess.raw_key, Path(tmp.name))
-        db.commit()
+        sess = await run_in_threadpool(_finish_upload, received, user.id, db, settings, storage)
     except Exception:
         db.rollback()
         raise
     finally:
-        await upload.close()
-        if os.path.exists(tmp.name):
-            os.unlink(tmp.name)
+        received.discard()
     worker = getattr(request.app.state, "worker", None)
     if worker is not None:
         worker.notify()
-    db.refresh(sess)
     return session_out(sess, user, urls_for(request, settings, signer, sess))
 
 
@@ -243,6 +313,7 @@ def analyze(
         problem = validate_hoop_box(hoop, int(sess.frame_w), int(sess.frame_h))
         if problem:
             raise HTTPException(status_code=422, detail=problem)
+    quotas.check_analysis_allowed(db, user, settings)
     if rerun:
         # Shot ids can change between runs, so per-shot corrections no longer apply.
         for lab in [lab for lab in sess.labels if lab.kind == LABEL_KIND_CORRECTION]:
@@ -255,6 +326,9 @@ def analyze(
     sess.results = None
     sess.job_claimed_at = None
     sess.job_worker = None
+    sess.job_attempts = 0
+    sess.job_started_at = None
+    quotas.record_usage(db, user.id, quotas.EVENT_ANALYSIS, {"session_id": sess.id, "rerun": rerun})
     db.commit()
     worker = getattr(request.app.state, "worker", None)
     if worker is not None:
@@ -283,7 +357,7 @@ def delete_session(
 
 class CorrectionIn(BaseModel):
     label: Literal["made", "missed", "not_a_shot", "cant_tell"]
-    note: Optional[str] = None
+    note: Optional[str] = Field(default=None, max_length=NOTE_MAX)
 
 
 class MissedShotIn(BaseModel):
@@ -315,7 +389,7 @@ def put_correction(
     shot = _done_shot(sess, shot_id)
     corrections, _ = labels_for(sess)
     label = corrections.get(shot_id)
-    note = (body.note or "").strip()[:1000] or None
+    note = (body.note or "").strip() or None
     if label is None:
         label = Label(
             user_id=user.id,

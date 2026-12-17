@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
-import { track } from '../../src/api/client';
+import { ApiError, api, track } from '../../src/api/client';
 import type { CameraPosition, Orientation, PickedVideo } from '../../src/api/types';
 import { uploadSession, UploadHandle } from '../../src/api/upload';
 import { Segmented } from '../../src/components/Segmented';
@@ -62,6 +62,17 @@ export default function NewSession() {
     if (!video) return;
     setError(null);
     setProgress(0);
+    try {
+      // Quotas and a full queue are checked before sending a large file.
+      await api.uploadCheck();
+    } catch (e) {
+      // Older servers have no upload-check route (404): just try the upload.
+      if (!(e instanceof ApiError && e.status === 404)) {
+        setError((e as Error).message);
+        setProgress(null);
+        return;
+      }
+    }
     track('upload_started', { size: video.size ?? null, type: video.type, platform: Platform.OS });
     const started = Date.now();
     handle.current = uploadSession(
@@ -122,10 +133,10 @@ export default function NewSession() {
             </View>
           </Card>
 
-          <Field label="Title (optional)" testID="new-title" value={title} onChangeText={setTitle} placeholder="e.g. Tuesday shootaround" editable={!uploading} />
+          <Field label="Title (optional)" testID="new-title" value={title} onChangeText={setTitle} maxLength={120} placeholder="e.g. Tuesday shootaround" editable={!uploading} />
           <Segmented label="Camera position (optional)" testID="new-camera" options={CAMERA} value={camera} onChange={setCamera} />
           <Segmented label="Orientation (optional)" testID="new-orientation" options={ORIENT} value={orientation} onChange={setOrientation} />
-          <Field label="Notes (optional)" testID="new-notes" value={notes} onChangeText={setNotes} multiline placeholder="Spot, drill, how you felt…" editable={!uploading} />
+          <Field label="Notes (optional)" testID="new-notes" value={notes} onChangeText={setNotes} maxLength={500} multiline placeholder="Spot, drill, how you felt…" editable={!uploading} />
 
           {uploading ? (
             <Card testID="new-progress">

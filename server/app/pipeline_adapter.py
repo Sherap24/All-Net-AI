@@ -23,6 +23,30 @@ os.environ.setdefault("MPLBACKEND", "Agg")  # pipeline plots from a worker threa
 PREVIEW_FRAME_NAME = "preview.jpg"
 
 
+def file_sha256(path: Path, chunk: int = 1024 * 1024) -> str:
+    """sha256 of a file read in chunks (same value as hashing its bytes)."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(chunk), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def open_frames(video_path: Path, max_frames: Optional[int] = None):
+    """``(metadata, frame iterator)`` for a file on disk; the iterator releases the capture."""
+    from src.input.video_capture import VideoCapture
+
+    cap = VideoCapture(str(video_path), max_frames=max_frames)
+
+    def _iter():
+        try:
+            yield from cap.frames()
+        finally:
+            cap.release()
+
+    return cap.metadata, _iter()
+
+
 def run_preview(video_path: Path, frame_dest: Path) -> Dict[str, object]:
     """Sample frames, propose a hoop, write one display frame JPEG to ``frame_dest``."""
     from server.app.media import PREVIEW_JPEG_QUALITY, write_jpeg
@@ -83,7 +107,6 @@ def run_analysis(
     clips and ``annotated_video.mp4``), ``thumbs`` ({shot_id: jpg path}) and video facts.
     """
     from server.app.media import write_thumbnail
-    from src.input.video_capture import frames_from_bytes
     from src.pipeline.run import (
         DEFAULT_BALL_CONF_THRESHOLD,
         DEFAULT_MODEL_PATH,
@@ -95,10 +118,11 @@ def run_analysis(
         save_session_results,
     )
     from src.storage.session_store import SessionStore
+    from src.utils.frames import as_frame_map
     from src.vision.setup_preview import make_locked_calibration
 
-    video_bytes = Path(video_path).read_bytes()
-    video_id = hashlib.sha256(video_bytes).hexdigest()
+    video_path = Path(video_path)
+    video_id = file_sha256(video_path)
     lock = None
     if hoop is not None:
         lock = make_locked_calibration(
@@ -107,8 +131,15 @@ def run_analysis(
     if yolo_model_path is None and DEFAULT_MODEL_PATH.exists():
         yolo_model_path = str(DEFAULT_MODEL_PATH)
 
-    metadata, frame_iter = frames_from_bytes(video_bytes, max_frames=max_frames)
-    del video_bytes
+    # Streaming path (same as ``run_video_file`` / ``app.py``): the pipeline
+    # decodes the file once for analysis and once more to render the annotated
+    # video, keeping only the frames the per-shot exports need. The video is
+    # read straight from disk, never loaded into memory as bytes.
+    metadata, frame_iter = open_frames(video_path, max_frames=max_frames)
+
+    def reopen_frames():
+        return open_frames(video_path, max_frames=max_frames)[1]
+
     result = process_video(
         frame_iter,
         metadata,
@@ -127,13 +158,15 @@ def run_analysis(
         locked_calibration=lock,
         use_orange_ball_fallback=USE_ORANGE_BALL_FALLBACK,
         use_backboard_fallback=USE_BACKBOARD_FALLBACK,
+        reopen_frames=reopen_frames,
     )
     try:
         store = SessionStore(base_dir=Path(out_dir))
         save_session_results(result, metadata, store)
 
         thumbs: Dict[int, Path] = {}
-        frames = dict(result.get("frames_buffer") or [])
+        # RetainedFrames (a lazy JPEG-backed map): index it, do not copy it.
+        frames = as_frame_map(result.get("frames_buffer"))
         for attempt in result.get("grouped_attempts") or []:
             frame = frames.get(int(attempt.peak_frame))
             if frame is None:
@@ -155,3 +188,13 @@ def run_analysis(
         # Frames dominate memory; drop them before returning to the worker loop.
         result.pop("frames_buffer", None)
         result.clear()
+
+
+def probe_video(video_path: Path):
+    """Size / fps / frame count / duration of an uploaded file (``uploads.VideoProbe``).
+
+    Raises ``ValueError`` when OpenCV cannot decode a frame.
+    """
+    from server.app.uploads import probe_video as _probe
+
+    return _probe(Path(video_path))

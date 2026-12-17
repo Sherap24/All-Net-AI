@@ -44,6 +44,8 @@ def make_settings(tmp_path: Path, **overrides) -> Settings:
         worker_inline=False,
         trial_days=0,
         max_upload_mb=5,
+        # Limits are exercised in test_server_security.py with small values.
+        rate_limit_enabled=False,
     )
     base.update(overrides)
     return Settings(**base)
@@ -223,8 +225,22 @@ def fake_pipeline(monkeypatch):
     return FAKE_CALLS
 
 
-def upload(client, headers, data: bytes = b"\x00\x00\x00\x18ftypmp42fake-video", **fields):
-    files = {"file": ("clip.mp4", data, "video/mp4")}
+_TINY_MP4: Optional[bytes] = None
+
+
+def tiny_mp4_bytes() -> bytes:
+    """A real (decodable) 1 s 320x240 MP4, so uploads pass the server's probe."""
+    global _TINY_MP4
+    if _TINY_MP4 is None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            _TINY_MP4 = _tiny_mp4(Path(tmp) / "tiny.mp4", frames=30).read_bytes()
+    return _TINY_MP4
+
+
+def upload(client, headers, data: Optional[bytes] = None, **fields):
+    files = {"file": ("clip.mp4", tiny_mp4_bytes() if data is None else data, "video/mp4")}
     return client.post("/api/v1/sessions", headers=headers, files=files, data=fields)
 
 

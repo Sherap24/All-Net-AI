@@ -8,9 +8,22 @@ Auth: `Authorization: Bearer <token>` on everything except `/health`,
 carry a short-lived `?t=<media token>` query param so `<Video>`/`<Image>` can
 load them without headers.
 
-Errors: `{"detail": "<human readable>"}` with 400/401/403/404/409/413/422.
+Errors: `{"detail": "<human readable>"}` with 400/401/403/404/409/413/422/429/503.
+Many errors also carry a machine-readable `code`; `detail` is always fine to
+show to the user as is.
 A Pro-only feature requested without the entitlement returns
 `403 {"detail": "...", "code": "pro_required", "feature": "<feature key>"}`.
+
+| status | code | when |
+|---|---|---|
+| 429 | `rate_limited` | too many requests (also login lockout); `Retry-After` header |
+| 429 | `daily_upload_limit` / `daily_analysis_limit` | plan quota per rolling 24 h; `Retry-After` |
+| 409 | `too_many_pending` | the user already has the maximum number of sessions waiting |
+| 503 | `server_busy` | the global analysis queue is full; `Retry-After` |
+| 413 | `upload_too_large` / `storage_quota` / `body_too_large` | upload over `MAX_UPLOAD_MB`, user storage full, JSON body too big |
+| 422 | `unsupported_video` / `video_unreadable` / `video_too_long` / `video_resolution` / `field_too_long` | upload rejected |
+
+Other users' sessions, shots, corrections and media answer `404` (never `403`).
 
 ## Plans and entitlements (freemium-ready, no billing in the beta)
 
@@ -35,8 +48,10 @@ sets `plan_override` / `trial_ends_at`.
 ## Auth and account
 
 - `POST /auth/signup` `{email, password, display_name, birth_year, consent_analysis: true, consent_training: bool}` → `201 {token, user}`.
-  Rejects age < 13 (computed from `birth_year` as `current_year - birth_year`, <13 → 422 `"You must be 13 or older to join the beta."`) and `consent_analysis != true` (422). Password ≥ 8 chars. Email unique (409).
-- `POST /auth/login` `{email, password}` → `{token, user}`; 401 on bad credentials.
+  Rejects age < 13 (computed from `birth_year` as `current_year - birth_year`, <13 → 422 `"You must be 13 or older to join the beta."`) and `consent_analysis != true` (422). Password 8 to 128 chars. Email (trimmed, lower-cased) unique (409). `display_name` 1 to 60 chars.
+- `POST /auth/login` `{email, password}` → `{token, user}`; 401 `"Wrong email or password."` on bad credentials (same text for unknown emails); 429 `rate_limited` after too many attempts.
+- `POST /me/password` `{current_password, new_password}` → `{token, user}`. Every token issued before (bearer and media) stops working; use the returned token.
+- `GET /me/limits` → `{"limits": {"uploads_per_day", "analyses_per_day", "max_pending", "max_video_s", "storage_mb", "max_upload_mb"}, "used": {"uploads_today", "analyses_today", "pending", "storage_mb"}}`.
 - `GET /me` → `user`.
 - `PATCH /me` `{display_name?, consent_training?}` → `user`.
 - `DELETE /me` → `204`. Deletes the user, sessions, labels, stored files.
@@ -62,7 +77,8 @@ sets `plan_override` / `trial_ends_at`.
 Status lifecycle: `uploaded` → `preview_ready` (setup preview done) →
 `queued` → `processing` → `done` | `failed`. A failed preview goes to `failed`.
 
-- `POST /sessions` multipart: `file` (video, ≤ `MAX_UPLOAD_MB`, default 500), optional `title`, `camera_position` (`side|behind|baseline|front|other`), `orientation` (`landscape|portrait`), `notes`. → `201 session` with status `uploaded`; the server builds the setup preview in the background.
+- `GET /sessions/upload-check` → `200 {"ok": true, "limits", "used"}`, or the same 409/413/429/503 the upload would get right now. Call it before sending a large file.
+- `POST /sessions` multipart: `file` (MP4/MOV/WebM video, ≤ `MAX_UPLOAD_MB`, default 500, ≤ the plan's duration limit, default 10 min, ≤ 4K), optional `title` (≤ 120 chars), `camera_position` (`side|behind|baseline|front|other`), `orientation` (`landscape|portrait`), `notes` (≤ 500 chars). → `201 session` with status `uploaded`; the server builds the setup preview in the background. Sessions left `uploaded`/`preview_ready` for 24 h expire (status `failed`, raw video deleted).
 - `GET /sessions` → `{"sessions": [session_summary...]}` newest first.
 - `GET /sessions/{id}` → `session` (full detail, see below).
 - `GET /sessions/{id}/preview` → when status ≥ `preview_ready`:
@@ -120,7 +136,7 @@ Values are `null` when unknown; never 0 for missing.
 
 ## Corrections (labels / training data)
 
-- `PUT /sessions/{id}/shots/{shot_id}/correction` `{"label": "made|missed|not_a_shot|cant_tell", "note": "optional"}` → updated `shot`.
+- `PUT /sessions/{id}/shots/{shot_id}/correction` `{"label": "made|missed|not_a_shot|cant_tell", "note": "optional, ≤ 500 chars"}` → updated `shot`.
 - `DELETE /sessions/{id}/shots/{shot_id}/correction` → `204`.
 - `POST /sessions/{id}/missed-shot` `{"time_s": 12.3, "label": "made|missed"}` → `201` (user reports a shot the app did not detect; stored as a label with `is_attempt=1`, `label_source=app_user_missed`).
 
@@ -137,7 +153,11 @@ label_source`) **only for users with `consent_training=true`**.
 
 ## Analytics
 
-- `POST /events` `{"name": "app_open|upload_started|upload_finished|preview_confirmed|preview_skipped|session_viewed|shot_corrected|share_tapped", "props": {}}` → `204`. Stored in an `events` table for beta metrics.
+- `POST /events` `{"name": "app_open|upload_started|upload_finished|preview_confirmed|preview_skipped|session_viewed|shot_corrected|share_tapped", "props": {}}` → `204`. Stored in an `events` table for beta metrics. Unknown names → 422; props ≤ 2 KB of JSON.
+
+## Admin
+
+- `GET /admin/stats` with `Authorization: Bearer <ADMIN_TOKEN>` (or `X-Admin-Token`) → users, sessions by status, queue depth, events by name over 7 days, disk usage. 404 when `ADMIN_TOKEN` is not configured, 401 with a wrong token.
 
 ## Media
 

@@ -13,6 +13,16 @@ from server.app.security import TokenSigner
 from server.app.storage import LocalStorage
 
 
+class ApiError(HTTPException):
+    """An HTTP error whose JSON body carries a machine-readable ``code``."""
+
+    def __init__(self, status_code: int, detail: str, code: str,
+                 headers: Optional[dict] = None, **extra):
+        super().__init__(status_code=status_code, detail=detail, headers=headers)
+        self.code = code
+        self.extra = extra
+
+
 class ProRequired(Exception):
     def __init__(self, feature: str, detail: Optional[str] = None):
         self.feature = feature
@@ -52,9 +62,10 @@ def current_user(
     db: DBSession = Depends(get_db),
     signer: TokenSigner = Depends(get_signer),
 ) -> User:
-    token = bearer_token(request)
-    uid = signer.read_auth_token(token) if token else None
-    user = db.get(User, uid) if uid else None
+    claims = signer.read_auth_claims(bearer_token(request))
+    user = db.get(User, claims[0]) if claims else None
+    if user is not None and int(user.token_version or 0) != claims[1]:
+        user = None  # token issued before a password change
     if user is None:
         raise HTTPException(
             status_code=401,
@@ -65,6 +76,9 @@ def current_user(
 
 
 def owned_session(db: DBSession, user: User, session_id: str) -> AnalysisSession:
+    """The caller's session or 404 (never 403: do not reveal other users' ids)."""
+    if not session_id or len(session_id) > 64:
+        raise HTTPException(status_code=404, detail="Session not found.")
     sess = db.get(AnalysisSession, session_id)
     if sess is None or sess.user_id != user.id:
         raise HTTPException(status_code=404, detail="Session not found.")

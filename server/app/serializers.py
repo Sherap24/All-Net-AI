@@ -41,7 +41,9 @@ class MediaUrls:
     def __init__(self, base_url: str, signer: TokenSigner, sess: AnalysisSession):
         self.base = base_url.rstrip("/")
         self.sid = sess.id
-        self._token = signer.media_token(sess.user_id, sess.id)
+        user = getattr(sess, "user", None)
+        tv = getattr(user, "token_version", 0) if user is not None else 0
+        self._token = signer.media_token(sess.user_id, sess.id, tv or 0)
 
     def url(self, rel: Optional[str]) -> Optional[str]:
         if not rel:

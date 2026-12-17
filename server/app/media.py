@@ -39,6 +39,11 @@ def find_ffmpeg() -> Optional[str]:
         return None
 
 
+@functools.lru_cache(maxsize=1)
+def find_ffprobe() -> Optional[str]:
+    return shutil.which("ffprobe")
+
+
 def write_jpeg(frame_bgr: np.ndarray, dest: Path, max_w: Optional[int] = None, quality: int = 85) -> Path:
     img = frame_bgr
     if max_w and img.shape[1] > max_w:
@@ -57,20 +62,25 @@ def write_thumbnail(frame_bgr: np.ndarray, dest: Path) -> Path:
     return write_jpeg(frame_bgr, dest, max_w=THUMB_MAX_W, quality=THUMB_JPEG_QUALITY)
 
 
-def to_browser_mp4(src: Path, dest: Path, timeout_s: int = 900) -> bool:
-    """Write an H.264 copy of ``src`` to ``dest``. Returns False if it fell back to a plain copy."""
+def to_browser_mp4(src: Path, dest: Path, timeout_s: float = 900) -> bool:
+    """Write an H.264 copy of ``src`` to ``dest``. Returns False if it fell back to a plain copy.
+
+    ffmpeg runs from an argument list (no shell), without stdin, with a timeout.
+    """
     src, dest = Path(src), Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     exe = find_ffmpeg()
-    if exe:
+    if exe and timeout_s > 0:
         cmd = [
-            exe, "-y", "-loglevel", "error", "-i", str(src),
+            exe, "-nostdin", "-y", "-loglevel", "error", "-i", str(src),
             "-vf", f"scale='trunc(min({VIDEO_MAX_W},iw)/2)*2':-2",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
             "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", str(dest),
         ]
         try:
-            subprocess.run(cmd, check=True, capture_output=True, timeout=timeout_s)
+            subprocess.run(
+                cmd, check=True, capture_output=True, timeout=timeout_s, stdin=subprocess.DEVNULL
+            )
             if dest.exists() and dest.stat().st_size > 0:
                 return True
         except (subprocess.SubprocessError, OSError) as exc:

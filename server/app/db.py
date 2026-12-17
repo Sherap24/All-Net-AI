@@ -62,3 +62,29 @@ def init_db(engine: Engine) -> None:
     from server.app import models  # noqa: F401  (register tables)
 
     Base.metadata.create_all(engine)
+    _add_missing_columns(engine)
+
+
+def _add_missing_columns(engine: Engine) -> None:
+    """Add columns introduced after a table was created (``create_all`` does not).
+
+    Only for nullable columns or columns with a ``server_default``; anything
+    bigger needs a real migration.
+    """
+    from sqlalchemy import inspect, text
+
+    insp = inspect(engine)
+    for table in Base.metadata.sorted_tables:
+        if not insp.has_table(table.name):
+            continue
+        existing = {c["name"] for c in insp.get_columns(table.name)}
+        for col in table.columns:
+            if col.name in existing:
+                continue
+            if not col.nullable and col.server_default is None:
+                raise RuntimeError(f"column {table.name}.{col.name} needs a migration")
+            ddl = f'ALTER TABLE {table.name} ADD COLUMN {col.name} {col.type.compile(engine.dialect)}'
+            if col.server_default is not None:
+                ddl += f" DEFAULT {col.server_default.arg}"
+            with engine.begin() as conn:
+                conn.execute(text(ddl))

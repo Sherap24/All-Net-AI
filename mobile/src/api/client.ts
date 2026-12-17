@@ -29,6 +29,34 @@ export class ApiError extends Error {
   get isProRequired(): boolean {
     return this.status === 403 && this.code === 'pro_required';
   }
+  /** Too many requests (rate limit, login lockout, daily upload limit). */
+  get isRateLimited(): boolean {
+    return this.status === 429;
+  }
+  /** The analysis queue is full or the server is restarting; retry later. */
+  get isServerBusy(): boolean {
+    return this.status === 503;
+  }
+}
+
+/**
+ * Friendly text for errors whose body has no usable `detail` (e.g. an HTML
+ * page from the proxy) or whose generic text should not reach the user.
+ */
+export function friendlyMessage(status: number, code: string | null, detail: string | null): string {
+  if (status === 0) return "Can't reach the server. Check your connection and try again.";
+  if (status === 429) {
+    return detail ?? "You're doing that too often. Please wait a minute and try again.";
+  }
+  if (status === 503 || status === 502 || status === 504) {
+    if (code === 'server_busy' && detail) return detail;
+    return 'The server is busy right now. Please try again in a few minutes.';
+  }
+  if (status === 413) {
+    return detail ?? 'This video is too large to upload. Trim it or record a shorter clip.';
+  }
+  if (status === 422 && detail) return detail;
+  return detail ?? `Request failed (${status})`;
 }
 
 let authToken: string | null = null;
@@ -64,12 +92,12 @@ export async function parseError(status: number, text: string): Promise<ApiError
   } catch {
     body = null;
   }
-  const fallback = status === 0 ? "Can't reach the server. Check your connection." : `Request failed (${status})`;
-  const msg = detailToMessage(body?.detail, fallback);
+  const code = typeof body?.code === 'string' ? body.code : null;
+  const detail = body ? detailToMessage(body.detail, '') || null : null;
   return new ApiError(
     status,
-    msg,
-    typeof body?.code === 'string' ? body.code : null,
+    friendlyMessage(status, code, detail),
+    code,
     typeof body?.feature === 'string' ? body.feature : null,
   );
 }
@@ -111,6 +139,8 @@ export const api = {
   summary: () => request<MeSummary>('GET', '/me/summary'),
 
   sessions: () => request<{ sessions: SessionSummary[] }>('GET', '/sessions'),
+  /** Same quota / busy checks as the upload, without sending the video. Throws ApiError (409/413/429/503). */
+  uploadCheck: () => request<{ ok: true }>('GET', '/sessions/upload-check'),
   session: (id: string) => request<SessionDetail>('GET', `/sessions/${encodeURIComponent(id)}`),
   preview: (id: string) => request<Preview>('GET', `/sessions/${encodeURIComponent(id)}/preview`),
   analyze: (id: string, hoop: HoopBox | null) =>

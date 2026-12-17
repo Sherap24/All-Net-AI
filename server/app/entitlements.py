@@ -7,6 +7,7 @@ webhook only sets ``plan_override`` / ``trial_ends_at``.
 
 from __future__ import annotations
 
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 
@@ -91,3 +92,52 @@ def plans_catalog() -> Dict[str, object]:
         "beta_all_pro": _beta_all_pro,
         "feature_names": dict(FEATURE_NAMES),
     }
+
+
+# ---------------------------------------------------------------------------
+# Compute quotas per plan. The server runs on one small machine, so every plan
+# is bounded; Pro can get bigger numbers once there is paid capacity behind it.
+# Override any value from the environment: QUOTA_<PLAN>_<NAME>, e.g.
+# QUOTA_FREE_UPLOADS_PER_DAY=5, QUOTA_PRO_MAX_VIDEO_MIN=15 (see config.py).
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Quotas:
+    uploads_per_day: int  # accepted uploads in any rolling 24 h
+    analyses_per_day: int  # analysis runs (first runs and re-runs) in any rolling 24 h
+    max_pending: int  # sessions uploaded/preview_ready/queued/processing at once
+    max_video_s: float  # longest video accepted (and frames analysed are capped to it)
+    storage_mb: int  # raw + derived files kept for the user
+
+    def as_dict(self) -> Dict[str, float]:
+        return asdict(self)
+
+
+PLAN_QUOTAS: Dict[str, Quotas] = {
+    PLAN_FREE: Quotas(uploads_per_day=5, analyses_per_day=10, max_pending=2,
+                      max_video_s=10 * 60, storage_mb=2048),
+    PLAN_PRO: Quotas(uploads_per_day=10, analyses_per_day=20, max_pending=3,
+                     max_video_s=10 * 60, storage_mb=5120),
+}
+
+
+def plan_quotas(plan: str, overrides: Optional[Dict[str, Dict[str, float]]] = None) -> Quotas:
+    base = PLAN_QUOTAS.get(plan, PLAN_QUOTAS[PLAN_FREE])
+    extra = (overrides or {}).get(plan) or {}
+    if not extra:
+        return base
+    cast = {k: (float(v) if k == "max_video_s" else int(v)) for k, v in extra.items()
+            if k in Quotas.__dataclass_fields__}
+    return replace(base, **cast)
+
+
+def quotas_for(user, settings=None, now: Optional[datetime] = None) -> Quotas:
+    """Quotas for ``user``. Users who are Pro only because of ``BETA_ALL_PRO``
+    get the ``BETA_QUOTA_PLAN`` tier (default ``free``): beta testers see every
+    feature, but the box is sized for the free compute limits."""
+    plan, source = resolve_plan(user, now)
+    if source == "beta" and settings is not None:
+        plan = getattr(settings, "beta_quota_plan", PLAN_FREE) or PLAN_FREE
+    overrides = getattr(settings, "quota_overrides", None) if settings is not None else None
+    return plan_quotas(plan, overrides)

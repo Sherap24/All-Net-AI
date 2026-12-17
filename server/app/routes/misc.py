@@ -88,9 +88,12 @@ EVENT_NAMES = (
 )
 
 
+MAX_EVENT_PROPS_BYTES = 2048
+
+
 class EventIn(BaseModel):
     name: Literal[EVENT_NAMES]  # type: ignore[valid-type]
-    props: Optional[Dict[str, Any]] = Field(default_factory=dict)
+    props: Optional[Dict[str, Any]] = Field(default_factory=dict, max_length=50)
 
 
 @router.post("/events", status_code=204)
@@ -100,8 +103,12 @@ def post_event(
     db: DBSession = Depends(get_db),
 ):
     props = body.props or {}
-    if len(json.dumps(props, default=str)) > 4096:
-        raise HTTPException(status_code=422, detail="Event props are too large (4 KB max).")
+    try:
+        size = len(json.dumps(props, separators=(",", ":"), allow_nan=False).encode("utf-8"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="Event props must be plain JSON.")
+    if size > MAX_EVENT_PROPS_BYTES:
+        raise HTTPException(status_code=422, detail="Event props are too large (2 KB max).")
     db.add(Event(user_id=user.id, name=body.name, props=props))
     db.commit()
     return Response(status_code=204)
@@ -122,13 +129,17 @@ def media(
     storage: LocalStorage = Depends(get_storage),
 ):
     not_found = HTTPException(status_code=404, detail="Not found.")
-    uid = signer.read_media_token(t, session_id) if t else None
-    if uid is None:
-        token = bearer_token(request)
-        uid = signer.read_auth_token(token) if token else None
-    if uid is None:
-        raise HTTPException(status_code=401, detail="This media link has expired. Reload the session.")
-    sess = db.get(AnalysisSession, session_id)
+    expired = HTTPException(status_code=401, detail="This media link has expired. Reload the session.")
+    claims = signer.read_media_claims(t, session_id) if t else None
+    if claims is None:
+        claims = signer.read_auth_claims(bearer_token(request))
+    if claims is None:
+        raise expired
+    uid, tv = claims
+    owner = db.get(User, uid)
+    if owner is None or int(owner.token_version or 0) != tv:
+        raise expired
+    sess = db.get(AnalysisSession, session_id) if len(session_id) <= 64 else None
     if sess is None or sess.user_id != uid:
         raise not_found
     try:
@@ -137,10 +148,8 @@ def media(
         raise not_found
     first = PurePosixPath(rel).parts[0]
     feature = PRO_MEDIA.get(first)
-    if feature:
-        user = db.get(User, uid)
-        if user is None or not ent.has_feature(user, feature):
-            raise ProRequired(feature)
+    if feature and not ent.has_feature(owner, feature):
+        raise ProRequired(feature)
     try:
         file_path = storage.local_path(media_key(session_id, rel))
     except StorageError:

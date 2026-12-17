@@ -5,7 +5,7 @@
 fastapi>=0.115
 uvicorn[standard]>=0.30
 sqlalchemy>=2.0
-python-multipart>=0.0.9
+python-multipart>=0.0.18  # streaming parser (python_multipart); older versions have DoS bugs
 itsdangerous>=2.1
 psycopg[binary]>=3.1     # Postgres driver (DATABASE_URL=postgresql://...)
 
