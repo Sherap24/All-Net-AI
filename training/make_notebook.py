@@ -664,7 +664,8 @@ code(
     EXPORT_DIR.mkdir(parents=True, exist_ok=True)
     EXPORT = {"onnx": None, "error": None, "parity": None}
     try:
-        out_path = eval_model.export(output_dir=str(EXPORT_DIR), format="onnx", opset_version=17)
+        # verbose=False: rfdetr prints the whole traced graph by default, which hangs the Jupyter output stream.
+        out_path = eval_model.export(output_dir=str(EXPORT_DIR), format="onnx", opset_version=17, verbose=False)
         onnx_files = sorted(EXPORT_DIR.glob("*.onnx"))
         if not onnx_files:
             raise FileNotFoundError(f"export returned {out_path!r} but no .onnx file is in {EXPORT_DIR}")
