@@ -44,6 +44,14 @@ Use Python 3.10 to 3.12. MediaPipe is pinned to `0.10.21`: it still ships the le
 
 Each run writes `sessions/session_YYYYMMDD_HHMMSS/` containing `pose_keypoints.csv`, `shot_attempts.csv`, `shot_form_metrics.csv`, `ball_hoop_detections.csv`, `ball_tracks.csv`, `shot_outcomes.csv`, `metrics.json`, `summary_report.txt`, `movement_path.png`, `annotated_video.mp4` and debug images.
 
+## Beta app (server, web and mobile)
+
+- `server/`: FastAPI API plus analysis worker. Sign-up with a 13+ age gate and separate consents (analysis, optional model training), upload, hoop confirmation, results, shot corrections that become training labels, trends, rate limits and quotas. Contract: `server/API.md`.
+- `mobile/`: Expo (React Native) app for iPhone, Android and the web. During the beta every user gets Pro; plans and entitlements are already in place for freemium later.
+- `deploy/`: one-container deployment for $0 (Oracle Cloud Always Free or your own PC with a Cloudflare tunnel).
+
+Outcomes in the app are labelled beta estimates, and `uncertain` is always shown.
+
 ## How it works
 
 ```
