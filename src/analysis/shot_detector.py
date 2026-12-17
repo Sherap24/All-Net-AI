@@ -169,6 +169,10 @@ class ShotDetector:
     """
 
     WRIST_HISTORY = 5
+    # Upward wrist motion is measured over at most this many consecutive video
+    # frames. Entries older than that are dropped, so a wrist position seen
+    # before a pose gap (seconds earlier) can never pair with a new one.
+    WRIST_HISTORY_MAX_SPAN_FRAMES = WRIST_HISTORY
     ELBOW_EXTENSION_DEG = 150.0  # straighter arm ≈ higher angle at elbow
     # The pixel values below are what each rule uses at REFERENCE_TORSO_PX (see
     # body_scale) and scale with the player's torso length. They apply unscaled
@@ -251,6 +255,8 @@ class ShotDetector:
         wrist_near_head = wrist.y < head_y + near_head_px
 
         hist = self._wrist_history[side]
+        oldest_allowed = pose.frame_index - (self.WRIST_HISTORY_MAX_SPAN_FRAMES - 1)
+        hist[:] = [(f, y) for f, y in hist if f >= oldest_allowed]
         hist.append((pose.frame_index, wrist.y))
         if len(hist) > self.WRIST_HISTORY:
             hist.pop(0)
