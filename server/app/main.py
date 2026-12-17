@@ -25,6 +25,7 @@ from server.app.ratelimit import RateLimitMiddleware, SlidingWindowLimiter
 from server.app.routes import account, admin, misc, sessions
 from server.app.security import TokenSigner
 from server.app.storage import LocalStorage
+from server.app.webapp import mount_web_app, resolve_web_dist
 from server.app.worker import Worker
 
 API_PREFIX = "/api/v1"
@@ -138,6 +139,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @app.get("/health", include_in_schema=False)
     def root_health():
         return {"status": "ok"}
+
+    # Last: the web app's catch-all must not shadow API, /health or /docs routes.
+    web_root = resolve_web_dist(settings.web_dist_dir)
+    if web_root is not None:
+        mount_web_app(app, web_root)
 
     return app
 

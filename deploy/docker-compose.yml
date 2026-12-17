@@ -1,0 +1,37 @@
+# All Net AI beta on one small VM: the app container + Caddy for HTTPS.
+#   cp .env.example .env   # then fill in DOMAIN, SECRET_KEY, ADMIN_TOKEN
+#   docker compose up -d --build
+services:
+  app:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TRUST_PROXY_HEADERS: "true"
+      FORWARDED_ALLOW_IPS: "*"        # only Caddy can reach this container
+      PUBLIC_BASE_URL: "https://${DOMAIN}"
+    volumes:
+      - allnet-data:/data
+    expose:
+      - "8000"
+    mem_limit: 6g                     # one analysis at a time fits easily; protects the VM
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [app]
+
+volumes:
+  allnet-data:
+  caddy-data:

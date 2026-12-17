@@ -5,7 +5,13 @@ venv
 **/__pycache__
 **/*.pyc
 .pytest_cache
-mobile
+# The web app is built in the Dockerfile's first stage from mobile/ sources.
+**/node_modules
+mobile/dist
+mobile/.expo
+mobile/web-build
+mobile/ios
+mobile/android
 data
 sessions
 labels

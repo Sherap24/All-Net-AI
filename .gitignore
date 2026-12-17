@@ -70,4 +70,5 @@ src_backup_before_ball_hoop/
 
 # ---- Backend (server/) ----
 !server/*.md
+!deploy/*.md
 data/

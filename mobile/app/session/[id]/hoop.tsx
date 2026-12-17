@@ -90,7 +90,7 @@ export default function HoopConfirm() {
   const frameUrl = resolveMediaUrl(preview.frame_url) || '';
   return (
     <Screen testID="screen-hoop" edges={[]}>
-      <Text style={font.h1}>Is this the rim?</Text>
+      <Text style={font.h1} testID="hoop-title">{box ? 'Is this the rim?' : 'Where is the rim?'}</Text>
       <Text style={[font.small, { marginTop: space.xs, marginBottom: space.lg }]}>
         We judge made vs. missed by watching the ball pass through this box, so it has to be on the rim.
       </Text>
@@ -121,7 +121,7 @@ export default function HoopConfirm() {
       <View style={{ gap: space.md, marginTop: space.xl }}>
         <Button
           testID="hoop-confirm"
-          title={edited ? 'Use my box' : 'Looks right'}
+          title={edited || !preview.proposed_hoop ? 'Use my box' : 'Looks right'}
           icon="checkmark"
           onPress={() => box && analyze(box)}
           disabled={!box || !!busy}

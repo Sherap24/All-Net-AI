@@ -9,16 +9,48 @@ import { OutcomeChip } from './chips';
 import { Button, ErrorBanner, LockedCard } from './ui';
 import { VideoClip } from './VideoClip';
 
-const FORM_LABELS: Record<string, string> = {
-  elbow_angle_deg: 'Elbow angle',
-  knee_flexion_deg: 'Knee bend',
-  release_height_ratio: 'Release height',
-};
+// Display order and labels for the form proxies. Keys not listed here are
+// internal (threshold_basis, notes, ...) and are not shown.
+const FORM_LABELS: Array<[string, string]> = [
+  ['elbow_angle_deg', 'Elbow angle'],
+  ['knee_flexion_deg', 'Knee bend'],
+  ['knee_bend_category', 'Knee loading'],
+  ['release_height_ratio', 'Release above shoulder'],
+  ['release_above_head_ratio', 'Release above head'],
+  ['torso_lean_deg', 'Torso lean'],
+  ['follow_through_s', 'Follow-through'],
+  ['shooting_side', 'Shooting hand'],
+];
 
-function fmtFormValue(k: string, v: number) {
-  if (k.endsWith('_deg')) return `${v.toFixed(0)}°`;
-  if (k.endsWith('_ratio')) return `${v.toFixed(2)}× height`;
-  return v.toFixed(2);
+const humanize = (t: string) => t.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
+function fmtFormValue(k: string, v: unknown): string | null {
+  if (typeof v === 'number' && isFinite(v)) {
+    if (k.endsWith('_deg')) return `${v.toFixed(0)}°`;
+    if (k.endsWith('_ratio')) return `${v.toFixed(2)} torso`;
+    if (k.endsWith('_s')) return `${v.toFixed(1)} s`;
+    return v.toFixed(2);
+  }
+  if (typeof v === 'string' && v.trim()) return humanize(v.trim());
+  return null;
+}
+
+function formRows(form: Shot['form']): Array<[string, string]> {
+  if (!form) return [];
+  const rows: Array<[string, string]> = [];
+  for (const [k, label] of FORM_LABELS) {
+    const text = fmtFormValue(k, form[k]);
+    if (text) rows.push([label, text]);
+  }
+  return rows;
+}
+
+function formTags(form: Shot['form']): string[] {
+  if (!form) return [];
+  const tags = [form.feedback_tags, form.descriptive_tags]
+    .flatMap((t) => (Array.isArray(t) ? t : []))
+    .filter((t): t is string => typeof t === 'string' && t.trim() !== '');
+  return [...new Set(tags)].map(humanize);
 }
 
 const ACTIONS: Array<{ label: CorrectionLabel; title: string; icon: React.ComponentProps<typeof Ionicons>['name'] }> = [
@@ -48,7 +80,8 @@ export function ShotReviewSheet({
   if (!shot) return null;
   const clip = resolveMediaUrl(shot.clip_url);
   const thumb = resolveMediaUrl(shot.thumbnail_url);
-  const formEntries = shot.form ? Object.entries(shot.form).filter(([, v]) => v != null) as Array<[string, number]> : [];
+  const formEntries = formRows(shot.form);
+  const tags = formTags(shot.form);
 
   const run = async (key: string, fn: () => Promise<void>) => {
     setBusy(key);
@@ -135,12 +168,19 @@ export function ShotReviewSheet({
             {formEntries.length ? (
               <View style={{ marginTop: space.xl }} testID="shot-form">
                 <Text style={[font.h3, { marginBottom: space.sm }]}>Form (beta)</Text>
-                {formEntries.map(([k, v]) => (
-                  <View key={k} style={styles.formRow}>
-                    <Text style={font.small}>{FORM_LABELS[k] || k.replace(/_/g, ' ')}</Text>
-                    <Text style={font.body}>{fmtFormValue(k, v)}</Text>
+                {formEntries.map(([label, text]) => (
+                  <View key={label} style={styles.formRow}>
+                    <Text style={font.small}>{label}</Text>
+                    <Text style={font.body}>{text}</Text>
                   </View>
                 ))}
+                {tags.length ? (
+                  <View style={styles.tags} testID="shot-form-tags">
+                    {tags.map((t) => (
+                      <Text key={t} style={styles.tag}>{t}</Text>
+                    ))}
+                  </View>
+                ) : null}
               </View>
             ) : formLocked ? (
               <View style={{ marginTop: space.xl }}>
@@ -171,4 +211,14 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   gridBtn: { flexGrow: 1, flexBasis: '45%' },
   formRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.border },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.md },
+  tag: {
+    fontSize: 12,
+    color: colors.textMuted,
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    overflow: 'hidden',
+  },
 });

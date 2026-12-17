@@ -89,11 +89,15 @@ export type Outcome = 'made' | 'missed' | 'uncertain';
 export type CorrectionLabel = 'made' | 'missed' | 'not_a_shot' | 'cant_tell';
 export type FinalOutcome = 'made' | 'missed' | 'uncertain' | 'not_a_shot';
 
+/** Per-shot form proxies. Numbers, plus a few text fields (e.g. `shooting_side`,
+ *  `knee_bend_category`) and tag lists (`feedback_tags`, `descriptive_tags`). */
 export interface ShotForm {
   elbow_angle_deg?: number | null;
   knee_flexion_deg?: number | null;
   release_height_ratio?: number | null;
-  [k: string]: number | null | undefined;
+  feedback_tags?: string[] | null;
+  descriptive_tags?: string[] | null;
+  [k: string]: number | string | string[] | null | undefined;
 }
 
 export interface Shot {

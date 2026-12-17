@@ -132,6 +132,11 @@ by its corrected label; `not_a_shot` removes it from attempts).
 }
 ```
 
+`form` values are not all numbers: `shooting_side`, `knee_bend_category`,
+`follow_through_status`, `threshold_basis` and `notes` are strings (or `null`),
+and `feedback_tags` / `descriptive_tags` are lists of strings. Clients must not
+assume every value is numeric.
+
 Values are `null` when unknown; never 0 for missing.
 
 ## Corrections (labels / training data)

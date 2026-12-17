@@ -124,7 +124,7 @@ function buildShots(s) {
     reason: s.hoop ? reason : 'Hoop was not confirmed, so made/missed could not be judged.',
     thumbnail_url: media(s.id, `shots/${i + 1}.jpg`),
     clip_url: null,
-    form: PLAN === 'pro' ? { elbow_angle_deg: 88 + i * 1.7, knee_flexion_deg: 38 + i, release_height_ratio: 1.18 + i * 0.01, wrist_snap_deg: null } : null,
+    form: PLAN === 'pro' ? { elbow_angle_deg: 88 + i * 1.7, knee_flexion_deg: 38 + i, release_height_ratio: 1.18 + i * 0.01, wrist_snap_deg: null, shooting_side: 'right', knee_bend_category: 'moderate loading', threshold_basis: 'torso_scaled', feedback_tags: ['body_drift_right'], descriptive_tags: ['strong_elbow_extension'] } : null,
   }));
 }
 

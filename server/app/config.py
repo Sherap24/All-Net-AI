@@ -93,6 +93,8 @@ class Settings:
     job_stale_s: int = 15 * 60
     public_base_url: Optional[str] = None
     yolo_model_path: Optional[str] = None
+    # Built Expo web export (``npx expo export -p web``) served at "/" (same origin as the API).
+    web_dist_dir: Optional[str] = None
 
     # --- deployment / security ---------------------------------------------
     env: str = "development"  # ENV: development | production
@@ -192,6 +194,7 @@ class Settings:
             job_stale_s=int(env.get("JOB_STALE_S", str(15 * 60))),
             public_base_url=(env.get("PUBLIC_BASE_URL") or None),
             yolo_model_path=(env.get("YOLO_MODEL_PATH") or None),
+            web_dist_dir=(env.get("WEB_DIST_DIR") or None),
             env=app_env,
             enable_docs=None if docs is None or docs.strip() == "" else _bool(docs, False),
             admin_token=(env.get("ADMIN_TOKEN") or None),

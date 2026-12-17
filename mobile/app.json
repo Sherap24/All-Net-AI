@@ -28,7 +28,14 @@
     "web": {
       "favicon": "./assets/favicon.png",
       "output": "single",
-      "bundler": "metro"
+      "bundler": "metro",
+      "name": "All Net AI",
+      "shortName": "All Net",
+      "description": "Film your shooting sessions and get shot-by-shot analysis.",
+      "themeColor": "#0B0D10",
+      "backgroundColor": "#0B0D10",
+      "display": "standalone",
+      "lang": "en"
     },
     "plugins": [
       "expo-router",
