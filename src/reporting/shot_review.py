@@ -10,6 +10,7 @@ import pandas as pd
 
 from src.analysis.shot_detector import GroupedShotAttempt
 from src.vision.hoop_zones import resolve_rim_scoring_zone
+from src.utils.frames import FrameSource, as_frame_map, total_frames_of
 from src.vision.overlay_renderer import OverlayRenderer
 
 DEFAULT_CLIP_PRE_SEC = 0.75
@@ -93,7 +94,7 @@ def build_shot_review_table(
 
 
 def export_shot_review_clips(
-    frames_buffer: Sequence[Tuple[int, object]],
+    frames_buffer: FrameSource,
     poses: Sequence[object],
     grouped_attempts: Sequence[GroupedShotAttempt],
     outcomes_df: Optional[pd.DataFrame],
@@ -104,22 +105,24 @@ def export_shot_review_clips(
     manual_rim_zone: Optional[Dict[str, float]] = None,
     pre_sec: float = DEFAULT_CLIP_PRE_SEC,
     post_sec: float = DEFAULT_CLIP_POST_SEC,
+    total_frames: Optional[int] = None,
 ) -> List[Path]:
     """Export one annotated review clip per grouped shot attempt."""
-    if not frames_buffer or not grouped_attempts:
+    frame_map = as_frame_map(frames_buffer)
+    if not frame_map or not grouped_attempts:
         return []
 
     output_dir = Path(output_dir) / "shots"
     output_dir.mkdir(parents=True, exist_ok=True)
 
     fps = fps if fps > 0 else 30.0
-    frame_map = {int(frame_index): frame for frame_index, frame in frames_buffer}
     pose_map = {
         int(getattr(pose, "frame_index")): pose
         for pose in poses
         if hasattr(pose, "frame_index")
     }
-    total_frames = max(frame_map.keys()) + 1 if frame_map else 0
+    if total_frames is None:
+        total_frames = total_frames_of(frames_buffer)
 
     outcomes_by_id: Dict[int, pd.Series] = {}
     if outcomes_df is not None and not outcomes_df.empty and "shot_id" in outcomes_df.columns:
