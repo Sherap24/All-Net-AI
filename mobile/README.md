@@ -1,0 +1,102 @@
+# All Net AI — mobile app (beta)
+
+Expo (SDK 58) + expo-router + TypeScript. Runs on iOS/Android (Expo Go or a dev build) and on the web.
+It talks to the FastAPI backend in `../server` using the contract in `../server/API.md`.
+
+```
+app/                    expo-router routes
+  _layout.tsx           root: auth provider, guarded stacks
+  (auth)/               welcome, signup, login
+  (tabs)/               index (session feed), new (record/upload), trends, profile
+  session/[id]/         hoop (confirm hoop), processing, index (session detail + shot review)
+  privacy.tsx           privacy & beta terms
+src/api/                typed client (types.ts mirrors API.md), upload with progress, media URL resolving
+src/auth/               auth context, token storage (SecureStore on native, localStorage on web)
+src/components/         UI kit, session card, shot row/review sheet, hoop editor, bar chart
+src/lib/                formatting, dialogs/share, video picking, polling hooks
+scripts/mock-api.mjs    dependency-free mock of the API for UI work
+scripts/serve-dist.mjs  static server with SPA fallback for the web export
+e2e/smoke.mjs           Playwright smoke test of the full flow
+```
+
+## Setup
+
+```bash
+cd mobile
+npm install
+```
+
+## Configuration
+
+| env var | default | meaning |
+|---|---|---|
+| `EXPO_PUBLIC_API_URL` | `http://localhost:8000` | Backend origin (no `/api/v1`). Baked in at bundle time. |
+
+On a phone, `localhost` is the phone itself: use your computer's LAN IP, e.g.
+`EXPO_PUBLIC_API_URL=http://192.168.1.20:8000 npx expo start`, and run the server on `0.0.0.0`.
+
+## Run on a phone (Expo Go)
+
+```bash
+EXPO_PUBLIC_API_URL=http://<your-lan-ip>:8000 npx expo start
+```
+
+Scan the QR code with the Camera app (iOS) or Expo Go (Android). Phone and computer must be on the same
+network (or use `npx expo start --tunnel`).
+
+## Run on the web
+
+```bash
+npx expo start --web                 # dev server
+npx expo export -p web               # static build into dist/
+node scripts/serve-dist.mjs dist 8081
+```
+
+The backend must allow CORS from the web origin.
+
+## Try it without the backend (mock API)
+
+```bash
+node scripts/mock-api.mjs                          # http://localhost:8000, everyone Pro (beta)
+PORT=8001 MOCK_PLAN=free node scripts/mock-api.mjs # free plan: locked cards, trends 403
+```
+
+The mock keeps everything in memory, makes the preview ready after ~1.5 s and finishes analysis after ~8 s
+(`MOCK_PREVIEW_MS`, `MOCK_ANALYZE_MS`). `GET /__events` lists received analytics events.
+
+## Checks
+
+```bash
+npx tsc --noEmit
+npx expo export -p web
+# Smoke test (Playwright must be available to Node; it is not a dependency of this package):
+node scripts/mock-api.mjs &
+npx expo export -p web && node scripts/serve-dist.mjs dist 8081 &
+APP_URL=http://localhost:8081 API_URL=http://localhost:8000 node e2e/smoke.mjs
+```
+
+Screenshots go to `/tmp/mobile-shots` (`SHOTS_DIR`). Against the real backend, build with
+`EXPO_PUBLIC_API_URL` pointing at it, pass a real clip with `VIDEO=/path/to/session.mp4`, and raise
+`ANALYZE_TIMEOUT_MS` (e.g. `600000`).
+
+## Building for TestFlight / Play internal testing (later, with EAS)
+
+```bash
+npm install -g eas-cli        # or prefix commands with npx eas-cli@latest
+eas login
+eas build:configure           # creates eas.json
+# set EXPO_PUBLIC_API_URL for each profile in eas.json ("env": {...}) to the deployed HTTPS API
+eas build --platform ios --profile production
+eas submit --platform ios     # uploads to App Store Connect -> TestFlight
+eas build --platform android --profile production
+eas submit --platform android # Play Console internal testing track
+eas update --branch production --message "..."   # over-the-air JS updates
+```
+
+Bundle ids are set in `app.json` (`ai.allnet.app`); change them before the first store build if needed.
+
+## Notes
+
+- Recording uses the system camera via `expo-image-picker` (no in-app camera UI yet).
+- Uploads use `XMLHttpRequest` for progress; native sends `{uri, name, type}`, web sends the picked `File`.
+- Analytics go only to the API's `POST /events` (fire-and-forget).

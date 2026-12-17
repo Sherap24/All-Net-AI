@@ -1,0 +1,52 @@
+{
+  "expo": {
+    "name": "All Net AI",
+    "slug": "all-net-ai",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "ai.allnet.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Record your shooting sessions for analysis.",
+        "NSMicrophoneUsageDescription": "Video recordings include audio.",
+        "NSPhotoLibraryUsageDescription": "Choose a shooting session video to analyze."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0B0D10",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "ai.allnet.app"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-video",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a shooting session video to analyze.",
+          "cameraPermission": "Record your shooting sessions for analysis.",
+          "microphonePermission": "Video recordings include audio."
+        }
+      ]
+    ],
+    "scheme": "allnetai",
+    "backgroundColor": "#0B0D10",
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

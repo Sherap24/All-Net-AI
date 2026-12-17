@@ -1,0 +1,15 @@
+# Backend API + worker. Includes the analysis pipeline's requirements
+# (pip resolves this path relative to this file, i.e. the repo-root requirements.txt).
+-r ../requirements.txt
+
+fastapi>=0.115
+uvicorn[standard]>=0.30
+sqlalchemy>=2.0
+python-multipart>=0.0.9
+itsdangerous>=2.1
+psycopg[binary]>=3.1     # Postgres driver (DATABASE_URL=postgresql://...)
+
+# Optional: bundled ffmpeg when the system has none (H.264 transcoding of clips).
+# imageio-ffmpeg>=0.5
+
+# Tests: pytest + httpx (FastAPI TestClient)

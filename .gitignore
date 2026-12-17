@@ -67,3 +67,7 @@ src_backup_before_ball_hoop/
 !LICENSE
 !assets/
 !assets/**
+
+# ---- Backend (server/) ----
+!server/*.md
+data/
