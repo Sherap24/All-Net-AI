@@ -357,6 +357,9 @@ try:
         video_bytes = uploaded.read()
         current_video_id = hashlib.sha256(video_bytes).hexdigest()
         metadata, frame_iter = frames_from_bytes(video_bytes, max_frames=max_frames_val)
+        reopen_frames = lambda: frames_from_bytes(  # noqa: E731
+            video_bytes, max_frames=max_frames_val
+        )[1]
         st.session_state["cal_frame_w"] = metadata.width
         st.session_state["cal_frame_h"] = metadata.height
     elif "webcam_frame" in st.session_state:
@@ -374,6 +377,7 @@ try:
             yield 0, frame
 
         frame_iter = _one_frame()
+        reopen_frames = None
     else:
         st.error("Upload a video or capture a webcam frame.")
         st.stop()
@@ -396,6 +400,7 @@ try:
         reviewed_hoop=st.session_state.get("reviewed_hoop"),
         use_orange_ball_fallback=USE_ORANGE_BALL_FALLBACK,
         use_backboard_fallback=USE_BACKBOARD_FALLBACK,
+        reopen_frames=reopen_frames,
     )
     # Remember which video + hoop the user just saw; a later confirmation
     # applies only to that pair. A stale tick is cleared by changing the

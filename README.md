@@ -34,7 +34,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Use Python 3.10 to 3.12. MediaPipe is pinned to `<0.10.15` because newer releases removed the legacy `mp.solutions.pose` API this project uses.
+Use Python 3.10 to 3.12. MediaPipe is pinned to `0.10.21`: it still ships the legacy `mp.solutions.pose` API this project uses, and the older `<0.10.15` releases are no longer installable from PyPI.
 
 ### Using the app
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import tempfile
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Set
+from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 import cv2
 import pandas as pd
@@ -49,6 +49,7 @@ from src.vision.setup_preview import resolve_locked_calibration
 from src.vision.overlay_renderer import OverlayRenderer
 
 from src.vision.pose_tracker import PoseTracker, summarize_pose_coverage
+from src.pipeline.frame_store import RetainedFrames, retained_frame_indices, total_frames_of
 
 ROOT = Path(__file__).resolve().parents[2]
 RFDETR_MODEL_PATH = ROOT / "models" / "rfdetr_ball_rim.onnx"
@@ -164,8 +165,16 @@ def process_video(
     locked_calibration: Optional[Dict[str, object]] = None,
     use_orange_ball_fallback: bool = USE_ORANGE_BALL_FALLBACK,
     use_backboard_fallback: bool = USE_BACKBOARD_FALLBACK,
+    reopen_frames: Optional[Callable[[], Iterable[Tuple[int, object]]]] = None,
 ):
-    """Run the full analysis pipeline on a frame iterator."""
+    """Run the full analysis pipeline on a frame iterator.
+
+    When ``reopen_frames`` is given it must return a fresh iterator over the
+    same frames. The pipeline then does not keep decoded frames in memory: it
+    decodes the video a second time to render the annotated video and keeps
+    only the frames the per-shot exports need (``RetainedFrames``). Without it,
+    every frame is buffered as before (used for the single webcam frame).
+    """
     tracker = PoseTracker()
     renderer = OverlayRenderer()
     movement = MovementTracker()
@@ -204,7 +213,8 @@ def process_video(
             pose = tracker.process(frame_index, frame)
             poses.append(pose)
             pose_rows.append(pose.to_flat_dict())
-            frames_buffer.append((frame_index, frame))
+            if reopen_frames is None:
+                frames_buffer.append((frame_index, frame))
 
             movement.update(pose)
             shots.update(pose)
@@ -357,8 +367,24 @@ def process_video(
 
         out_video_path = None
 
-        for i, (frame_index, frame) in enumerate(frames_buffer):
-            pose = poses[i]
+        keep_indices = retained_frame_indices(
+            grouped_attempts, outcomes_df, metadata.fps, frames_done
+        )
+        retained = RetainedFrames(total_frames=frames_done)
+        poses_by_index = {p.frame_index: p for p in poses}
+        render_source = frames_buffer if reopen_frames is None else reopen_frames()
+
+        for i, (frame_index, frame) in enumerate(render_source):
+            if i >= frames_done:
+                break
+            pose = poses_by_index.get(frame_index)
+            if pose is None:
+                raise RuntimeError(
+                    f"render pass frame {frame_index} was not seen in the analysis pass; "
+                    "reopen_frames must yield the same frames"
+                )
+            if reopen_frames is not None and frame_index in keep_indices:
+                retained.add(frame_index, frame)
             hud = hud_at_frame(
                 frame_index,
                 grouped_attempts,
@@ -406,6 +432,10 @@ def process_video(
 
             annotated_writer.write(annotated)
 
+        close = getattr(render_source, "close", None)
+        if reopen_frames is not None and callable(close):
+            close()
+
         if progress_callback:
             progress_callback(1.0)
 
@@ -448,7 +478,10 @@ def process_video(
                 else None
             ),
             "auto_hoop_selection": auto_hoop_selection,
-            "frames_buffer": frames_buffer,
+            # Legacy path: every frame as (index, frame) pairs. Streaming path:
+            # only the frames the per-shot exports use, JPEG-compressed.
+            "frames_buffer": frames_buffer if reopen_frames is None else retained,
+            "total_frames": frames_done,
             "detections_by_frame": detections_by_frame,
             "debug_frames": [],
         }
@@ -456,6 +489,13 @@ def process_video(
         tracker.close()
         if annotated_writer is not None:
             annotated_writer.release()
+
+
+def _total_frames(pipeline_result) -> int:
+    total = pipeline_result.get("total_frames")
+    if total is not None:
+        return int(total)
+    return total_frames_of(pipeline_result.get("frames_buffer"))
 
 
 def save_session_results(pipeline_result, metadata, store: SessionStore):
@@ -613,7 +653,7 @@ def save_session_results(pipeline_result, metadata, store: SessionStore):
         grouped,
         outcomes_df,
         metadata.fps,
-        total_frames=len(pipeline_result.get("frames_buffer") or []),
+        total_frames=_total_frames(pipeline_result),
     )
     store.save_shot_review(shot_review_df)
     shot_review_paths = export_shot_review_clips(
@@ -626,6 +666,7 @@ def save_session_results(pipeline_result, metadata, store: SessionStore):
         metadata.fps,
         manual_hoop_box=debug_hoop_box,
         manual_rim_zone=pipeline_result.get("manual_rim_zone"),
+        total_frames=_total_frames(pipeline_result),
     )
     pipeline_result["shot_review_df"] = shot_review_df
     pipeline_result["shot_review_paths"] = shot_review_paths
@@ -658,6 +699,10 @@ def run_video_file(
     video_bytes = Path(video_path).read_bytes()
     video_id = hashlib.sha256(video_bytes).hexdigest()
     metadata, frame_iter = frames_from_bytes(video_bytes, max_frames=max_frames)
+
+    def reopen():
+        return frames_from_bytes(video_bytes, max_frames=max_frames)[1]
+
     result = process_video(
         frame_iter,
         metadata,
@@ -674,6 +719,7 @@ def run_video_file(
         video_id=video_id,
         reviewed_hoop=None,
         locked_calibration=None,
+        reopen_frames=reopen,
     )
     store = SessionStore(base_dir=Path(out_dir))
     save_session_results(result, metadata, store)

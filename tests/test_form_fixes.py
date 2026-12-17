@@ -409,3 +409,22 @@ def test_report_labels_deprecated_tags_as_descriptive_and_missing_as_na():
     assert "nan" not in shot_line.lower()
     assert "follow-through=n/a" in shot_line
     assert "Knee angles use a vertical proxy without ankle landmarks." not in text
+
+
+def test_shot_detector_wrist_history_does_not_span_pose_gaps():
+    # A low wrist seen before a long pose gap must not pair with a raised wrist
+    # seen afterwards to fake upward motion (stale history bug).
+    det = ShotDetector()
+    det.update(_detector_pose(0, 0.0))
+    det.update(_detector_pose(1, 0.0))
+    # Pose lost for 300 frames, then the wrist is held high and still.
+    for i in range(301, 304):
+        det.update(_detector_pose(i, 10.0))
+    assert all(not c.upward_wrist_motion for c in det.candidates)
+
+
+def test_shot_detector_wrist_history_still_sees_contiguous_rise():
+    det = ShotDetector()
+    for i, above in enumerate([0.0, 2.5, 5.0, 7.5, 10.0]):
+        det.update(_detector_pose(100 + i, above))
+    assert any(c.upward_wrist_motion for c in det.candidates)
