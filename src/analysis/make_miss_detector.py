@@ -2,20 +2,26 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
+from src.analysis.ball_tracker import BALL_CLASSES
 from src.analysis.release_link import ReleaseLinkResult, analyze_release_linkage
 from src.utils.scalars import as_bool_flag, as_float
 from src.vision.hoop_zones import (
+    DEFAULT_SPAN_MODE,
+    HOOP_BOX_KIND_HOOP,
     RIM_ZONE_TOLERANCE_PX,
+    SPAN_MODE_LEGACY_PX,
     ball_crosses_scoring_zone,
     hoop_box_with_centers,
     in_zone,
     resolve_rim_scoring_zone,
+    scoring_span,
 )
 
 HOOP_LIKE_CLASSES = {"hoop", "rim", "basket", "backboard"}
@@ -23,16 +29,24 @@ PRE_WINDOW_SEC = 0.5
 POST_WINDOW_SEC = 2.0
 MIN_HOOP_DETECTIONS = 2
 MIN_NON_INTERP_NEAR_HOOP = 4
-MIN_CONSECUTIVE_IN_RIM = 2
 MIN_DOWNWARD_VY = 1.0
 APPROACH_DISTANCE_MULT = 2.2
 MANUAL_HOOP_CONFIDENCE = 0.75
 RIM_JUMP_WINDOW = 3
 MAX_INTERP_RATIO_FOR_OUTCOME = 0.45
+# Legacy (fixed-pixel) margin by which the ball must be above the rim-top line
+# before it descends through it. Ball-diameter mode uses half a ball diameter.
 ENTRY_ABOVE_MARGIN_PX = 8.0
-# Longest allowed time between the last observed in-zone point and the first
-# observed point below the rim for a made call.
-MAX_EXIT_DELAY_SEC = 0.3
+# Longest unobserved stretch allowed between observed points inside a made
+# passage (observed above the rim and descending, then observed below it).
+# Scaled by fps: round(0.13 s * fps) frames, i.e. 4 at 30 fps and 8 at 60 fps.
+MAX_RIM_OCCLUSION_SEC = 0.13
+# Largest upward step tolerated between observed points of a made passage.
+UPWARD_JITTER_TOLERANCE_PX = 2.0
+MIN_BALL_SIZE_SAMPLES = 3
+
+EVIDENCE_CLEAN = "clean"
+EVIDENCE_OCCLUDED = "occluded"
 
 REASON_NO_VALIDATED_HOOP = "uncertain: no validated hoop"
 
@@ -66,6 +80,14 @@ OUTCOME_CSV_COLUMNS = [
     "distance_first_ball_to_release",
     "distance_first_ball_to_corridor",
     "moving_toward_rim",
+    # Additive (Phase 2b). Blank/NaN means "not evaluated", never zero.
+    "evidence_level",
+    "max_gap_frames",
+    "rim_entry_frame",
+    "ball_diameter_px",
+    "ball_diameter_source",
+    "scoring_span_x1",
+    "scoring_span_x2",
 ]
 
 
@@ -197,61 +219,195 @@ def _frames_contiguous(usable: pd.DataFrame, first_frame: int, last_frame: int) 
     return all(fi in have for fi in range(int(first_frame), int(last_frame) + 1))
 
 
-def _max_consecutive(frames: List[int]) -> int:
-    if not frames:
-        return 0
-    frames = sorted(frames)
-    best = cur = 1
-    for i in range(1, len(frames)):
-        if frames[i] == frames[i - 1] + 1:
-            cur += 1
-            best = max(best, cur)
-        else:
-            cur = 1
+Obs = Tuple[int, float, float]  # observed point: (frame, cx, cy)
+
+
+def max_rim_occlusion_frames(fps: float) -> int:
+    """Longest unobserved stretch allowed in a made passage, scaled by fps."""
+    return max(0, int(round(MAX_RIM_OCCLUSION_SEC * float(fps))))
+
+
+@dataclass(frozen=True)
+class _RimGeometry:
+    """Rim lines and horizontal bounds shared by every rule of one attempt."""
+
+    zone: Dict[str, float]
+    span: Dict[str, Any]
+    legacy: bool
+    top: float
+    bottom: float
+    below_line: float
+    radius: float
+    entry_margin: float
+    near_x1: float
+    near_x2: float
+
+    @property
+    def made_x1(self) -> float:
+        return float(self.span["made_x1"])
+
+    @property
+    def made_x2(self) -> float:
+        return float(self.span["made_x2"])
+
+    @property
+    def exit_x1(self) -> float:
+        return float(self.span["exit_x1"])
+
+    @property
+    def exit_x2(self) -> float:
+        return float(self.span["exit_x2"])
+
+    def in_passage_zone(self, cx: float, cy: float) -> bool:
+        """Ball at the rim (touching it counts): blocks a miss, not a made call."""
+        if self.legacy:
+            return ball_crosses_scoring_zone(cx, cy, self.zone, RIM_ZONE_TOLERANCE_PX)
+        return (
+            self.near_x1 <= cx <= self.near_x2
+            and self.top - self.radius <= cy <= self.bottom + self.radius
+        )
+
+    def under_rim_in_bounds(self, cx: float) -> bool:
+        return self.near_x1 <= cx <= self.near_x2
+
+    def exit_in_bounds(self, cx: float) -> bool:
+        return self.exit_x1 <= cx <= self.exit_x2
+
+
+def _build_geometry(
+    zone: Dict[str, float], ball_diameter_px: Optional[float], span_mode: str
+) -> _RimGeometry:
+    span = scoring_span(zone, ball_diameter_px, span_mode)
+    legacy = span_mode == SPAN_MODE_LEGACY_PX
+    top, bottom = float(zone["y1"]), float(zone["y2"])
+    height = bottom - top
+    if legacy:
+        radius = 0.0
+        entry_margin = ENTRY_ABOVE_MARGIN_PX
+        below_margin = height * 0.25
+        near_x1, near_x2 = span["exit_x1"], span["exit_x2"]
+    else:
+        radius = float(span["ball_diameter_px"]) / 2.0
+        entry_margin = radius
+        below_margin = max(height * 0.25, radius)
+        near_x1, near_x2 = span["exit_x1"] - radius, span["exit_x2"] + radius
+    return _RimGeometry(
+        zone=zone,
+        span=span,
+        legacy=legacy,
+        top=top,
+        bottom=bottom,
+        below_line=bottom + below_margin,
+        radius=radius,
+        entry_margin=entry_margin,
+        near_x1=float(near_x1),
+        near_x2=float(near_x2),
+    )
+
+
+def _estimate_ball_diameter(
+    ball_dets: Optional[pd.DataFrame],
+    observed_frames: set,
+    zone: Dict[str, float],
+) -> Optional[float]:
+    """
+    Median apparent ball size (smaller box side) of accepted detections near the rim.
+
+    The smaller side is used because motion blur stretches boxes along the
+    direction of travel. ``None`` when fewer than ``MIN_BALL_SIZE_SAMPLES``
+    qualify; the caller then falls back to the expected ball/rim ratio.
+    """
+    if ball_dets is None or ball_dets.empty:
+        return None
+    if not {"frame_index", "cx", "cy", "width", "height"} <= set(ball_dets.columns):
+        return None
+    rim_w = zone["x2"] - zone["x1"]
+    sizes: List[float] = []
+    for _, r in ball_dets.iterrows():
+        if int(r["frame_index"]) not in observed_frames:
+            continue
+        w, h = as_float(r["width"]), as_float(r["height"])
+        cx, cy = as_float(r["cx"]), as_float(r["cy"])
+        if w is None or h is None or cx is None or cy is None or w <= 0 or h <= 0:
+            continue
+        if np.hypot(cx - zone["cx"], cy - zone["cy"]) > rim_w * APPROACH_DISTANCE_MULT:
+            continue
+        sizes.append(min(w, h))
+    if len(sizes) < MIN_BALL_SIZE_SAMPLES:
+        return None
+    return float(np.median(sizes))
+
+
+def _observed_points(post_release: pd.DataFrame) -> List[Obs]:
+    return [
+        (int(f), float(x), float(y))
+        for f, x, y in zip(post_release["frame_index"], post_release["cx"], post_release["cy"])
+    ]
+
+
+def _slope(p: Obs, q: Obs) -> float:
+    """Image-space vertical velocity from ``p`` to ``q`` (positive = downward)."""
+    return (q[2] - p[2]) / max(q[0] - p[0], 1)
+
+
+def _apex_index(obs: List[Obs], geom: _RimGeometry) -> int:
+    """
+    Index of the highest observed point before the ball first falls below the rim.
+
+    Points up to and including it are the rising phase: they can neither enter
+    the rim from above nor count against a miss.
+    """
+    best = 0
+    reached_rim_height = False
+    for i, (_, _, cy) in enumerate(obs):
+        if cy <= geom.bottom:
+            reached_rim_height = True
+        if reached_rim_height and cy > geom.below_line:
+            break
+        if cy < obs[best][2]:
+            best = i
     return best
 
 
-def _entered_rim_from_above(
-    post_release: pd.DataFrame,
-    usable: pd.DataFrame,
-    rim_zone: Dict[str, float],
-    first_cross_frame: int,
-) -> bool:
+def _first_descending_crossing(obs: List[Obs], geom: _RimGeometry) -> Optional[int]:
     """
-    True only when the observed entry into the scoring zone came from above.
+    Index ``i`` such that ``obs[i] -> obs[i + 1]`` is the first observed step that
+    crosses the rim-top line downward. Upward crossings never qualify.
+    """
+    for i in range(len(obs) - 1):
+        a, b = obs[i], obs[i + 1]
+        if a[2] < geom.top <= b[2] and _slope(a, b) >= MIN_DOWNWARD_VY:
+            return i
+    return None
 
-    Uses the last observed point before the first observed in-zone point:
-    it must be above the rim's top line, the ball must be moving down into the
-    zone, the path must cross the rim's top line inside the rim's horizontal
-    bounds, and there must be no unobserved hole between the two points.
-    An earlier high point followed by a side or from-below entry does not count.
+
+def _x_at_line(a: Obs, b: Obs, y: float) -> float:
+    t = (y - a[2]) / (b[2] - a[2])
+    return a[1] + t * (b[1] - a[1])
+
+
+def _clearly_above(obs: List[Obs], i: int, geom: _RimGeometry, max_gap: int) -> bool:
     """
-    before = post_release[post_release["frame_index"] < first_cross_frame]
-    first_rows = post_release[post_release["frame_index"] == first_cross_frame]
-    if before.empty or first_rows.empty:
-        return False
-    prev = before.sort_values("frame_index").iloc[-1]
-    first = first_rows.iloc[0]
-    prev_frame = int(prev["frame_index"])
-    px, py = float(prev["cx"]), float(prev["cy"])
-    fx, fy = float(first["cx"]), float(first["cy"])
-    top = rim_zone["y1"]
-    if py >= top - ENTRY_ABOVE_MARGIN_PX:
-        return False
-    if (fy - py) / max(first_cross_frame - prev_frame, 1) < MIN_DOWNWARD_VY:
-        return False
-    if not _frames_contiguous(usable, prev_frame, first_cross_frame):
-        return False
-    if fy >= top:
-        t = (top - py) / (fy - py)
-        x_at_top = px + t * (fx - px)
-    else:
-        x_at_top = fx
-    return (
-        rim_zone["x1"] - RIM_ZONE_TOLERANCE_PX
-        <= x_at_top
-        <= rim_zone["x2"] + RIM_ZONE_TOLERANCE_PX
-    )
+    The ball was observed clearly above the rim-top line just before it crossed.
+
+    Walks back from the crossing step through closely spaced observations that
+    keep moving down toward it; one of them must sit at least the entry margin
+    above the line. A ball that merely hugs the line while moving sideways, or
+    that was last seen well above it before a long unobserved stretch, does not
+    qualify.
+    """
+    limit = geom.top - geom.entry_margin
+    k = i
+    while k >= 0:
+        if obs[k][2] < limit:
+            return True
+        if k == 0:
+            return False
+        c, nxt = obs[k - 1], obs[k]
+        if nxt[0] - c[0] > max_gap + 1 or c[2] > nxt[2] + UPWARD_JITTER_TOLERANCE_PX:
+            return False
+        k -= 1
+    return False
 
 
 def _apply_link_fields(base: Dict[str, Any], link: ReleaseLinkResult) -> None:
@@ -309,6 +465,13 @@ def _base_row(
         "distance_first_ball_to_release": np.nan,
         "distance_first_ball_to_corridor": np.nan,
         "moving_toward_rim": 0,
+        "evidence_level": "",
+        "max_gap_frames": np.nan,
+        "rim_entry_frame": np.nan,
+        "ball_diameter_px": np.nan,
+        "ball_diameter_source": "",
+        "scoring_span_x1": np.nan,
+        "scoring_span_x2": np.nan,
     }
 
 
@@ -322,6 +485,9 @@ def _evaluate_shot(
     pose_df: Optional[pd.DataFrame] = None,
     manual_rim_zone: Optional[Dict[str, float]] = None,
     hoop_unavailable_reason: Optional[str] = None,
+    ball_dets: Optional[pd.DataFrame] = None,
+    hoop_box_kind: str = HOOP_BOX_KIND_HOOP,
+    scoring_span_mode: str = DEFAULT_SPAN_MODE,
 ) -> Dict[str, Any]:
     shot_id = int(shot_row["shot_id"])
     start_frame = int(shot_row["start_frame"])
@@ -354,7 +520,7 @@ def _evaluate_shot(
                 base["make_miss_reason"] = _hoop_unavailable_text(hoop_unavailable_reason)
                 return base
 
-    rim_zone = resolve_rim_scoring_zone(hoop_box, manual_rim_zone)
+    rim_zone = resolve_rim_scoring_zone(hoop_box, manual_rim_zone, hoop_box_kind)
     if rim_zone is None:
         base["make_miss_reason"] = _hoop_unavailable_text(hoop_unavailable_reason)
         return base
@@ -383,6 +549,19 @@ def _evaluate_shot(
     post_usable = usable[
         (usable["frame_index"] >= release_frame) & (usable["frame_index"] <= win_end)
     ].sort_values("frame_index")
+
+    geom = _build_geometry(
+        rim_zone,
+        _estimate_ball_diameter(
+            ball_dets, set(window_ball["frame_index"].astype(int)), rim_zone
+        ),
+        scoring_span_mode,
+    )
+    diameter = geom.span["ball_diameter_px"]
+    base["ball_diameter_px"] = round(float(diameter), 2) if diameter is not None else np.nan
+    base["ball_diameter_source"] = geom.span["ball_diameter_source"]
+    base["scoring_span_x1"] = round(geom.made_x1, 2)
+    base["scoring_span_x2"] = round(geom.made_x2, 2)
 
     release_pt = _release_point(pose_df, release_frame, shooting_side)
     link = analyze_release_linkage(
@@ -418,11 +597,8 @@ def _evaluate_shot(
         base["outcome_confidence"] = round(min(0.35, hoop_conf * 0.2 + ball_conf * 0.1), 4)
         return base
 
-    rim_bottom = rim_zone["y2"]
-    below_margin = (rim_zone["y2"] - rim_zone["y1"]) * 0.25
-    below_line = rim_bottom + below_margin
-    x_lo = rim_zone["x1"] - RIM_ZONE_TOLERANCE_PX
-    x_hi = rim_zone["x2"] + RIM_ZONE_TOLERANCE_PX
+    rim_bottom = geom.bottom
+    below_line = geom.below_line
 
     def _uncertain(reason: str, conf: float) -> Dict[str, Any]:
         base["make_miss_reason"] = reason
@@ -431,36 +607,39 @@ def _evaluate_shot(
 
     low_conf = min(0.32, hoop_conf * 0.15 + ball_conf * 0.1)
 
-    # Stage 4: scoring-zone evidence, observed and interpolated kept apart.
+    # Stage 4: rim entry and passage. Only observed points are evidence. The
+    # rising phase (up to the apex) is ignored: it can neither enter the rim
+    # from above nor block a made or missed call.
+    obs = _observed_points(post_release)
+    apex_frame = obs[_apex_index(obs, geom)][0]
+    cross_i = _first_descending_crossing(obs, geom)
+
+    if cross_i is not None:
+        x_top = _x_at_line(obs[cross_i], obs[cross_i + 1], geom.top)
+        if geom.made_x1 <= x_top <= geom.made_x2:
+            return _judge_rim_passage(
+                base, obs, cross_i, geom, link, ball_tracks, post_usable,
+                fps, hoop_conf, ball_conf,
+            )
+        if geom.near_x1 <= x_top <= geom.near_x2:
+            return _uncertain(
+                "uncertain: ambiguous ball trajectory (rim-top line crossed at the "
+                "edge of the rim, outside the span for a made call: no observed "
+                "entry from above the rim)",
+                low_conf,
+            )
+
+    # No usable descending entry inside the rim span. Ball points at the rim
+    # during the descent still block a missed call.
     non_interp_in_rim: List[int] = []
     interp_in_rim: List[int] = []
-    downward_non_interp = False
-    # Observed points after the first observed zone entry, in order:
-    # (frame, cx, cy, in_zone)
-    after_entry: List[Tuple[int, float, float, bool]] = []
-
     for _, brow in post_usable.iterrows():
         fi = int(brow["frame_index"])
-        cx, cy = float(brow["cx"]), float(brow["cy"])
-        interp = _is_interpolated(brow)
-        crosses = ball_crosses_scoring_zone(cx, cy, rim_zone, RIM_ZONE_TOLERANCE_PX)
-        if interp:
-            if crosses:
-                interp_in_rim.append(fi)
+        if fi <= apex_frame or not geom.in_passage_zone(float(brow["cx"]), float(brow["cy"])):
             continue
-        if crosses:
-            non_interp_in_rim.append(fi)
-            vy = as_float(brow.get("vertical_velocity_px_per_frame"))
-            if vy is not None and vy >= MIN_DOWNWARD_VY:
-                downward_non_interp = True
-        if non_interp_in_rim:
-            after_entry.append((fi, cx, cy, crosses))
+        (interp_in_rim if _is_interpolated(brow) else non_interp_in_rim).append(fi)
 
-    # Interpolation alone cannot establish (or rule out) a rim crossing.
-    used_interp = len(interp_in_rim) > 0 and len(non_interp_in_rim) == 0
-    if non_interp_in_rim and interp_in_rim:
-        total_rim = len(non_interp_in_rim) + len(interp_in_rim)
-        used_interp = len(interp_in_rim) / total_rim > MAX_INTERP_RATIO_FOR_OUTCOME
+    used_interp = _interpolation_gate(len(non_interp_in_rim), len(interp_in_rim))
     base["used_interpolation_for_outcome"] = int(used_interp)
     if used_interp:
         return _uncertain(
@@ -468,122 +647,28 @@ def _evaluate_shot(
             "(scoring-zone crossing relies on interpolated points)",
             low_conf,
         )
-
     if non_interp_in_rim:
-        first_cross = non_interp_in_rim[0]
-        last_in_zone = non_interp_in_rim[-1]
-
-        # First observed point below the rim after entry, and whether the ball
-        # was observed leaving the zone any other way before that.
-        exit_pt: Optional[Tuple[int, float, float]] = None
-        left_zone_not_below = False
-        for fi, cx, cy, crosses in after_entry:
-            if crosses:
-                continue
-            if cy > below_line:
-                exit_pt = (fi, cx, cy)
-                break
-            if cy > rim_bottom and x_lo <= cx <= x_hi:
-                # Directly under the rim, between the zone and the below line:
-                # still on the way out through the bottom.
-                continue
-            left_zone_not_below = True
-
-        span_end = exit_pt[0] if exit_pt is not None else last_in_zone
-        if _has_rejected_jump_between(ball_tracks, first_cross, span_end):
-            return _uncertain(
-                "uncertain: ambiguous ball trajectory (rejected ball jump near rim)",
-                min(0.32, hoop_conf * 0.15),
-            )
-
-        exit_in_bounds = exit_pt is not None and x_lo <= exit_pt[1] <= x_hi
-        if exit_pt is not None and (not exit_in_bounds or left_zone_not_below):
-            return _uncertain(
-                "uncertain: ball entered scoring zone but exited outside rim bounds",
-                low_conf,
-            )
-        if left_zone_not_below:
-            return _uncertain(
-                "uncertain: ball entered scoring zone but left it without "
-                "passing below the rim",
-                low_conf,
-            )
-        if exit_pt is None:
-            return _uncertain(
-                "uncertain: ambiguous ball trajectory "
-                "(no observed exit below the rim)",
-                low_conf,
-            )
-
-        entered_from_above = _entered_rim_from_above(
-            post_release, post_usable, rim_zone, first_cross
-        )
-        if not entered_from_above:
-            return _uncertain(
-                "uncertain: ambiguous ball trajectory "
-                "(no observed entry from above the rim)",
-                low_conf,
-            )
-
-        if not _frames_contiguous(post_usable, first_cross, exit_pt[0]):
-            return _uncertain(
-                "uncertain: ambiguous ball trajectory "
-                "(unobserved gap during rim passage)",
-                low_conf,
-            )
-
-        consecutive_in_rim = _max_consecutive(non_interp_in_rim)
-        max_exit_delay = max(4, int(round(MAX_EXIT_DELAY_SEC * fps)))
-        exit_prompt = exit_pt[0] - last_in_zone <= max_exit_delay
-        link_ok = link.method == "near_release" or (
-            link.method == "trajectory_corridor" and consecutive_in_rim >= 3
-        )
-        if (
-            consecutive_in_rim >= MIN_CONSECUTIVE_IN_RIM
-            and downward_non_interp
-            and exit_prompt
-            and link_ok
-        ):
-            conf = min(0.82, 0.4 + hoop_conf * 0.2 + ball_conf * 0.2)
-            base.update(
-                {
-                    "outcome": "made",
-                    "outcome_confidence": round(conf, 4),
-                    "outcome_frame": first_cross,
-                    "make_miss_reason": (
-                        "made: ball entered scoring zone from above with downward "
-                        "motion and continued below rim within rim bounds"
-                    ),
-                }
-            )
-            return base
-
         return _uncertain(
             "uncertain: ambiguous ball trajectory "
-            "(scoring-zone passage evidence too weak for a made call)",
-            min(0.35, hoop_conf * 0.2 + ball_conf * 0.12),
+            "(no observed entry from above the rim)",
+            low_conf,
         )
 
     # Stage 5: missed. Requires positive, continuous evidence that the ball
     # reached rim height near the hoop and then fell below the rim without any
-    # observed or interpolated point in the scoring zone. A track that just
-    # ends, or has a hole while passing rim height, stays uncertain.
-    near_obs = [
-        (int(r["frame_index"]), float(r["cx"]), float(r["cy"]))
-        for _, r in post_release.iterrows()
-        if _near_rim_zone(float(r["cx"]), float(r["cy"]), rim_zone)
-    ]
+    # observed or interpolated point at the rim during the descent. A track that
+    # just ends, or has a hole while passing rim height, stays uncertain.
+    near_obs = [p for p in obs if _near_rim_zone(p[1], p[2], rim_zone)]
     at_height = [p for p in near_obs if p[2] <= rim_bottom]
-    below_pt: Optional[Tuple[int, float, float]] = None
-    last_at_height: Optional[Tuple[int, float, float]] = None
+    below_pt: Optional[Obs] = None
+    last_at_height: Optional[Obs] = None
     if at_height:
         first_at_height_frame = at_height[0][0]
-        for _, r in post_release.iterrows():
-            fi = int(r["frame_index"])
-            if fi <= first_at_height_frame:
+        for p in obs:
+            if p[0] <= first_at_height_frame:
                 continue
-            if float(r["cy"]) > below_line:
-                below_pt = (fi, float(r["cx"]), float(r["cy"]))
+            if p[2] > below_line:
+                below_pt = p
                 break
         if below_pt is not None:
             prior = [p for p in at_height if p[0] < below_pt[0]]
@@ -596,12 +681,15 @@ def _evaluate_shot(
                 min(0.32, hoop_conf * 0.15),
             )
         if _frames_contiguous(post_usable, last_at_height[0], below_pt[0]):
+            gap = below_pt[0] - last_at_height[0] - 1
             conf = min(0.62, 0.32 + hoop_conf * 0.15 + ball_conf * 0.12)
             base.update(
                 {
                     "outcome": "missed",
                     "outcome_confidence": round(conf, 4),
                     "outcome_frame": below_pt[0],
+                    "evidence_level": EVIDENCE_OCCLUDED if gap > 0 else EVIDENCE_CLEAN,
+                    "max_gap_frames": gap,
                     "make_miss_reason": (
                         "missed: ball reached rim height near hoop and fell below "
                         "the rim without entering the scoring zone"
@@ -622,6 +710,194 @@ def _evaluate_shot(
     )
 
 
+def _interpolation_gate(n_observed: int, n_interpolated: int) -> bool:
+    """True when the rim crossing would rest mostly on interpolated points."""
+    if n_interpolated == 0:
+        return False
+    if n_observed == 0:
+        return True
+    return n_interpolated / (n_observed + n_interpolated) > MAX_INTERP_RATIO_FOR_OUTCOME
+
+
+def _judge_rim_passage(
+    base: Dict[str, Any],
+    obs: List[Obs],
+    cross_i: int,
+    geom: _RimGeometry,
+    link: ReleaseLinkResult,
+    ball_tracks: pd.DataFrame,
+    post_usable: pd.DataFrame,
+    fps: float,
+    hoop_conf: float,
+    ball_conf: float,
+) -> Dict[str, Any]:
+    """
+    Decide made vs uncertain for a ball whose first descending crossing of the
+    rim-top line is inside the made span. Never returns ``missed``: a ball that
+    went down through the rim span without a clean observed passage is ambiguous.
+
+    The passage is the run of observed points from the last point above the
+    rim to the first point observed below it. Unobserved stretches inside it
+    are allowed only up to ``max_rim_occlusion_frames(fps)`` frames in total,
+    and only when the ball was observed descending inside the rim's ends just
+    before each stretch and observed inside the ends just after it.
+    Interpolated points are never part of the evidence.
+    """
+    limit = max_rim_occlusion_frames(fps)
+    low_conf = min(0.32, hoop_conf * 0.15 + ball_conf * 0.1)
+
+    def uncertain(reason: str, conf: float = low_conf) -> Dict[str, Any]:
+        base["make_miss_reason"] = reason
+        base["outcome_confidence"] = round(conf, 4)
+        return base
+
+    a, b = obs[cross_i], obs[cross_i + 1]
+    base["rim_entry_frame"] = b[0]
+
+    if not _clearly_above(obs, cross_i, geom, limit):
+        return uncertain(
+            "uncertain: ambiguous ball trajectory (no observed entry from above the rim)"
+        )
+
+    # First observed point below the rim, and whether the ball left the rim
+    # region any other way (sideways or back up) before that.
+    exit_i: Optional[int] = None
+    left_zone_not_below = False
+    last_in_zone_frame = b[0]
+    for k in range(cross_i + 1, len(obs)):
+        fi, cx, cy = obs[k]
+        if cy > geom.below_line:
+            exit_i = k
+            break
+        if geom.in_passage_zone(cx, cy):
+            last_in_zone_frame = fi
+            continue
+        if cy > geom.bottom and geom.under_rim_in_bounds(cx):
+            # Directly under the rim, between the zone and the below line:
+            # still on the way out through the bottom.
+            continue
+        left_zone_not_below = True
+
+    span_end = obs[exit_i][0] if exit_i is not None else last_in_zone_frame
+    if _has_rejected_jump_between(ball_tracks, a[0], span_end):
+        return uncertain(
+            "uncertain: ambiguous ball trajectory (rejected ball jump near rim)",
+            min(0.32, hoop_conf * 0.15),
+        )
+
+    if exit_i is not None and (
+        left_zone_not_below or not geom.exit_in_bounds(obs[exit_i][1])
+    ):
+        return uncertain(
+            "uncertain: ball entered scoring zone but exited outside rim bounds"
+        )
+    if left_zone_not_below:
+        return uncertain(
+            "uncertain: ball entered scoring zone but left it without "
+            "passing below the rim"
+        )
+    if exit_i is None:
+        return uncertain(
+            "uncertain: ambiguous ball trajectory (no observed exit below the rim)"
+        )
+
+    chain = obs[cross_i : exit_i + 1]
+    gaps = [chain[k + 1][0] - chain[k][0] - 1 for k in range(len(chain) - 1)]
+    hidden = sum(gaps)
+    base["max_gap_frames"] = max(gaps)
+
+    if hidden > 0:
+        interp_in_zone = observed_in_zone = 0
+        for _, brow in post_usable.iterrows():
+            fi = int(brow["frame_index"])
+            if not (a[0] < fi < chain[-1][0]):
+                continue
+            if not geom.in_passage_zone(float(brow["cx"]), float(brow["cy"])):
+                continue
+            if _is_interpolated(brow):
+                interp_in_zone += 1
+            else:
+                observed_in_zone += 1
+        if _interpolation_gate(observed_in_zone, interp_in_zone):
+            base["used_interpolation_for_outcome"] = 1
+            return uncertain(
+                "uncertain: ambiguous ball trajectory "
+                "(scoring-zone crossing relies on interpolated points)"
+            )
+
+    if hidden > limit:
+        return uncertain(
+            "uncertain: ambiguous ball trajectory "
+            f"(unobserved gap during rim passage: {hidden} frame(s) hidden, "
+            f"limit {limit} at {fps:g} fps)"
+        )
+
+    for k, gap in enumerate(gaps):
+        if gap <= 0:
+            continue
+        j = cross_i + k
+        before_gap, after_gap = obs[j], obs[j + 1]
+        prev = obs[j - 1] if j > 0 else None
+        descending_before = (
+            prev is not None
+            and before_gap[0] - prev[0] <= limit + 1
+            and _slope(prev, before_gap) >= MIN_DOWNWARD_VY
+        )
+        if not descending_before:
+            return uncertain(
+                "uncertain: ambiguous ball trajectory "
+                "(ball not observed descending before the unobserved gap at the rim)"
+            )
+        if not (geom.exit_in_bounds(before_gap[1]) and geom.exit_in_bounds(after_gap[1])):
+            return uncertain(
+                "uncertain: ambiguous ball trajectory "
+                "(ball not observed inside the rim span on both sides of the unobserved gap)"
+            )
+
+    if any(
+        chain[k + 1][2] - chain[k][2] < -UPWARD_JITTER_TOLERANCE_PX
+        for k in range(len(chain) - 1)
+    ) or _slope(a, chain[-1]) < MIN_DOWNWARD_VY:
+        return uncertain(
+            "uncertain: ambiguous ball trajectory "
+            "(no consistent downward motion through the rim passage)"
+        )
+
+    link_ok = link.method == "near_release" or (
+        link.method == "trajectory_corridor" and hidden == 0 and len(chain) >= 4
+    )
+    if not link_ok:
+        return uncertain(
+            "uncertain: ambiguous ball trajectory "
+            "(scoring-zone passage evidence too weak for a made call)",
+            min(0.35, hoop_conf * 0.2 + ball_conf * 0.12),
+        )
+
+    occluded = hidden > 0
+    conf = min(0.65 if occluded else 0.82, 0.4 + hoop_conf * 0.2 + ball_conf * 0.2)
+    if occluded:
+        reason = (
+            "made: ball crossed the rim-top line descending inside the rim span, was "
+            f"unobserved for {hidden} frame(s) (limit {limit}), then observed below "
+            "the rim inside the span with consistent downward motion"
+        )
+    else:
+        reason = (
+            "made: ball entered scoring zone from above with downward "
+            "motion and continued below rim within rim bounds"
+        )
+    base.update(
+        {
+            "outcome": "made",
+            "outcome_confidence": round(conf, 4),
+            "outcome_frame": b[0],
+            "evidence_level": EVIDENCE_OCCLUDED if occluded else EVIDENCE_CLEAN,
+            "make_miss_reason": reason,
+        }
+    )
+    return base
+
+
 def _hoop_unavailable_text(detail: Optional[str]) -> str:
     """Reason text for attempts that have no usable hoop location."""
     if detail:
@@ -640,9 +916,17 @@ def detect_shot_outcomes(
     pose_df: Optional[pd.DataFrame] = None,
     manual_rim_zone: Optional[Dict[str, float]] = None,
     hoop_unavailable_reason: Optional[str] = None,
+    hoop_box_kind: str = HOOP_BOX_KIND_HOOP,
+    scoring_span_mode: str = DEFAULT_SPAN_MODE,
 ) -> pd.DataFrame:
     """
     Estimate made/missed/uncertain outcomes with staged release-linked evidence.
+
+    ``hoop_box_kind="rim"`` states that the hoop box is itself the rim (its
+    left/right ends are the rim span); the default ``"hoop"`` keeps deriving the
+    inner zone from a broad hoop box. ``scoring_span_mode`` selects how the made
+    span is derived from the rim span (``"legacy_zone_px_tolerance"`` reproduces
+    the earlier fixed +/-10 px widening for comparison).
 
     ``hoop_unavailable_reason`` explains why no hoop could be used (for example
     a rejected automatic rim estimate); it is stored in ``make_miss_reason`` for
@@ -678,6 +962,12 @@ def detect_shot_outcomes(
             detections["class_name"].str.lower().isin(HOOP_LIKE_CLASSES)
         ].copy()
 
+    ball_dets = pd.DataFrame()
+    if not detections.empty and "class_name" in detections.columns:
+        ball_dets = detections[
+            detections["class_name"].str.lower().isin(BALL_CLASSES)
+        ].copy()
+
     rows = [
         _evaluate_shot(
             row,
@@ -689,6 +979,9 @@ def detect_shot_outcomes(
             pose_df=pose_df,
             manual_rim_zone=manual_rim_zone,
             hoop_unavailable_reason=hoop_unavailable_reason,
+            ball_dets=ball_dets,
+            hoop_box_kind=hoop_box_kind,
+            scoring_span_mode=scoring_span_mode,
         )
         for _, row in shot_attempts.iterrows()
     ]

@@ -1,0 +1,71 @@
+<!--
+  Basketball All Net AI - optional Label Studio config for the same attempt schema
+  as labels/<session_id>/attempts.csv (see labeling/README_LABELING.txt).
+
+  One timeline region per event:
+    "attempt"      start = release frame, end = rim-crossing frame
+                   (single-frame region at the release if the rim crossing is not visible,
+                    and set rim_cross_visible = no)
+    "non_attempt"  a pass, dribble, tip or anything the pipeline might mistake for a shot
+
+  Per-region choices carry outcome, shot type and net presence; session-level choices
+  carry camera position and orientation.
+
+  Before labeling:
+    * re-encode phone video to constant frame rate (README_LABELING.txt, step 2);
+    * set frameRate below to the video's exact fps (e.g. 29.97, 30, 59.94, 60).
+  Not yet verified against a running Label Studio instance, and no export converter to
+  attempts.csv exists yet. Label Studio timeline frames may be 1-based while the pipeline
+  is 0-based: check one known frame before converting.
+-->
+<View>
+  <Header value="Shot attempts: mark every real attempt (release to rim crossing)"/>
+  <Video name="video" value="$video" frameRate="60" timelineHeight="120"/>
+  <TimelineLabels name="events" toName="video">
+    <Label value="attempt" background="#1f77b4"/>
+    <Label value="non_attempt" background="#7f7f7f"/>
+  </TimelineLabels>
+
+  <View visibleWhen="region-selected">
+    <Header value="Selected attempt"/>
+    <Choices name="outcome_label" toName="video" perRegion="true" choice="single-radio" showInline="true">
+      <Choice value="make"/>
+      <Choice value="miss"/>
+      <Choice value="not_determinable"/>
+    </Choices>
+    <Choices name="shot_type" toName="video" perRegion="true" choice="single-radio" showInline="true">
+      <Choice value="swish"/>
+      <Choice value="rim_in"/>
+      <Choice value="bank"/>
+      <Choice value="rim_out"/>
+      <Choice value="airball"/>
+      <Choice value="blocked"/>
+      <Choice value="unknown"/>
+    </Choices>
+    <Choices name="rim_cross_visible" toName="video" perRegion="true" choice="single-radio" showInline="true">
+      <Choice value="yes"/>
+      <Choice value="no"/>
+    </Choices>
+    <Choices name="net_present" toName="video" perRegion="true" choice="single-radio" showInline="true">
+      <Choice value="yes"/>
+      <Choice value="no"/>
+      <Choice value="unknown"/>
+    </Choices>
+    <TextArea name="notes" toName="video" perRegion="true" rows="1" placeholder="notes"/>
+  </View>
+
+  <Header value="Session"/>
+  <Choices name="camera_position" toName="video" choice="single-radio" showInline="true" required="true">
+    <Choice value="side"/>
+    <Choice value="wing"/>
+    <Choice value="behind_shooter"/>
+    <Choice value="baseline"/>
+    <Choice value="front"/>
+    <Choice value="elevated"/>
+    <Choice value="other"/>
+  </Choices>
+  <Choices name="orientation" toName="video" choice="single-radio" showInline="true" required="true">
+    <Choice value="landscape"/>
+    <Choice value="portrait"/>
+  </Choices>
+</View>

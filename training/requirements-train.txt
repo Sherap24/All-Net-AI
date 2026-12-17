@@ -1,0 +1,3 @@
+# Training-time packages (NOT needed to run the Streamlit app). Install into a SEPARATE environment.
+# Pinned to the version the checkpoint/ONNX layout was verified against (see training/README_TRAINING.txt).
+rfdetr[train,onnx,augment]==1.13.2

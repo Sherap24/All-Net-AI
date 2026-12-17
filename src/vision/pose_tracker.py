@@ -19,6 +19,7 @@ LEFT_ELBOW, RIGHT_ELBOW = 13, 14
 LEFT_WRIST, RIGHT_WRIST = 15, 16
 LEFT_HIP, RIGHT_HIP = 23, 24
 LEFT_KNEE, RIGHT_KNEE = 25, 26
+LEFT_ANKLE, RIGHT_ANKLE = 27, 28
 
 VISIBILITY_MIN = 0.5
 
@@ -41,14 +42,30 @@ class FramePose:
     body_center: Optional[Tuple[float, float]] = None
     left_elbow_angle: Optional[float] = None
     right_elbow_angle: Optional[float] = None
+    # Legacy "knee angle": hip-knee against a downward vertical, i.e. thigh
+    # inclination, NOT knee flexion. Kept for artifact compatibility; see the
+    # *_thigh_inclination_deg aliases and *_knee_flexion_deg below.
     left_knee_angle: Optional[float] = None
     right_knee_angle: Optional[float] = None
-    tracking_quality: float = 0.0
+    # None means no detected landmarks to average, not zero quality.
+    tracking_quality: Optional[float] = None
     # Where the pose came from and, when there is none, why. These separate a
     # person-detection miss from a drawing/coordinate problem in the CSV.
     source: str = "full_frame"
     failure_reason: Optional[str] = None
     roi: Optional[Tuple[int, int, int, int]] = None
+    # True hip-knee-ankle angle at the knee (180 = straight leg). None when the
+    # ankle is missing or low visibility.
+    left_knee_flexion_deg: Optional[float] = None
+    right_knee_flexion_deg: Optional[float] = None
+
+    @property
+    def left_thigh_inclination_deg(self) -> Optional[float]:
+        return self.left_knee_angle
+
+    @property
+    def right_thigh_inclination_deg(self) -> Optional[float]:
+        return self.right_knee_angle
 
     def to_flat_dict(self) -> Dict[str, Any]:
         """Flatten landmarks for CSV export."""
@@ -61,6 +78,10 @@ class FramePose:
             "right_elbow_angle": self.right_elbow_angle,
             "left_knee_angle": self.left_knee_angle,
             "right_knee_angle": self.right_knee_angle,
+            "left_thigh_inclination_deg": self.left_thigh_inclination_deg,
+            "right_thigh_inclination_deg": self.right_thigh_inclination_deg,
+            "left_knee_flexion_deg": self.left_knee_flexion_deg,
+            "right_knee_flexion_deg": self.right_knee_flexion_deg,
             "tracking_quality": self.tracking_quality,
             "pose_source": self.source if self.detected else "none",
             "pose_failure_reason": self.failure_reason,
@@ -122,7 +143,17 @@ class PoseTracker:
         RIGHT_HIP: "right_hip",
         LEFT_KNEE: "left_knee",
         RIGHT_KNEE: "right_knee",
+        LEFT_ANKLE: "left_ankle",
+        RIGHT_ANKLE: "right_ankle",
     }
+    # Landmarks that define tracking quality and ROI plausibility. Ankles are
+    # excluded so adding them does not change either existing behaviour.
+    LEGACY_LANDMARKS = frozenset(
+        {
+            "nose", "left_shoulder", "right_shoulder", "left_elbow", "right_elbow",
+            "left_wrist", "right_wrist", "left_hip", "right_hip", "left_knee", "right_knee",
+        }
+    )
 
     FAIL_NO_CANDIDATE = "no_person_candidate"
     FAIL_ROI_NO_POSE = "roi_pose_not_found"
@@ -226,7 +257,7 @@ class PoseTracker:
     @staticmethod
     def _roi_pose_plausible(fp: FramePose, crop_roi: Roi, person_roi: Roi) -> bool:
         """Reject a crop pose that is low quality or not on the proposed player."""
-        if fp.tracking_quality < 0.5:
+        if fp.tracking_quality is None or fp.tracking_quality < 0.5:
             return False
         sh = [fp.landmarks.get("left_shoulder"), fp.landmarks.get("right_shoulder")]
         sh = [p for p in sh if p is not None]
@@ -236,7 +267,7 @@ class PoseTracker:
         cy = sum(p.y for p in sh) / len(sh)
         if not crop_roi.contains(cx, cy):
             return False
-        ys = [p.y for p in fp.landmarks.values()]
+        ys = [p.y for name, p in fp.landmarks.items() if name in PoseTracker.LEGACY_LANDMARKS]
         return (max(ys) - min(ys)) >= 0.35 * person_roi.height
 
     def _frame_pose(
@@ -258,14 +289,17 @@ class PoseTracker:
             if pt is not None:
                 pt = LandmarkPoint(x=pt.x + x_off, y=pt.y + y_off, z=pt.z, visibility=pt.visibility)
                 landmarks[name] = pt
-                visibilities.append(pt.visibility)
+                if name in self.LEGACY_LANDMARKS:
+                    visibilities.append(pt.visibility)
 
         body_center = self._hip_midpoint(landmarks)
         le = self._joint_angle(landmarks, "left_shoulder", "left_elbow", "left_wrist")
         re = self._joint_angle(landmarks, "right_shoulder", "right_elbow", "right_wrist")
         lk = self._knee_angle(landmarks, "left")
         rk = self._knee_angle(landmarks, "right")
-        quality = float(np.mean(visibilities)) if visibilities else 0.0
+        lkf = self._knee_flexion(landmarks, "left")
+        rkf = self._knee_flexion(landmarks, "right")
+        quality = float(np.mean(visibilities)) if visibilities else None
 
         return FramePose(
             frame_index=frame_index,
@@ -279,6 +313,8 @@ class PoseTracker:
             tracking_quality=quality,
             source=source,
             roi=roi,
+            left_knee_flexion_deg=lkf,
+            right_knee_flexion_deg=rkf,
         )
 
     @staticmethod
@@ -312,16 +348,26 @@ class PoseTracker:
 
     @staticmethod
     def _knee_angle(landmarks: Dict[str, LandmarkPoint], side: str) -> Optional[float]:
-        """Hip-knee angle using hip, knee, and a downward vertical reference from knee."""
+        """Legacy thigh inclination: hip-knee against a downward vertical at the knee.
+
+        This is NOT knee flexion (it ignores the shank). It is kept under the
+        existing ``*_knee_angle`` columns and also exposed as
+        ``*_thigh_inclination_deg``. Use ``_knee_flexion`` for the joint angle.
+        """
         hip = landmarks.get(f"{side}_hip")
         knee = landmarks.get(f"{side}_knee")
         if hip is None or knee is None:
             return None
         if hip.visibility < VISIBILITY_MIN or knee.visibility < VISIBILITY_MIN:
             return None
-        # Reference point below knee (vertical leg proxy when ankle not tracked)
-        ref = (knee.x, knee.y + max(30.0, abs(knee.y - hip.y) * 0.5))
+        # Only the direction of the reference matters, so its length is arbitrary.
+        ref = (knee.x, knee.y + 1.0)
         return _angle_deg((hip.x, hip.y), (knee.x, knee.y), ref)
+
+    @staticmethod
+    def _knee_flexion(landmarks: Dict[str, LandmarkPoint], side: str) -> Optional[float]:
+        """True hip-knee-ankle angle at the knee (180 = straight). None without a visible ankle."""
+        return PoseTracker._joint_angle(landmarks, f"{side}_hip", f"{side}_knee", f"{side}_ankle")
 
     def close(self) -> None:
         self._pose.close()

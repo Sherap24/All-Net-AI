@@ -3,9 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from statistics import median
 from typing import Any, Dict, List, Optional, Tuple
 
+from src.analysis.body_scale import scale_px, torso_length_px
 from src.vision.pose_tracker import FramePose, VISIBILITY_MIN
+
+
+def _round_or_none(value: Optional[float], ndigits: int) -> Optional[float]:
+    return round(value, ndigits) if value is not None else None
 
 
 @dataclass
@@ -20,6 +26,9 @@ class ShotCandidate:
     arm_extended: bool
     elbow_angle: Optional[float] = None
     notes: str = ""
+    # Which pixel-threshold basis the rules used: "torso_scaled" or "px_fallback".
+    threshold_basis: str = "px_fallback"
+    torso_length_px: Optional[float] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -33,6 +42,10 @@ class ShotCandidate:
                 round(self.elbow_angle, 2) if self.elbow_angle is not None else None
             ),
             "notes": self.notes,
+            "threshold_basis": self.threshold_basis,
+            "torso_length_px": (
+                round(self.torso_length_px, 2) if self.torso_length_px is not None else None
+            ),
         }
 
 
@@ -44,9 +57,10 @@ class GroupedShotAttempt:
     start_frame: int
     peak_frame: int
     end_frame: int
-    start_time_sec: float
-    end_time_sec: float
-    duration_sec: float
+    # None when fps is unknown; frame indices remain the source of truth.
+    start_time_sec: Optional[float]
+    end_time_sec: Optional[float]
+    duration_sec: Optional[float]
     shooting_side: str
     max_confidence: float
     average_confidence: float
@@ -62,9 +76,9 @@ class GroupedShotAttempt:
             "start_frame": self.start_frame,
             "peak_frame": self.peak_frame,
             "end_frame": self.end_frame,
-            "start_time_sec": round(self.start_time_sec, 3),
-            "end_time_sec": round(self.end_time_sec, 3),
-            "duration_sec": round(self.duration_sec, 3),
+            "start_time_sec": _round_or_none(self.start_time_sec, 3),
+            "end_time_sec": _round_or_none(self.end_time_sec, 3),
+            "duration_sec": _round_or_none(self.duration_sec, 3),
             "shooting_side": self.shooting_side,
             "max_confidence": round(self.max_confidence, 4),
             "average_confidence": round(self.average_confidence, 4),
@@ -117,8 +131,8 @@ def group_shot_candidates(
         elbow_angles = [c.elbow_angle for c in group if c.elbow_angle is not None]
         max_elbow = max(elbow_angles) if elbow_angles else None
 
-        start_time = start_frame / fps if fps > 0 else 0.0
-        end_time = end_frame / fps if fps > 0 else 0.0
+        start_time = start_frame / fps if fps > 0 else None
+        end_time = end_frame / fps if fps > 0 else None
 
         grouped.append(
             GroupedShotAttempt(
@@ -128,7 +142,9 @@ def group_shot_candidates(
                 end_frame=end_frame,
                 start_time_sec=start_time,
                 end_time_sec=end_time,
-                duration_sec=end_time - start_time,
+                duration_sec=(
+                    end_time - start_time if start_time is not None and end_time is not None else None
+                ),
                 shooting_side=peak.side,
                 max_confidence=peak.confidence,
                 average_confidence=sum(c.confidence for c in group) / len(group),
@@ -154,23 +170,49 @@ class ShotDetector:
 
     WRIST_HISTORY = 5
     ELBOW_EXTENSION_DEG = 150.0  # straighter arm ≈ higher angle at elbow
+    # The pixel values below are what each rule uses at REFERENCE_TORSO_PX (see
+    # body_scale) and scale with the player's torso length. They apply unscaled
+    # only when no torso length is available, and the candidate records which.
     UPWARD_DY_THRESHOLD = -8.0  # pixels; negative y is up in image coords
+    WRIST_ABOVE_SHOULDER_PX = 5.0
+    HEAD_FALLBACK_ABOVE_SHOULDER_PX = 30.0
+    WRIST_NEAR_HEAD_MARGIN_PX = 20.0
+    # Torso length is the median of recent frames so single noisy landmarks do
+    # not swing the thresholds.
+    TORSO_HISTORY_FRAMES = 15
 
     def __init__(self):
         self._wrist_history: Dict[str, List[Tuple[int, float]]] = {
             "left": [],
             "right": [],
         }
+        self._torso_history: List[Tuple[int, float]] = []
+        self._torso_px: Optional[float] = None
         self._candidates: List[ShotCandidate] = []
 
     @property
     def candidates(self) -> List[ShotCandidate]:
         return list(self._candidates)
 
+    def _update_torso(self, pose: FramePose) -> None:
+        lm = pose.landmarks
+        names = ("left_shoulder", "right_shoulder", "left_hip", "right_hip")
+        pts = [lm.get(n) for n in names]
+        if all(p is not None and p.visibility >= VISIBILITY_MIN for p in pts):
+            length = torso_length_px(*[(p.x, p.y) for p in pts])
+            if length is not None:
+                self._torso_history.append((pose.frame_index, length))
+        floor = pose.frame_index - self.TORSO_HISTORY_FRAMES
+        self._torso_history = [(f, v) for f, v in self._torso_history if f > floor]
+        self._torso_px = (
+            float(median(v for _, v in self._torso_history)) if self._torso_history else None
+        )
+
     def update(self, pose: FramePose) -> Optional[ShotCandidate]:
         if not pose.detected:
             return None
 
+        self._update_torso(pose)
         detected: Optional[ShotCandidate] = None
         for side in ("left", "right"):
             maybe = self._evaluate_side(pose, side)
@@ -197,9 +239,16 @@ class ShotDetector:
         if visibility_conf < 0.4:
             return None
 
-        head_y = nose.y if nose and nose.visibility >= VISIBILITY_MIN else shoulder.y - 30
-        wrist_above_shoulder = wrist.y < shoulder.y - 5
-        wrist_near_head = wrist.y < head_y + 20
+        above_px, basis = scale_px(self.WRIST_ABOVE_SHOULDER_PX, self._torso_px)
+        head_fallback_px, _ = scale_px(self.HEAD_FALLBACK_ABOVE_SHOULDER_PX, self._torso_px)
+        near_head_px, _ = scale_px(self.WRIST_NEAR_HEAD_MARGIN_PX, self._torso_px)
+        upward_dy_px, _ = scale_px(self.UPWARD_DY_THRESHOLD, self._torso_px)
+
+        head_y = (
+            nose.y if nose and nose.visibility >= VISIBILITY_MIN else shoulder.y - head_fallback_px
+        )
+        wrist_above_shoulder = wrist.y < shoulder.y - above_px
+        wrist_near_head = wrist.y < head_y + near_head_px
 
         hist = self._wrist_history[side]
         hist.append((pose.frame_index, wrist.y))
@@ -208,7 +257,7 @@ class ShotDetector:
         upward = False
         if len(hist) >= 2:
             dy = hist[-1][1] - hist[0][1]
-            upward = dy <= self.UPWARD_DY_THRESHOLD
+            upward = dy <= upward_dy_px
 
         elbow_angle = (
             pose.left_elbow_angle if side == "left" else pose.right_elbow_angle
@@ -246,6 +295,8 @@ class ShotDetector:
             arm_extended=arm_extended,
             elbow_angle=elbow_angle,
             notes=notes,
+            threshold_basis=basis,
+            torso_length_px=self._torso_px,
         )
         self._candidates.append(candidate)
         return candidate

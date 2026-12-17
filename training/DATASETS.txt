@@ -1,0 +1,197 @@
+BASKETBALL ALL NET AI - PHASE 3 TRAINING DATASETS
+=================================================
+
+Verified against the live Roboflow Universe pages on 2026-12-16 (local date).
+Everything below is what the pages DECLARE. Nothing here is ground truth about
+image rights or label quality. Re-check the pages before any redistribution;
+Universe projects can be edited or removed by their owners at any time.
+
+
+1. WHAT WE USE AND WHY
+----------------------
+
+Target classes (canonical order, ids are 1..N in COCO and 0..N-1 inside RF-DETR):
+    basketball, rim, backboard          (net is optional and off by default)
+
+Public data is used ONLY to bootstrap the detector. The honest test set is the
+owner's own footage (see "Evaluation" in README_TRAINING.txt). Public valid/test
+scores are optimistic because public images come from a small number of videos
+and Roboflow file names only approximate the source video.
+
+
+2. DATASET TABLE
+----------------
+
+[A] Basketball and rim
+    URL        https://universe.roboflow.com/basketball-hoop-tsdku/basketball-and-rim
+    Declared   ~6.3k images, CC BY 4.0
+    Classes    basketball, rim   (taken from the sample code on the project page;
+               the page has no separate class list)
+    Versions   0 generated versions on the page  -> NOT directly downloadable
+    Needs      FORK into your own workspace, then "Generate" a version
+    Builder    key: basketball_and_rim
+
+[B] Basketball Shot (Freddy)
+    URL        https://universe.roboflow.com/freddy-xvslo/basketball-shot-p5j6i
+    Declared   ~8.7k images, CC BY 4.0
+    Classes    ball, person, made, rim, shoot
+    Versions   0 generated versions on the page  -> NOT directly downloadable
+    Needs      FORK + Generate a version
+    Builder    key: freddy_basketball_shot
+    Note       "person", "made", "shoot" are dropped (boxes removed, image kept).
+
+[C] Basketball Detection v6 (Hooper)
+    URL        https://universe.roboflow.com/hooper-ibdsr/basketball-detection-v6
+    Declared   CC BY 4.0
+    Version    1 (generated 2026-06-11), 48,110 images, 100% in the train split,
+               no preprocessing/augmentation. Directly downloadable.
+    Classes    ball, holder, hoop, scorer
+    Builder    key: hooper_detection_v6   (version 1)
+    Note       No backboard class. "holder" and "scorer" are person-like and are
+               dropped. "hoop" is mapped to rim (see risk R2).
+               It is huge; the default config caps it (see make_notebook / README).
+
+[D] Rim and Backboard Detection (AIxCross)
+    URL        https://universe.roboflow.com/aixcross/rim_and_backboard_detection
+    Declared   990 images on the project page, CC BY 4.0
+    Version    1 = ONLY 64 images (1 train / 63 valid), a "Roboflow Instant
+               [Eval]" snapshot from 2026-02-19. Directly downloadable, but tiny.
+    Classes    backboard, rim   (taken from the sample code on the page)
+    Builder    key: aixcross_rim_backboard   (version 1)
+    Note       To use all 990 images: fork + generate a version, then pass
+               --override aixcross_rim_backboard=<workspace>/<slug>/<version>.
+    DISCREPANCY  docs/research/01_ball_rim_detection.md lists this dataset's
+               license as "unspecified". The live page says CC BY 4.0. We record
+               what the page says today; keep a screenshot for your records.
+
+Summary of what you can download TODAY without any Roboflow clicking:
+    [C] 48,110 images with ball + hoop (no backboard)
+    [D] 64 images with rim + backboard
+Backboard coverage is therefore thin until you fork [A]/[B]/[D] or label your
+own footage. Fork + generate is a one-time, few-minute job (section 4).
+
+
+3. LABEL MAPPING (applied by build_dataset.py; printed by --dry-run)
+--------------------------------------------------------------------
+
+    raw class (case/space-insensitive)                     -> canonical
+    ball, balls, basketball, basketballs, basket ball,
+      sports ball, sport ball                              -> basketball
+    rim, rims, ring                                        -> rim
+    hoop, hoops, basketball hoop, basket                   -> rim   (default; --hoop-as drop removes them)
+    backboard, back board, board                           -> backboard
+    net, basketball net                                    -> net   (only if "net" is in --classes)
+    person, people, player(s), human, shooter, referee,
+      holder, scorer, made, shoot, ...                     -> DROPPED (box removed, image kept)
+    anything else                                          -> DROPPED and listed in class_mapping_report.csv
+
+Every build writes class_mapping_report.csv (source, raw class, mapped-to, box
+count) so you can see exactly what happened to every label.
+
+
+4. HOW TO MAKE [A], [B] (AND OPTIONALLY [D]) DOWNLOADABLE
+---------------------------------------------------------
+
+On roboflow.com, signed in (free account):
+  1. Open the dataset URL above, click "Fork Dataset" (top right). Wait for the
+     fork to finish.
+  2. In YOUR workspace open the forked project -> Versions -> "Create New
+     Version". Add NO preprocessing and NO augmentation (we resize and augment
+     in training). Click Create. Note the version number (usually 1).
+  3. Note your workspace slug and the project slug from the URL:
+         https://app.roboflow.com/<workspace-slug>/<project-slug>/1
+  4. Give the three values to the builder (or to the notebook config):
+         --override basketball_and_rim=<workspace-slug>/<project-slug>/1
+
+Cost: Roboflow's free tier gives 10 credits per month; storing a forked dataset
+and generating a version each consume credits proportional to image count (our
+reading of the pricing page: storage about 1 credit per 5,000 images, versions
+about 1 credit per 20,000 images). Forking [A] + [B] + [D] is roughly 15k images,
+which should fit in the free credits. This was NOT tested; if Roboflow refuses,
+skip that source and train on what is downloadable, or label your own footage.
+
+
+5. ATTRIBUTION (CC BY 4.0)  -  keep with any shipped model/data
+---------------------------------------------------------------
+
+build_dataset.py writes ATTRIBUTION.txt next to every dataset it builds. The
+text it uses is:
+
+    This detector was trained in part on the following datasets obtained from
+    Roboflow Universe, each declared by its uploader to be licensed under
+    Creative Commons Attribution 4.0 International (CC BY 4.0,
+    https://creativecommons.org/licenses/by/4.0/). Images and annotations were
+    modified (class names remapped, near-duplicates removed, images
+    re-split). No endorsement by the original authors is implied.
+
+      - "Basketball and rim", basketball-hoop-tsdku, Roboflow Universe,
+        https://universe.roboflow.com/basketball-hoop-tsdku/basketball-and-rim
+      - "Basketball Shot", Freddy (freddy-xvslo), Roboflow Universe,
+        https://universe.roboflow.com/freddy-xvslo/basketball-shot-p5j6i
+      - "Basketball Detection v6", Hooper (hooper-ibdsr), Roboflow Universe,
+        https://universe.roboflow.com/hooper-ibdsr/basketball-detection-v6
+      - "Rim and Backboard Detection", AIxCross (aixcross), Roboflow Universe,
+        https://universe.roboflow.com/aixcross/rim_and_backboard_detection
+
+(The generated file lists only the sources that were actually used in that build,
+with the exact version that was downloaded.)
+
+Model code and weights:
+    RF-DETR Small/Medium code and weights: Apache-2.0 (Roboflow). Do NOT use
+    the Atto/Femto/Pico or XL/2XL sizes for a shipped product: those are under
+    the Roboflow Platform Model License (PML 1.0). Do NOT substitute an
+    Ultralytics YOLO model: AGPL-3.0.
+
+
+6. RIGHTS NOTE - READ BEFORE SHIPPING A MODEL TRAINED ON THIS
+-------------------------------------------------------------
+
+  * The "CC BY 4.0" on Universe is what the UPLOADER declared. Roboflow does not
+    verify that the uploader owned the images. Many of these frames are almost
+    certainly screenshots of broadcast or social-media video. The licence label
+    therefore does not prove the images are free to use commercially.
+  * The pretrained RF-DETR checkpoint itself was trained on COCO/Objects365-style
+    data with its own provenance (see docs/research/01_ball_rim_detection.md).
+  * For a hobby/research tool the risk is low; for a paid product get a legal
+    opinion, and prefer to replace public images with the owner's own labelled
+    footage over time. The plan already does this: owner footage drives the
+    final test set and the later training rounds.
+
+
+7. KNOWN DATA RISKS (carried into the build report as warnings)
+---------------------------------------------------------------
+
+  R1  Partial labels. Source [C] never labels backboards and [A] never labels
+      them either. A backboard visible in those images is an unlabeled object, so
+      the model is partly trained to call it background. Mitigation: owner frames
+      (labelled with all three classes) and [D]; the builder prints which sources
+      never label which class.
+  R2  Label-definition mismatch. "hoop" (C) may be a box around rim + net, while
+      "rim" (A, B, D) is usually the metal ring only. The builder defaults to
+      treating them as rim and warns. Look at the audit sheets
+      (build_dataset.py --audit-sheet 200) and, if the boxes differ, rebuild with
+      --hoop-as drop.
+  R3  Near-duplicate and same-video leakage between train and valid/test.
+      Mitigated by perceptual-hash dedupe and group-based splits, but public
+      file names only approximate the source video. Treat public-split scores as
+      optimistic.
+  R4  Domain gap. Public frames are mostly broadcast or phone clips of games.
+      The owner's camera is fixed and much cleaner. Expect to need owner labels.
+  R5  Unverified counts. The class instance counts per source were not published
+      on the pages; the builder's build_report.json records the real counts
+      after download. Cite those, not this file.
+
+
+8. OWNER'S OWN FOOTAGE (the dataset that matters)
+-------------------------------------------------
+
+  1. python training/extract_frames.py --video <clip.mp4> --out <dir> [--hoop-box x1,y1,x2,y2]
+     (writes JPGs and frames_manifest.csv with video sha256 + frame index)
+  2. Label the JPGs in CVAT or Label Studio with the classes basketball, rim,
+     backboard and export COCO 1.0 (CVAT: "COCO 1.0"; Label Studio: "COCO").
+  3. python training/build_dataset.py ... --owner-dir <export dir>
+         --owner-images-dir <jpg dir> --owner-manifest <frames_manifest.csv>
+         --holdout-sessions <session ids kept ONLY for the final test>
+  Holdout sessions (whole videos/days) go to the test split only and are never
+  seen in training or validation. That is the honest estimate of how the
+  detector will do on new footage.
