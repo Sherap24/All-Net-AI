@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from src.analysis.release_link import analyze_release_linkage
+from src.utils.frames import FrameSource, as_frame_map
 from src.utils.scalars import as_float
 from src.analysis.shot_detector import GroupedShotAttempt
 from src.vision.hoop_zones import corridor_half_width, resolve_rim_scoring_zone
@@ -191,7 +192,7 @@ def _annotate_debug_frame(
 
 
 def export_shot_debug_frames(
-    frames_buffer: List[Tuple[int, np.ndarray]],
+    frames_buffer: FrameSource,
     grouped_attempts: List[GroupedShotAttempt],
     detections_by_frame: Dict[int, List[Dict]],
     output_dir: Path,
@@ -200,10 +201,10 @@ def export_shot_debug_frames(
     pose_rows: Optional[pd.DataFrame] = None,
     shot_indices: Optional[List[int]] = None,
 ) -> List[Path]:
-    if not grouped_attempts or not frames_buffer:
+    frame_map = as_frame_map(frames_buffer)
+    if not grouped_attempts or not frame_map:
         return []
 
-    frame_map = {fi: frame for fi, frame in frames_buffer}
     if shot_indices is None:
         n = len(grouped_attempts)
         if n >= 7:
@@ -254,7 +255,7 @@ def export_shot_debug_frames(
 
 
 def export_shot_outcome_debug_images(
-    frames_buffer: List[Tuple[int, np.ndarray]],
+    frames_buffer: FrameSource,
     grouped_attempts: List[GroupedShotAttempt],
     outcomes_df: pd.DataFrame,
     ball_tracks_df: pd.DataFrame,
@@ -264,10 +265,10 @@ def export_shot_outcome_debug_images(
     manual_rim_zone: Optional[Dict[str, float]] = None,
     pose_rows: Optional[pd.DataFrame] = None,
 ) -> List[Path]:
-    if not grouped_attempts or not frames_buffer:
+    frame_map = as_frame_map(frames_buffer)
+    if not grouped_attempts or not frame_map:
         return []
 
-    frame_map = {fi: frame for fi, frame in frames_buffer}
     outcomes_by_id: Dict[int, pd.Series] = {}
     if outcomes_df is not None and not outcomes_df.empty:
         for _, row in outcomes_df.iterrows():
