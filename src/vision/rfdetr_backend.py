@@ -157,6 +157,22 @@ def rim_roi(
     return rx1, ry1, rx2, ry2
 
 
+def square_crop(
+    roi: Tuple[int, int, int, int], frame_w: int, frame_h: int
+) -> Tuple[int, int, int, int]:
+    """Grow ``roi`` to a square (shifted inward at frame edges).
+
+    The model input is square; feeding a 2:1 crop would squash the ball into an
+    ellipse, which costs recall exactly where the ball is smallest.
+    """
+    x1, y1, x2, y2 = roi
+    side = min(max(x2 - x1, y2 - y1), frame_w, frame_h)
+    cx, cy = (x1 + x2) / 2.0, (y1 + y2) / 2.0
+    sx1 = int(round(min(max(0.0, cx - side / 2.0), frame_w - side)))
+    sy1 = int(round(min(max(0.0, cy - side / 2.0), frame_h - side)))
+    return sx1, sy1, sx1 + side, sy1 + side
+
+
 class OnnxRFDETR:
     """Bare RF-DETR ONNX graph. ``predict`` returns boxes in input-image pixels."""
 
@@ -262,7 +278,7 @@ class RFDETRDetector:
         raw = [dict(d, **{"pass": "full"}) for d in self.model.predict(frame, floor)]
         roi = rim_roi(hoop_box, w, h, cfg.roi_widths, cfg.roi_heights) if hoop_box else None
         if roi is not None and cfg.roi_pass:
-            x1, y1, x2, y2 = roi
+            x1, y1, x2, y2 = square_crop(roi, w, h)
             crop = frame[y1:y2, x1:x2]
             for d in self.model.predict(crop, cfg.ball_conf_near_rim):
                 b = d["box"]

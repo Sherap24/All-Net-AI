@@ -20,6 +20,7 @@ from src.vision.rfdetr_backend import (
     nms_per_class,
     resolve_class_names,
     rim_roi,
+    square_crop,
 )
 
 HOOP = {"x1": 445.0, "y1": 93.0, "x2": 476.0, "y2": 106.0}
@@ -67,6 +68,14 @@ def test_rim_roi_clipped_at_frame_edge():
     assert roi[0] == 0 and roi[1] == 0
 
 
+def test_square_crop_shifts_inside_frame():
+    assert square_crop((0, 0, 200, 50), W, H) == (0, 0, 200, 200)
+    x1, y1, x2, y2 = square_crop((800, 400, 848, 478), W, H)
+    assert x2 == W and y2 == H and x2 - x1 == y2 - y1 == 78
+    x1, y1, x2, y2 = square_crop((0, 0, W, 100), W, H)
+    assert (x2 - x1, y2 - y1) == (H, H)
+
+
 def test_rim_roi_bad_box_is_none():
     assert rim_roi({"x1": 1}, W, H, 6, 8) is None
 
@@ -75,8 +84,9 @@ def test_roi_detections_are_mapped_back_to_frame_coordinates():
     model = StubModel(full=[], roi=[ball(0.5, (10, 10, 22, 22))])
     det = RFDETRDetector(model, RFDETRConfig(motion_check=False))
     out = det.detect(frame(), hoop_box=HOOP)
-    roi = det.last_stats["roi"]
+    roi = square_crop(det.last_stats["roi"], W, H)
     assert len(model.calls) == 2
+    assert model.calls[1][0] == model.calls[1][1]  # square crop: the ball is not squashed
     assert out[0]["class_name"] == "ball" and out[0]["pass"] == "roi"
     assert out[0]["box"][0] == pytest.approx(roi[0] + 10)
     assert out[0]["box"][1] == pytest.approx(roi[1] + 10)
@@ -101,7 +111,7 @@ def test_zone_thresholds_low_near_rim_high_elsewhere():
 def test_full_and_roi_duplicates_are_merged():
     model = StubModel(full=[ball(0.6, (455, 110, 467, 122))], roi=[])
     det = RFDETRDetector(model, RFDETRConfig(motion_check=False))
-    roi = rim_roi(HOOP, W, H, 6.0, 8.0)
+    roi = square_crop(rim_roi(HOOP, W, H, 6.0, 8.0), W, H)
     model.roi = [ball(0.7, (455 - roi[0], 110 - roi[1], 467 - roi[0], 122 - roi[1]))]
     out = det.detect(frame(), hoop_box=HOOP)
     assert len(out) == 1 and out[0]["confidence"] == 0.7
