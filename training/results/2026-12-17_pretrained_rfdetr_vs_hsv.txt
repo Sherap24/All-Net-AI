@@ -1,0 +1,59 @@
+# Pretrained RF-DETR Small vs orange-HSV, owner sample clips (2026-12-17)
+
+**What was tested:** the stock COCO RF-DETR Small checkpoint (Apache-2.0, rfdetr 1.13.2,
+exported to ONNX, 512x512 input), used zero-shot through `src/vision/rfdetr_backend.py`
+(full frame + square rim-crop pass + zone thresholds + motion check). Its `sports ball`
+class stands in for `basketball`. It has **no rim class**, so the rim came from a manual
+box. No fine-tuning: this is the floor the Kaggle-trained model has to beat.
+
+**Data:** the three owner clips (848x478 landscape at 59 fps x2, 478x850 portrait at 60 fps),
+every 2nd frame. Same gym, same day, one shooter: this is **not** a frozen test set and
+says nothing about other courts.
+
+## 1. Detection rate (unlabelled, every 2nd frame)
+
+A rate, not recall: frames where the ball is out of view count as misses.
+
+| Clip | Frames | RF-DETR: ball found | HSV: ball found | RF-DETR ms/frame (CPU, 4 threads, 2 passes) |
+|---|---|---|---|---|
+| Horizontal 2 | 1097 | 49.6% | 2.4% | 454 median |
+| Horizontal Video | 943 | 33.4% | 3.5% | 444 median |
+| Video 1 (portrait) | 1719 | 40.8% | 1.0% | 430 median |
+
+Precision by eye on 48 random RF-DETR hits in Horizontal 2: 47 on the ball, 1 not.
+
+## 2. Rim-zone recall (hand-labelled sample)
+
+96 frames sampled at random (seed 7) per clip from the processed frames, cropped to the
+rim zone (6 rim widths by 8 rim heights around the rim), labelled by eye *before*
+looking at detections: "is any part of the ball inside the crop?". A hit is a detector
+ball centre inside the zone on that frame.
+
+| Clip | Ball in zone | RF-DETR recall (Wilson 95%) | HSV recall (Wilson 95%) | RF-DETR hits on no-ball frames |
+|---|---|---|---|---|
+| Horizontal 2 | 26 | 21/26 = 81% (62-92%) | 1/26 = 4% (1-19%) | 0 / 70 |
+| Horizontal Video | 24 | 13/24 = 54% (35-72%) | 0/24 = 0% (0-14%) | 0 / 72 |
+| Video 1 | 9 | 7/9 = 78% (45-94%) | 0/9 = 0% (0-30%) | 0 / 87 |
+| **Pooled** | **59** | **41/59 = 69% (57-80%)** | **1/59 = 2% (0.3-9%)** | **0 / 229** |
+
+Caveats: one labeller (an AI reviewing 2x crops), frames from the same clip are correlated
+so the intervals are too narrow, and the sample is small.
+
+## What it misses
+
+Almost every miss is the ball **at or inside the rim/net**, or motion-blurred near it
+(Horizontal Video frames 94-128 and 612-614). The COCO model calls the ball+net "cup" or
+"vase" there. That is exactly the moment make/miss needs, so this pretrained model is a
+large improvement for tracking the flight but **not** enough for make/miss on its own.
+Fine-tuning on basketball data (the Kaggle notebook) is still required, and it also adds
+the rim and backboard classes.
+
+## Reproduce
+
+```
+python -c "import rfdetr; rfdetr.RFDETRSmall().export(output_dir='models/coco')"
+python training/compare_on_video.py --video "Horizontal 2.mp4" --model models/coco/rfdetr-small.onnx \
+    --hoop-box 445,93,476,106 --stride 2 --out-dir tmp/compare_h2
+```
+Rim boxes used: Horizontal 2 `445,93,476,106`, Horizontal Video `313,106,344,115`,
+Video 1 `207,326,234,334`.
