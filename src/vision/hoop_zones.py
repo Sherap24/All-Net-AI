@@ -11,6 +11,10 @@ BALL_LOWER_OFFSET_PX = 8.0
 
 HOOP_BOX_KIND_HOOP = "hoop"
 HOOP_BOX_KIND_RIM = "rim"
+# What the pipeline's confirmed box is. The app asks the user to draw the box
+# on the rim ("Is this the rim?"), and the detector's rim class boxes the rim
+# itself, so the box's ends are the rim's ends.
+PIPELINE_HOOP_BOX_KIND = HOOP_BOX_KIND_RIM
 
 # How the horizontal scoring tests are derived from the rim span.
 SPAN_MODE_BALL_DIAMETERS = "ball_diameters"

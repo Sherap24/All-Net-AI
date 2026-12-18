@@ -67,14 +67,30 @@ def test_interpolated_points_are_distinguishable_and_never_observed():
 
 
 def test_impossible_jump_near_rim_makes_outcome_uncertain_with_reason():
+    # During the rim passage the frame's detection jumps to another spot next
+    # to the rim: the tracker may have confused two objects at the rim.
+    path = densify(STRAIGHT_THROUGH)
+    jump_frame = _in_zone_frames(path)[1]
+    x, y = path[jump_frame - 101]
+    dets = ball_detections(path, extra=[(jump_frame, x + 60.0, y)])
+    tracks, row = evaluate(dets)
+
+    assert int(tracks["rejected_jump"].sum()) == 1
+    assert row["outcome"] == "uncertain", row["make_miss_reason"]
+    assert "rejected ball jump" in row["make_miss_reason"]
+
+
+def test_rejected_detection_far_from_rim_is_only_a_hole_in_the_track():
+    # The frame's top detection is far from the rim (e.g. a second ball on the
+    # other side of the picture). It says nothing about the rim passage; the
+    # frame is a one-frame hole and the made call rests on the observed points.
     path = densify(STRAIGHT_THROUGH)
     jump_frame = _in_zone_frames(path)[1]
     dets = ball_detections(path, extra=[(jump_frame, 760.0, 420.0)])
     tracks, row = evaluate(dets)
 
     assert int(tracks["rejected_jump"].sum()) == 1
-    assert row["outcome"] == "uncertain", row["make_miss_reason"]
-    assert "rejected ball jump" in row["make_miss_reason"]
+    assert row["outcome"] == "made", row["make_miss_reason"]
 
 
 def test_interpolation_alone_cannot_establish_a_make():

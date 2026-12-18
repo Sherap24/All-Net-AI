@@ -15,6 +15,7 @@ from src.utils.scalars import as_bool_flag, as_float
 from src.vision.hoop_zones import (
     DEFAULT_SPAN_MODE,
     HOOP_BOX_KIND_HOOP,
+    HOOP_BOX_KIND_RIM,
     RIM_ZONE_TOLERANCE_PX,
     SPAN_MODE_LEGACY_PX,
     ball_crosses_scoring_zone,
@@ -41,6 +42,9 @@ ENTRY_ABOVE_MARGIN_PX = 8.0
 # passage (observed above the rim and descending, then observed below it).
 # Scaled by fps: round(0.13 s * fps) frames, i.e. 4 at 30 fps and 8 at 60 fps.
 MAX_RIM_OCCLUSION_SEC = 0.13
+# Time over which "observed descending just before an unobserved gap" is
+# measured: 1 frame at 30 fps, 2 frames at 60 fps.
+DESCENT_BASELINE_SEC = 0.035
 # Largest upward step tolerated between observed points of a made passage.
 UPWARD_JITTER_TOLERANCE_PX = 2.0
 MIN_BALL_SIZE_SAMPLES = 3
@@ -196,15 +200,37 @@ def _has_rejected_jump_between(
     first_frame: int,
     last_frame: int,
     window: int = RIM_JUMP_WINDOW,
+    ball_dets: Optional[pd.DataFrame] = None,
+    rim_zone: Optional[Dict[str, float]] = None,
 ) -> bool:
-    """True when a detection was rejected within ``window`` frames of the span."""
+    """
+    True when a detection was rejected within ``window`` frames of the span.
+
+    With ``ball_dets`` and ``rim_zone``, a rejected frame counts only when one
+    of that frame's ball detections is near the rim. A rejected detection far
+    from the rim (typically a second ball elsewhere in the picture that
+    out-scored the tracked ball) says nothing about what happened at the rim.
+    """
     if ball_tracks.empty or "rejected_jump" not in ball_tracks.columns:
         return False
     nearby = ball_tracks[
         (ball_tracks["frame_index"] >= first_frame - window)
         & (ball_tracks["frame_index"] <= last_frame + window)
     ]
-    return bool((nearby["rejected_jump"] == 1).any())
+    rejected_frames = nearby.loc[nearby["rejected_jump"] == 1, "frame_index"]
+    if rejected_frames.empty:
+        return False
+    if ball_dets is None or rim_zone is None or ball_dets.empty:
+        return True
+    # The tracker rejects the most confident detection of a frame.
+    frames = set(rejected_frames.astype(int))
+    frame_dets = ball_dets[ball_dets["frame_index"].isin(frames)]
+    top = frame_dets.sort_values("confidence", ascending=False).groupby("frame_index").first()
+    if len(top) < len(frames):
+        return True  # a rejected frame without its detections: stay conservative
+    return any(
+        _near_rim_zone(float(cx), float(cy), rim_zone) for cx, cy in zip(top["cx"], top["cy"])
+    )
 
 
 def _frames_contiguous(usable: pd.DataFrame, first_frame: int, last_frame: int) -> bool:
@@ -611,7 +637,15 @@ def _evaluate_shot(
     # rising phase (up to the apex) is ignored: it can neither enter the rim
     # from above nor block a made or missed call.
     obs = _observed_points(post_release)
-    apex_frame = obs[_apex_index(obs, geom)][0]
+    apex_i = _apex_index(obs, geom)
+    apex_frame = obs[apex_i][0]
+
+    if hoop_box_kind == HOOP_BOX_KIND_RIM and not geom.legacy:
+        return _judge_rim_box(
+            base, obs, apex_i, geom, link, ball_tracks, ball_dets, post_usable,
+            fps, hoop_conf, ball_conf,
+        )
+
     cross_i = _first_descending_crossing(obs, geom)
 
     if cross_i is not None:
@@ -619,7 +653,7 @@ def _evaluate_shot(
         if geom.made_x1 <= x_top <= geom.made_x2:
             return _judge_rim_passage(
                 base, obs, cross_i, geom, link, ball_tracks, post_usable,
-                fps, hoop_conf, ball_conf,
+                fps, hoop_conf, ball_conf, ball_dets,
             )
         if geom.near_x1 <= x_top <= geom.near_x2:
             return _uncertain(
@@ -675,7 +709,9 @@ def _evaluate_shot(
             last_at_height = prior[-1] if prior else None
 
     if below_pt is not None and last_at_height is not None:
-        if _has_rejected_jump_between(ball_tracks, last_at_height[0], below_pt[0]):
+        if _has_rejected_jump_between(
+            ball_tracks, last_at_height[0], below_pt[0], ball_dets=ball_dets, rim_zone=rim_zone
+        ):
             return _uncertain(
                 "uncertain: ambiguous ball trajectory (rejected ball jump near rim)",
                 min(0.32, hoop_conf * 0.15),
@@ -730,6 +766,8 @@ def _judge_rim_passage(
     fps: float,
     hoop_conf: float,
     ball_conf: float,
+    ball_dets: Optional[pd.DataFrame] = None,
+    interpolation_gate: bool = True,
 ) -> Dict[str, Any]:
     """
     Decide made vs uncertain for a ball whose first descending crossing of the
@@ -779,7 +817,9 @@ def _judge_rim_passage(
         left_zone_not_below = True
 
     span_end = obs[exit_i][0] if exit_i is not None else last_in_zone_frame
-    if _has_rejected_jump_between(ball_tracks, a[0], span_end):
+    if _has_rejected_jump_between(
+        ball_tracks, a[0], span_end, ball_dets=ball_dets, rim_zone=geom.zone
+    ):
         return uncertain(
             "uncertain: ambiguous ball trajectory (rejected ball jump near rim)",
             min(0.32, hoop_conf * 0.15),
@@ -806,7 +846,11 @@ def _judge_rim_passage(
     hidden = sum(gaps)
     base["max_gap_frames"] = max(gaps)
 
-    if hidden > 0:
+    # The hidden-frame limit below already bounds the unobserved part of the
+    # passage. The interpolation gate additionally rejects a short hole that
+    # the tracker happened to gap-fill (holes over 3 frames are never
+    # filled), so the rim-box rules skip it.
+    if hidden > 0 and interpolation_gate:
         interp_in_zone = observed_in_zone = 0
         for _, brow in post_usable.iterrows():
             fi = int(brow["frame_index"])
@@ -832,17 +876,23 @@ def _judge_rim_passage(
             f"limit {limit} at {fps:g} fps)"
         )
 
+    baseline = max(1, int(round(DESCENT_BASELINE_SEC * float(fps))))
     for k, gap in enumerate(gaps):
         if gap <= 0:
             continue
         j = cross_i + k
         before_gap, after_gap = obs[j], obs[j + 1]
-        prev = obs[j - 1] if j > 0 else None
-        descending_before = (
-            prev is not None
-            and before_gap[0] - prev[0] <= limit + 1
-            and _slope(prev, before_gap) >= MIN_DOWNWARD_VY
-        )
+        # Descent is measured over about the same time at any frame rate
+        # (one frame at 30 fps, two at 60 fps): at 60 fps a ball slowing in
+        # the net moves about 1 px per frame, which is within detection jitter.
+        prev = None
+        for m in range(j - 1, -1, -1):
+            if prev is not None and before_gap[0] - obs[m][0] > baseline:
+                break
+            if before_gap[0] - obs[m][0] > limit + 1:
+                break
+            prev = obs[m]
+        descending_before = prev is not None and _slope(prev, before_gap) >= MIN_DOWNWARD_VY
         if not descending_before:
             return uncertain(
                 "uncertain: ambiguous ball trajectory "
@@ -893,6 +943,130 @@ def _judge_rim_passage(
             "outcome_frame": b[0],
             "evidence_level": EVIDENCE_OCCLUDED if occluded else EVIDENCE_CLEAN,
             "make_miss_reason": reason,
+        }
+    )
+    return base
+
+
+def _judge_rim_box(
+    base: Dict[str, Any],
+    obs: List[Obs],
+    apex_i: int,
+    geom: _RimGeometry,
+    link: ReleaseLinkResult,
+    ball_tracks: pd.DataFrame,
+    ball_dets: Optional[pd.DataFrame],
+    post_usable: pd.DataFrame,
+    fps: float,
+    hoop_conf: float,
+    ball_conf: float,
+) -> Dict[str, Any]:
+    """
+    Made / missed / uncertain when the confirmed box is the rim itself.
+
+    The call is decided by the ball's final descent past the rim: the first
+    observed point below the rim after the ball was at rim height near the
+    hoop (the "exit"). Bounces, rolls and touches on the rim before that are
+    allowed, because most misses touch the rim.
+
+    - made: the exit is inside the made span (the rim's ends shrunk by
+      ``SCORING_SPAN_SHRINK_BALL_DIAMETERS`` ball diameters per side) and the
+      last descending crossing of the rim-top line before it is in the made
+      span too; the passage itself must pass ``_judge_rim_passage``.
+    - missed: the exit's centre is outside the rim's ends, and the ball was
+      tracked without a hole from its last point at rim height to the exit.
+      A ball centre outside the rim's ends cannot be inside the rim.
+    - uncertain: everything else, including an exit between the made span and
+      the rim's ends.
+    """
+    zone = geom.zone
+    low_conf = min(0.32, hoop_conf * 0.15 + ball_conf * 0.1)
+
+    def uncertain(reason: str, conf: float = low_conf) -> Dict[str, Any]:
+        base["make_miss_reason"] = reason
+        base["outcome_confidence"] = round(conf, 4)
+        return base
+
+    exit_i: Optional[int] = None
+    reached_rim_height = False
+    for k in range(apex_i, len(obs)):
+        _, cx, cy = obs[k]
+        if cy <= geom.bottom and _near_rim_zone(cx, cy, zone):
+            reached_rim_height = True
+        elif reached_rim_height and cy > geom.below_line:
+            exit_i = k
+            break
+    if exit_i is None:
+        return uncertain(
+            "uncertain: insufficient valid ball track near hoop "
+            "(no observed descent past the rim)",
+            min(0.35, hoop_conf * 0.2 + ball_conf * 0.12),
+        )
+
+    last_at_height_i = max(k for k in range(apex_i, exit_i) if obs[k][2] <= geom.bottom)
+    last_at_height, exit_pt = obs[last_at_height_i], obs[exit_i]
+    exit_x = exit_pt[1]
+
+    cross_i: Optional[int] = None
+    for k in range(apex_i, exit_i):
+        a, b = obs[k], obs[k + 1]
+        if a[2] < geom.top <= b[2] and _slope(a, b) >= MIN_DOWNWARD_VY:
+            cross_i = k
+
+    if geom.made_x1 <= exit_x <= geom.made_x2:
+        if cross_i is None:
+            return uncertain(
+                "uncertain: ambiguous ball trajectory (no observed entry from above the rim)"
+            )
+        x_top = _x_at_line(obs[cross_i], obs[cross_i + 1], geom.top)
+        if not geom.made_x1 <= x_top <= geom.made_x2:
+            return uncertain(
+                "uncertain: ambiguous ball trajectory (rim-top line crossed at the "
+                "edge of the rim, outside the span for a made call)"
+            )
+        return _judge_rim_passage(
+            base, obs, cross_i, geom, link, ball_tracks, post_usable,
+            fps, hoop_conf, ball_conf, ball_dets, interpolation_gate=False,
+        )
+
+    if geom.exit_x1 <= exit_x <= geom.exit_x2:
+        return uncertain(
+            "uncertain: ambiguous ball trajectory (ball dropped below the rim at "
+            "the edge of the rim)"
+        )
+
+    # Exit centre outside the rim's ends: a miss if the ball was followed
+    # from rim height to the exit without a hole.
+    if _has_rejected_jump_between(
+        ball_tracks, last_at_height[0], exit_pt[0], ball_dets=ball_dets, rim_zone=zone
+    ):
+        return uncertain(
+            "uncertain: ambiguous ball trajectory (rejected ball jump near rim)",
+            min(0.32, hoop_conf * 0.15),
+        )
+    if not _frames_contiguous(post_usable, last_at_height[0], exit_pt[0]):
+        return uncertain(
+            "uncertain: ambiguous ball trajectory "
+            "(unobserved gap while ball passed rim height)"
+        )
+    gap = exit_pt[0] - last_at_height[0] - 1
+    touched = any(
+        geom.in_passage_zone(cx, cy) for f, cx, cy in obs[apex_i:exit_i] if f > obs[apex_i][0]
+    )
+    conf = min(0.62, 0.32 + hoop_conf * 0.15 + ball_conf * 0.12)
+    base.update(
+        {
+            "outcome": "missed",
+            "outcome_confidence": round(conf, 4),
+            "outcome_frame": exit_pt[0],
+            "evidence_level": EVIDENCE_OCCLUDED if gap > 0 else EVIDENCE_CLEAN,
+            "max_gap_frames": gap,
+            "make_miss_reason": (
+                "missed: ball came down at the rim and fell below it outside the rim's ends"
+                if touched
+                else "missed: ball reached rim height near hoop and fell below "
+                "the rim without entering the scoring zone"
+            ),
         }
     )
     return base

@@ -187,13 +187,18 @@ def test_descent_through_outer_part_of_rim_box_is_made():
     assert row["ball_diameter_px"] == 16.0
 
 
-def test_descent_at_rim_edge_or_beyond_rim_end_is_not_made():
-    for x in (498, 503):  # inside the end but within the tolerance; beyond the end
-        _, row = evaluate(
-            ball_detections(_rim_box_descent(x)), hoop_box=RIM_BOX, hoop_box_kind="rim"
-        )
-        assert row["outcome"] == "uncertain", (x, row["make_miss_reason"])
-        assert row["make_miss_reason"].startswith("uncertain:")
+def test_descent_at_rim_edge_is_uncertain_and_beyond_rim_end_is_missed():
+    # Inside the rim's end but outside the made span: could be either.
+    _, row = evaluate(
+        ball_detections(_rim_box_descent(498)), hoop_box=RIM_BOX, hoop_box_kind="rim"
+    )
+    assert row["outcome"] == "uncertain", row["make_miss_reason"]
+    assert row["make_miss_reason"].startswith("uncertain:")
+    # Ball centre beyond the rim's end while falling past it: cannot be in.
+    _, row = evaluate(
+        ball_detections(_rim_box_descent(503)), hoop_box=RIM_BOX, hoop_box_kind="rim"
+    )
+    assert row["outcome"] == "missed", row["make_miss_reason"]
 
 
 def test_legacy_span_mode_reproduces_old_permissive_bounds_for_comparison():
