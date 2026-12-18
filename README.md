@@ -19,7 +19,7 @@ It is a FastAPI server with an analysis worker, an Expo app for web, iPhone and 
 | Real shots with no attempt detected | 2 (1 make, 1 miss) |
 | False attempts (dribbling, walking, pump fakes) | 11, all marked "uncertain" |
 
-This is a small first read, not an accuracy figure: three clips, one gym, one shooter and one reviewer, whom the report does not name. [What was measured and why makes fail](#results-so-far).
+This is a small first read, not an accuracy figure: three clips, one gym, one shooter, and an AI reviewer instead of a person. [What was measured and why makes fail](#results-so-far).
 
 **The trained model is not in this repository.** A fresh clone or Docker build falls back to orange colour detection, which left all 7 attempts uncertain on the one clip where it was compared.
 
@@ -173,7 +173,7 @@ Full report: [`training/results/2026-12-18_trained_rfdetr.txt`](training/results
 
 These labels were not made by a person. The one labeller was an AI reviewing enlarged crops, as the [17 December report](training/results/2026-12-17_pretrained_rfdetr_vs_hsv.txt) states. Frames from the same clip are also correlated, so treat the gap between detectors as more informative than the exact rates.
 
-**Calling makes and misses.** Outcomes were checked by eye on rim crops by one reviewer. The report does not say who that was.
+**Calling makes and misses.** Outcomes were checked by eye on rim crops by an AI reviewer, not a person.
 
 | Clip | Real shots | Makes | Misses | Real shots detected | False attempts |
 |---|---|---|---|---|---|
