@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { resolveMediaUrl } from '../api/config';
 import type { SessionSummary } from '../api/types';
 import { fmtDateTime, fmtDuration, fmtPct } from '../lib/format';
-import { colors, font, radius, space } from '../theme';
+import { colors, display, font, radius, space } from '../theme';
 import { StatusChip } from './chips';
 import { ProgressBar } from './ui';
 
@@ -84,8 +84,6 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: space.lg,
     marginBottom: space.md,
   },
@@ -107,5 +105,5 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
   },
   metricLabel: { fontSize: 11, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5 },
-  metricValue: { fontSize: 20, fontWeight: '800', color: colors.text, marginTop: 2 },
+  metricValue: { fontFamily: display.heavy, fontSize: 26, lineHeight: 28, color: colors.text, marginTop: 2 },
 });

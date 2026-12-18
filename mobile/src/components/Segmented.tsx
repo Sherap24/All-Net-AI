@@ -31,7 +31,7 @@ export function Segmented<T extends string>({
               onPress={() => onChange(on ? null : o.value)}
               style={[styles.opt, on && styles.optOn]}
             >
-              <Text style={[styles.optText, on && { color: '#111' }]}>{o.label}</Text>
+              <Text style={[styles.optText, on && { color: colors.onAccent }]}>{o.label}</Text>
             </Pressable>
           );
         })}

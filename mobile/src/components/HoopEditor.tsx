@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
     top: -20,
     left: -3,
     backgroundColor: colors.accent,
-    color: '#111',
+    color: colors.onAccent,
     fontSize: 11,
     fontWeight: '800',
     paddingHorizontal: 5,
