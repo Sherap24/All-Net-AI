@@ -1,0 +1,62 @@
+TRAINED RF-DETR SMALL (ball + rim) - FIRST RESULTS
+Date: 2026-12-18
+Model: RF-DETR Small (Apache-2.0), fine-tuned on Kaggle (free T4), exported to ONNX.
+Classes: basketball, rim, backboard.
+Training data: Roboflow Universe, CC BY 4.0 (Hooper v6 capped at 10k images, AIxCross 64 images).
+  5941 train / 675 valid / 375 test images. Only 30 backboard boxes in total.
+Run: EPOCHS 40, BATCH 8, GRAD_ACCUM 2. Early-stopped around epoch 22.
+ONNX parity with the PyTorch model: 45/45 detections matched.
+
+1) PUBLIC TEST SPLIT (same sources as training, so optimistic)
+   val mAP50 ~0.88, mAP50:95 ~0.525
+   basketball: AP50 0.78, recall at conf 0.3 = 81% (small balls 76%)
+   rim:        AP50 0.92, recall at conf 0.3 = 93%
+   backboard:  recall 0/29 (not enough training boxes; not used by the app)
+
+2) OWNER CLIPS, RIM-ZONE BALL RECALL (hand-labelled, same samples as the
+   2026-12-17 pretrained comparison: seed 7, 96 frames per clip, stride 2)
+
+   clip           balls labelled   found   false hits
+   Horizontal 2        26            24     1 / 70
+   Horizontal V        24            23     0 / 72
+   Vertical 1           9             8     0 / 87
+   pooled              59            55     1 / 229
+
+   Trained model: 55/59 = 93% (95% CI 83.8-97.3%), false hits 0.4% (0.1-2.4%)
+   Pretrained COCO RF-DETR (2026-12-17): 41/59 = 69% (57-80%)
+   Orange HSV (old default):             1/59 =  2% (0.3-9%)
+   The rim was found in all 288 sampled frames, at the same place as the
+   hand-drawn rim box.
+
+3) END TO END ON HORIZONTAL 2 (7 attempts, rim confirmed by hand)
+   Real outcomes checked by eye on rim crops: 3 made (shots 2, 3, 4), 4 missed.
+
+   pipeline call         made  missed  uncertain  wrong calls
+   orange HSV              0      0        7           0
+   pretrained COCO         1      2        4      not checked
+   trained model           0      4        3           0
+
+   Every miss was called correctly and nothing was called wrong, but all 3
+   makes came out "uncertain". The ball track is good: on shot 3 the ball is
+   seen in every frame dropping straight through the net.
+   Cause found: the make/miss step treats the confirmed box as a broad hoop
+   box and shrinks it to an inner zone 28% in from each side
+   (derive_rim_scoring_zone). On this clip the rim is 27 px wide, so the made
+   span becomes 454-463 px and shot 3's ball (x = 452-455) falls just outside.
+   Re-scoring the same tracks with hoop_box_kind="rim" (box = the rim itself)
+   calls shots 3 and 4 made (correct) but turns the 4 misses and shot 7 into
+   "uncertain" (no observed entry from above the rim). So neither setting is
+   ready; the rim-span rules need tuning against owner labels, which belongs
+   with the make/miss work, not the detector.
+
+4) AUTOMATIC RIM ON HORIZONTAL 2
+   Two hoops are in view (a far one at about x 107-121 and the main one at
+   x 445-472, conf 0.9 in every frame). Hoop selection rejects the choice as
+   ambiguous, so without a confirmed rim every outcome is "uncertain". This is
+   by design. Possible fix: prefer the hoop the release points toward.
+
+5) NOT DONE YET
+   - End-to-end runs on Horizontal V and Vertical 1 (each takes 40+ minutes
+     on CPU here; the runs were stopped by a time limit).
+   - The plan's accuracy gate needs owner labels on a frozen test set. The
+     numbers above are a first read on 3 clips, not the gate.

@@ -43,6 +43,8 @@ cache/
 *.pt
 *.onnx
 *.engine
+# Class list that ships next to a local trained model
+models/class_names.json
 
 # Keep intentionally committed tiny fixtures
 !tests/fixtures/**/*.mp4
