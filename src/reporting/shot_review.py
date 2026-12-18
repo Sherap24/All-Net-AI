@@ -9,7 +9,7 @@ import cv2
 import pandas as pd
 
 from src.analysis.shot_detector import GroupedShotAttempt
-from src.vision.hoop_zones import resolve_rim_scoring_zone
+from src.vision.hoop_zones import PIPELINE_HOOP_BOX_KIND, resolve_rim_scoring_zone
 from src.utils.frames import FrameSource, as_frame_map, total_frames_of
 from src.vision.overlay_renderer import OverlayRenderer
 
@@ -160,7 +160,7 @@ def export_shot_review_clips(
             else "pending"
         )
         rim_zone = (
-            resolve_rim_scoring_zone(manual_hoop_box, manual_rim_zone)
+            resolve_rim_scoring_zone(manual_hoop_box, manual_rim_zone, PIPELINE_HOOP_BOX_KIND)
             if manual_hoop_box is not None
             else None
         )

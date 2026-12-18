@@ -44,7 +44,7 @@ from src.vision.hoop_selection import (
     evaluate_auto_hoop_selection,
     resolve_hoop_calibration_status,
 )
-from src.vision.hoop_zones import resolve_rim_scoring_zone
+from src.vision.hoop_zones import PIPELINE_HOOP_BOX_KIND, resolve_rim_scoring_zone
 from src.vision.setup_preview import resolve_locked_calibration
 from src.vision.overlay_renderer import OverlayRenderer
 
@@ -356,6 +356,7 @@ def process_video(
             pose_df=pose_df,
             manual_rim_zone=manual_rim_zone,
             hoop_unavailable_reason=hoop_unavailable_reason,
+            hoop_box_kind=PIPELINE_HOOP_BOX_KIND,
         )
         outcome_summary = summarize_outcomes(outcomes_df)
 
@@ -402,7 +403,9 @@ def process_video(
                 secondary = "Shot motion candidate"
 
             rim_zone = (
-                resolve_rim_scoring_zone(resolved_hoop_box, manual_rim_zone)
+                resolve_rim_scoring_zone(
+                    resolved_hoop_box, manual_rim_zone, PIPELINE_HOOP_BOX_KIND
+                )
                 if resolved_hoop_box
                 else None
             )

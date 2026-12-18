@@ -1,0 +1,83 @@
+MAKE/MISS RULES FOR A BOX DRAWN ON THE RIM - FIRST TUNING PASS
+Date: 2026-12-18
+Data: the saved trained-model sessions for Horizontal 2, Horizontal V and
+Vertical 1 (see 2026-12-18_trained_rfdetr.txt), re-scored with
+scripts/rescore_outcomes.py. Ball tracks and shot attempts are unchanged; only
+the make/miss step was re-run. Rim boxes confirmed by hand:
+  h2 445,93,472,106   hv 313,106,344,115   v1 207,326,234,334
+Truth: the by-eye calls from the detector write-up (19 real shots: 8 makes,
+11 misses; 17 of them detected as attempts; 11 fake attempts).
+
+1) RESULT (17 detected real shots + 11 fake attempts)
+
+                         before (main)   after (this change)
+   makes called made         0 of 7          5 of 7
+   misses called missed      9 of 10         9 of 10
+   wrong calls               0               0
+   real shots uncertain      8               3
+   fake attempts scored      0 of 11         0 of 11
+
+   Per shot after the change:
+     h2  1 miss  missed | 2 make made | 3 make made | 4 make made
+         5 miss  missed | 6 miss missed | 7 miss missed
+     hv  1 make  made   | 3 miss missed | 5 miss missed | 7 miss missed | 8 miss missed
+     v1  1 make  made   | 3 miss uncertain | 5 make uncertain | 7 make uncertain
+         10 miss missed
+   Still uncertain:
+     v1 3  ball rolled off the right edge of the rim and fell 1-2 px inside
+           the rim's end. From the side this looks the same as a make at the
+           edge, so uncertain is the honest answer.
+     v1 5, v1 7  the pose step put the release 2-8 frames after the ball had
+           already reached the rim, so the ball track is not linked to the
+           release. This is a shot-detection timing problem, not make/miss.
+
+   These rules were tuned on these same 17 shots, so the numbers are
+   optimistic. They are not the accuracy gate.
+
+2) WHAT CHANGED
+   a) The pipeline now treats the confirmed box as the rim itself
+      (PIPELINE_HOOP_BOX_KIND = "rim"). The app asks the user to box the rim,
+      and the detector's rim class boxes the rim. Before, the box was treated
+      as a broad hoop box and shrunk to its central 44%, so balls dropping
+      through the net counted as off-centre.
+   b) New rules for a rim box (_judge_rim_box). The call follows the ball's
+      final descent past the rim: the first point observed below the rim after
+      the ball was at rim height near the hoop.
+        made:      that point and the last downward crossing of the rim top
+                   before it are inside the rim's ends shrunk by a quarter ball
+                   diameter, and the passage passes the existing checks
+                   (seen above the rim first, falling, at most 0.13 s hidden).
+        missed:    the ball's centre is outside the rim's ends when it falls
+                   past the rim, and it was followed without a hole from rim
+                   height. Touches, bounces and rolls on the rim before that
+                   no longer block a miss (most misses touch the rim).
+        uncertain: everything else, e.g. falling past between the made span
+                   and the rim's end.
+      With the old rules a rim box made misses uncertain (any touch blocked
+      the miss) and rolls-then-in uncertain (only the first crossing counted).
+   c) A rejected ball jump only makes a shot uncertain when the rejected
+      detection is near the rim. On h2 a second, smaller ball in the
+      background out-scores the shot ball for a few frames; that said nothing
+      about the rim but blocked h2 shot 2.
+   d) In a rim box, a short hole that the tracker gap-filled no longer blocks
+      a make on its own; the 0.13 s hidden-frame limit still applies.
+      (Gaps over 3 frames are never gap-filled, so the old gate penalised
+      shorter holes more than longer ones.)
+   e) "Observed falling just before a hole" is measured over about 0.035 s
+      (1 frame at 30 fps, 2 at 60 fps) instead of one frame: at 60 fps a ball
+      slowing in the net moves about 1 px per frame, within detection jitter.
+   The "hoop" box kind keeps the old behaviour; re-scoring with it gives the
+   same results as before on all three clips.
+
+3) SENSITIVITY TO THE DRAWN BOX
+   Moving each end of the rim box by -3/0/+3 px and the box up/down by 2 px
+   (27 combinations): wrong calls stay 0 except when the right end is drawn
+   3 px too wide, where v1 3 (the roll off the right edge) becomes "made".
+   The Vertical 1 rim is only 27 px wide, so 3 px is 11% of it. The box needs
+   to hug the rim; the detector's rim box is the most precise source.
+
+4) NEXT
+   - Late release on Vertical 1 (2 makes) and the 2 undetected shots: shot
+     detection, not make/miss.
+   - A frozen, owner-labelled test set (labels/ + scripts/evaluate.py) for the
+     real accuracy gate. These 19 shots should become the training/val side.
