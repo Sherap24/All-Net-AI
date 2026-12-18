@@ -36,18 +36,45 @@ ONNX parity with the PyTorch model: 45/45 detections matched.
    pretrained COCO         1      2        4      not checked
    trained model           0      4        3           0
 
-   Every miss was called correctly and nothing was called wrong, but all 3
-   makes came out "uncertain". The ball track is good: on shot 3 the ball is
-   seen in every frame dropping straight through the net.
-   Cause found: the make/miss step treats the confirmed box as a broad hoop
-   box and shrinks it to an inner zone 28% in from each side
-   (derive_rim_scoring_zone). On this clip the rim is 27 px wide, so the made
-   span becomes 454-463 px and shot 3's ball (x = 452-455) falls just outside.
-   Re-scoring the same tracks with hoop_box_kind="rim" (box = the rim itself)
-   calls shots 3 and 4 made (correct) but turns the 4 misses and shot 7 into
-   "uncertain" (no observed entry from above the rim). So neither setting is
-   ready; the rim-span rules need tuning against owner labels, which belongs
-   with the make/miss work, not the detector.
+   ALL THREE CLIPS (trained model, rim confirmed by hand). Every real shot
+   was found by scanning the ball track for visits to the rim and checking
+   each one on rim crops; every pipeline attempt was checked the same way.
+
+   clip           real shots  makes  misses  attempts found  fake attempts
+   Horizontal 2        7        3      4         7 of 7            0
+   Horizontal V        5        1      4         5 of 5            4
+   Vertical 1          7        4      3         5 of 7            7
+   total              19        8     11        17 of 19          11
+
+   How the 19 real shots were called:
+     misses called "missed" (correct)   9 of 11
+     makes called "made"                0 of 8
+     wrong calls (make<->miss)          0
+     "uncertain"                        8 (7 makes, 1 miss)
+     no attempt detected                2 (1 make, 1 miss, both Vertical 1)
+   The 11 fake attempts (dribbling, walking, pump fakes) all came out
+   "uncertain", so none of them was scored as a make or miss.
+
+   In short: when the app says "missed" it has been right every time, it
+   never says "made", and too many shots end up "uncertain".
+
+   Why the makes come out uncertain: the ball track is good (on Horizontal 2
+   shot 3 the ball is seen in every frame dropping through the net). The
+   make/miss step treats the confirmed box as a broad hoop box and shrinks it
+   to an inner zone 28% in from each side (derive_rim_scoring_zone). On
+   Horizontal 2 the rim is 27 px wide, so the made span becomes 454-463 px
+   and shot 3's ball (x = 452-455) falls just outside.
+   Re-scoring the same tracks with hoop_box_kind="rim" (box = the rim itself):
+     Horizontal 2: 2 makes right, but all 4 misses become uncertain
+     Horizontal V: 1 miss right (was 3)
+     Vertical 1:   1 make right, both misses become uncertain
+   So that switch alone is worse overall. The rim-span rules need tuning
+   against owner labels, which belongs with the make/miss work, not the
+   detector.
+
+   Fake attempts and missed attempts come from the pose-based shot
+   detector, not the ball model. On Vertical 1 the detected release also
+   lands up to ~30 frames after the ball reached the rim on 2 shots.
 
 4) AUTOMATIC RIM ON HORIZONTAL 2
    Two hoops are in view (a far one at about x 107-121 and the main one at
@@ -56,7 +83,6 @@ ONNX parity with the PyTorch model: 45/45 detections matched.
    by design. Possible fix: prefer the hoop the release points toward.
 
 5) NOT DONE YET
-   - End-to-end runs on Horizontal V and Vertical 1 (each takes 40+ minutes
-     on CPU here; the runs were stopped by a time limit).
    - The plan's accuracy gate needs owner labels on a frozen test set. The
-     numbers above are a first read on 3 clips, not the gate.
+     numbers above are a careful first read on 3 clips (19 shots), checked
+     by one reviewer, not the gate.
