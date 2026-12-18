@@ -27,3 +27,41 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: EXPO_OFFLINE=1 EXPO_PUBLIC_API_URL=same-origin npx expo export -p web
+  # Browser walk-through of the web build against the mock API (no Python, no model).
+  mobile-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      APP_URL: http://localhost:8081
+      API_URL: http://localhost:8000
+      MOCK: "1"
+      SHOTS_DIR: ${{ github.workspace }}/smoke-shots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      # Playwright is only needed here, so it stays out of package.json and the Docker build.
+      - run: npm install --no-save --no-audit --no-fund playwright@1.65.0
+      - run: npx playwright install --with-deps chromium
+      - run: EXPO_OFFLINE=1 EXPO_PUBLIC_API_URL=$API_URL npx expo export -p web
+      - name: Run the smoke test
+        run: |
+          node scripts/mock-api.mjs &
+          node scripts/serve-dist.mjs dist 8081 &
+          for url in "$API_URL/__events" "$APP_URL"; do
+            curl -sSf --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null "$url"
+          done
+          npm run smoke
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: smoke-screenshots
+          path: smoke-shots
+          if-no-files-found: ignore
