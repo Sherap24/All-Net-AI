@@ -66,6 +66,7 @@ src_backup_before_ball_hoop/
 
 # ---- Public GitHub release: files that ARE published ----
 !README.md
+!.claude/skills/**/SKILL.md
 !LICENSE
 !assets/
 !assets/**
