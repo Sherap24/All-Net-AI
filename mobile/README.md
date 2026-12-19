@@ -3,17 +3,19 @@
 Expo (SDK 58) + expo-router + TypeScript. Runs on iOS/Android (Expo Go or a dev build) and on the web.
 It talks to the FastAPI backend in `../server` using the contract in `../server/API.md`.
 
+Design rules for the app live in `../.claude/skills/all-net-ai-design/SKILL.md`.
+
 ```
 app/                    expo-router routes
   _layout.tsx           root: auth provider, guarded stacks
   (auth)/               welcome, signup, login
-  (tabs)/               index (session feed), new (record/upload), trends, profile
-  session/[id]/         hoop (confirm hoop), processing, index (session detail + shot review)
+  (tabs)/               index (Today: streak, week, daily goal, sessions), trends (Progress), new (record), profile (You)
+  session/[id]/         hoop (confirm hoop), processing, index (session detail + shot review), review (quick Make/Miss review)
   privacy.tsx           privacy & beta terms
 src/api/                typed client (types.ts mirrors API.md), upload with progress, media URL resolving
 src/auth/               auth context, token storage (SecureStore on native, localStorage on web)
-src/components/         UI kit, session card, shot row/review sheet, hoop editor, bar chart
-src/lib/                formatting, dialogs/share, video picking, polling hooks
+src/components/         UI kit, session card, shot row/review sheet, hoop editor, line chart, Bounce mascot
+src/lib/                formatting, dialogs/share, video picking, polling hooks, day/streak helpers
 scripts/mock-api.mjs    dependency-free mock of the API for UI work
 scripts/serve-dist.mjs  static server with SPA fallback for the web export
 e2e/smoke.mjs           Playwright smoke test of the full flow

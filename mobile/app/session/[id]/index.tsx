@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshControl, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { api, track } from '../../../src/api/client';
 import { resolveMediaUrl } from '../../../src/api/config';
 import type { CorrectionLabel, SessionDetail, Shot } from '../../../src/api/types';
@@ -13,7 +13,9 @@ import { Button, Card, Chip, ErrorBanner, Field, Loading, LockedCard, Screen, Se
 import { VideoClip } from '../../../src/components/VideoClip';
 import { confirmAsync, shareText } from '../../../src/lib/dialogs';
 import { fmtDateTime, fmtDuration, fmtPct, parseTimeInput } from '../../../src/lib/format';
-import { colors, font, space } from '../../../src/theme';
+import { needsCall } from '../../../src/lib/shots';
+import { useOnFocus } from '../../../src/lib/useOnFocus';
+import { colors, display, font, radius, space } from '../../../src/theme';
 
 const CAMERA_LABEL: Record<string, string> = { side: 'Side view', behind: 'Behind', baseline: 'Baseline', front: 'Front', other: 'Other angle' };
 
@@ -54,10 +56,11 @@ export default function SessionDetailScreen() {
     }
   }, [id]);
 
+  // Reload on focus too, so calls made in quick review show up when the player comes back.
+  useOnFocus(load);
   useEffect(() => {
-    void load();
     if (id) track('session_viewed', { session_id: id });
-  }, [id, load]);
+  }, [id]);
 
   useEffect(() => {
     if (!toast) return;
@@ -143,6 +146,7 @@ export default function SessionDetailScreen() {
   const openShot = s.shots.find((x) => x.shot_id === openShotId) || null;
   const annotated = resolveMediaUrl(s.annotated_video_url);
   const notDone = s.status !== 'done';
+  const toCall = s.status === 'done' ? needsCall(s.shots).length : 0;
 
   return (
     <Screen testID="screen-session" edges={[]} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}>
@@ -170,27 +174,36 @@ export default function SessionDetailScreen() {
       ) : null}
 
       {st ? (
-        <Card testID="session-stats" style={{ marginTop: space.lg }}>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md, marginBottom: space.lg }}>
-            <Text style={{ fontSize: 48, fontWeight: '900', color: colors.accent }} testID="session-make-pct">{fmtPct(st.make_pct)}</Text>
-            <View style={{ paddingBottom: 8 }}>
-              <Text style={font.h3}>make rate</Text>
-              <Text style={font.tiny}>of {st.judged} judged shots · beta estimate</Text>
-            </View>
-          </View>
-          <View style={{ flexDirection: 'row' }}>
-            <Stat label="Attempts" value={String(st.attempts)} testID="stat-attempts" />
-            <Stat label="Made" value={String(st.made)} color={colors.made} testID="stat-made" />
-            <Stat label="Missed" value={String(st.missed)} color={colors.missed} testID="stat-missed" />
-            <Stat label="Uncertain" value={String(st.uncertain)} color={colors.uncertain} testID="stat-uncertain" />
+        <View testID="session-stats" style={{ marginTop: space.lg }}>
+          <Text style={styles.hero} testID="session-make-pct">{fmtPct(st.make_pct)}</Text>
+          <Text style={[font.body, { color: colors.textMuted, marginTop: 6 }]}>
+            {st.made} made · {st.missed} missed · {st.attempts} shots{st.uncertain ? ` · ${st.uncertain} uncertain` : ''}
+          </Text>
+          <View style={{ flexDirection: 'row', marginTop: space.lg, gap: space.sm }}>
+            <Card style={styles.tile}><Stat label="Shots" value={String(st.attempts)} testID="stat-attempts" /></Card>
+            <Card style={styles.tile}><Stat label="Made" value={String(st.made)} color={colors.made} testID="stat-made" /></Card>
+            <Card style={styles.tile}><Stat label="Missed" value={String(st.missed)} color={colors.missed} testID="stat-missed" /></Card>
+            <Card style={styles.tile}><Stat label="Uncertain" value={String(st.uncertain)} color={colors.uncertain} testID="stat-uncertain" /></Card>
           </View>
           {!s.hoop_confirmed ? (
             <Text style={[font.small, { marginTop: space.md, color: colors.warn }]}>
-              The hoop was skipped for this session, so shots stay uncertain. Mark them yourself below.
+              The hoop was skipped for this session, so shots stay uncertain. Call them yourself below.
             </Text>
           ) : null}
-          {st.corrected ? <Text style={[font.tiny, { marginTop: space.sm }]}>Includes {st.corrected} of your corrections.</Text> : null}
-        </Card>
+          {st.corrected ? <Text style={[font.tiny, { marginTop: space.sm }]}>Includes {st.corrected} of your calls. Make % counts judged shots only.</Text> : null}
+        </View>
+      ) : null}
+
+      {toCall > 0 ? (
+        <Pressable
+          testID="session-review-cta"
+          accessibilityRole="button"
+          onPress={() => router.push(`/session/${s.id}/review`)}
+          style={({ pressed }) => [styles.reviewCta, pressed && { opacity: 0.85 }]}
+        >
+          <Text style={styles.reviewText}>{toCall} {toCall === 1 ? 'shot needs' : 'shots need'} your call</Text>
+          <Ionicons name="chevron-forward" size={20} color={colors.accent} />
+        </Pressable>
       ) : null}
 
       <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.lg }}>
@@ -276,3 +289,20 @@ export default function SessionDetailScreen() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  hero: { fontFamily: display.heavy, fontSize: 112, lineHeight: 104, color: colors.accent, paddingTop: 8 },
+  tile: { flex: 1, padding: space.md },
+  reviewCta: {
+    marginTop: space.lg,
+    minHeight: 56,
+    borderRadius: radius.lg,
+    borderWidth: 1.5,
+    borderColor: colors.accent,
+    paddingHorizontal: space.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  reviewText: { color: colors.accent, fontSize: 15, fontWeight: '700' },
+});

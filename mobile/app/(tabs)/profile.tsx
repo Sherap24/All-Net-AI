@@ -89,7 +89,7 @@ export default function Profile() {
           <Text style={font.h2} testID="profile-name">{user.display_name}</Text>
           <Text style={font.small} testID="profile-email">{user.email}</Text>
           <View style={{ marginTop: 6 }}>
-            <Chip text={badge} color={user.plan === 'pro' ? '#111' : colors.text} bg={user.plan === 'pro' ? colors.accent : colors.surfaceAlt} icon={user.plan === 'pro' ? 'star' : undefined} testID="profile-plan-badge" />
+            <Chip text={badge} color={user.plan === 'pro' ? colors.onAccent : colors.text} bg={user.plan === 'pro' ? colors.accent : colors.surfaceAlt} icon={user.plan === 'pro' ? 'star' : undefined} testID="profile-plan-badge" />
           </View>
         </View>
       </View>

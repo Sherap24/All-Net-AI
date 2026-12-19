@@ -13,7 +13,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, font, maxContentWidth, radius, space } from '../theme';
+import { colors, display, font, maxContentWidth, radius, space } from '../theme';
 
 export type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -77,7 +77,7 @@ export function Button({
   small?: boolean;
 }) {
   const isDisabled = disabled || loading;
-  const fg = variant === 'primary' ? '#111' : variant === 'danger' ? colors.danger : colors.text;
+  const fg = variant === 'primary' ? colors.onAccent : variant === 'danger' ? colors.danger : colors.text;
   return (
     <Pressable
       testID={testID}
@@ -103,7 +103,7 @@ export function Button({
       ) : (
         <View style={styles.btnRow}>
           {icon ? <Ionicons name={icon} size={small ? 16 : 18} color={fg} /> : null}
-          <Text style={[styles.btnText, small && { fontSize: 14 }, { color: fg }]}>{title}</Text>
+          <Text style={[styles.btnText, variant === 'primary' && !small && styles.btnTextPrimary, small && { fontSize: 14 }, { color: fg }]}>{title}</Text>
         </View>
       )}
     </Pressable>
@@ -156,7 +156,7 @@ export function Checkbox({
       style={styles.checkRow}
     >
       <View style={[styles.checkbox, checked && styles.checkboxOn]}>
-        {checked ? <Ionicons name="checkmark" size={16} color="#111" /> : null}
+        {checked ? <Ionicons name="checkmark" size={16} color={colors.onAccent} /> : null}
       </View>
       <View style={{ flex: 1 }}>
         <Text style={font.body}>{label}</Text>
@@ -253,19 +253,20 @@ export const styles = StyleSheet.create({
   scrollContent: { flexGrow: 1, alignItems: 'center' },
   column: { width: '100%', maxWidth: maxContentWidth, padding: space.lg, paddingBottom: space.xxl * 2 },
   btn: {
-    minHeight: 48,
-    borderRadius: radius.md,
+    minHeight: 52,
+    borderRadius: 16,
     paddingHorizontal: space.lg,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  btnSmall: { minHeight: 38, paddingHorizontal: space.md },
+  btnSmall: { minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.md },
   btnRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   btnPrimary: { backgroundColor: colors.accent },
-  btnSecondary: { backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border },
+  btnSecondary: { backgroundColor: colors.surfaceAlt },
   btnGhost: { backgroundColor: 'transparent' },
   btnDanger: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.missedDim },
   btnText: { fontSize: 16, fontWeight: '700' },
+  btnTextPrimary: { fontFamily: display.heavy, fontSize: 20, fontWeight: 'normal', textTransform: 'uppercase', letterSpacing: 0.3 },
   label: { color: colors.textMuted, fontSize: 13, fontWeight: '600', marginBottom: 6 },
   input: {
     backgroundColor: colors.surface,
@@ -293,14 +294,12 @@ export const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: space.lg,
   },
   progressTrack: { height: 8, borderRadius: 4, backgroundColor: colors.surfaceAlt, overflow: 'hidden' },
   progressFill: { height: '100%', backgroundColor: colors.accent, borderRadius: 4 },
   stat: { flex: 1, alignItems: 'flex-start', minWidth: 64 },
-  statValue: { fontSize: 22, fontWeight: '800', color: colors.text },
+  statValue: { fontFamily: display.heavy, fontSize: 28, lineHeight: 30, color: colors.text },
   statLabel: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
   chip: {
     flexDirection: 'row',
@@ -321,7 +320,7 @@ export const styles = StyleSheet.create({
     padding: space.md,
     marginBottom: space.lg,
   },
-  locked: { borderStyle: 'dashed', borderColor: colors.accentDim },
+  locked: { borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border },
   sectionTitle: {
     flexDirection: 'row',
     alignItems: 'center',

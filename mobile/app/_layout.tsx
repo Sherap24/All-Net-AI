@@ -1,3 +1,4 @@
+import { BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold, useFonts } from '@expo-google-fonts/barlow-condensed';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
@@ -27,7 +28,9 @@ const stackScreenOptions = {
 
 function RootNavigator() {
   const { ready, token } = useAuth();
-  if (!ready) {
+  // If the display font fails to load, fall back to the system font rather than block the app.
+  const [fontsLoaded, fontError] = useFonts({ BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold });
+  if (!ready || (!fontsLoaded && !fontError)) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }} testID="boot">
         <ActivityIndicator color={colors.accent} />
@@ -42,6 +45,7 @@ function RootNavigator() {
         <Stack.Screen name="session/[id]/index" options={{ title: 'Session' }} />
         <Stack.Screen name="session/[id]/hoop" options={{ title: 'Confirm the hoop' }} />
         <Stack.Screen name="session/[id]/processing" options={{ title: 'Analyzing', headerBackVisible: true }} />
+        <Stack.Screen name="session/[id]/review" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
       </Stack.Protected>
       <Stack.Protected guard={!authed}>
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />

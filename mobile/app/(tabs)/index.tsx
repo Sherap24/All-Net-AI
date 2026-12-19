@@ -1,21 +1,82 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshControl, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { api } from '../../src/api/client';
 import type { MeSummary, SessionSummary } from '../../src/api/types';
+import { Bounce } from '../../src/components/Bounce';
 import { SessionCard } from '../../src/components/SessionCard';
 import { SetupTips } from '../../src/components/SetupTips';
 import { Button, Card, ErrorBanner, Loading, Screen, SectionTitle, Stat } from '../../src/components/ui';
 import { useAuth } from '../../src/auth/AuthContext';
+import { DAILY_SHOT_GOAL, dayKey, totalsByDay, weekOf } from '../../src/lib/activity';
 import { fmtPct } from '../../src/lib/format';
 import { useOnFocus } from '../../src/lib/useOnFocus';
-import { colors, font, space } from '../../src/theme';
+import { colors, display, font, radius, space } from '../../src/theme';
 
 function openSession(s: SessionSummary) {
   if (s.status === 'uploaded' || s.status === 'preview_ready') router.push(`/session/${s.id}/hoop`);
   else if (s.status === 'queued' || s.status === 'processing') router.push(`/session/${s.id}/processing`);
   else router.push(`/session/${s.id}`);
+}
+
+const DOW = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+export function StreakPill({ days, testID }: { days: number; testID?: string }) {
+  return (
+    <View style={styles.streak} testID={testID} accessible accessibilityLabel={`${days} day streak`}>
+      <Ionicons name="flame" size={18} color={colors.streak} />
+      <Text style={styles.streakText}>{days}</Text>
+    </View>
+  );
+}
+
+function WeekStrip({ shotDays }: { shotDays: Set<string> }) {
+  const today = new Date();
+  const todayKey = dayKey(today);
+  return (
+    <View style={styles.week} testID="home-week">
+      {weekOf(today).map((d, i) => {
+        const k = dayKey(d);
+        const hit = shotDays.has(k);
+        const isToday = k === todayKey;
+        const future = d > today && !isToday;
+        return (
+          <View key={k} style={{ alignItems: 'center', gap: 6 }} accessible accessibilityLabel={`${d.toDateString()}${hit ? ', shot' : ''}`}>
+            <Text style={styles.dow}>{DOW[i]}</Text>
+            <View style={[styles.day, hit && styles.dayHit, isToday && !hit && styles.dayToday, future && styles.dayFuture]}>
+              {hit ? (
+                <Ionicons name="checkmark" size={18} color={colors.onAccent} />
+              ) : (
+                <Text style={[styles.dayNum, future && { color: colors.textFaint }]}>{d.getDate()}</Text>
+              )}
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function GoalCard({ shots }: { shots: number }) {
+  const segs = 10;
+  const filled = Math.min(segs, Math.floor((shots / DAILY_SHOT_GOAL) * segs));
+  const done = shots >= DAILY_SHOT_GOAL;
+  return (
+    <Card testID="home-goal" style={{ gap: space.md }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text style={font.label}>Today's goal</Text>
+        <Text style={{ color: colors.streak, fontSize: 12, fontWeight: '700' }}>{done ? 'Streak safe' : 'Keeps your streak'}</Text>
+      </View>
+      <Text style={styles.goalTitle}>{done ? 'Goal done' : `Take ${DAILY_SHOT_GOAL} shots`}</Text>
+      <View style={{ flexDirection: 'row', gap: 4 }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: DAILY_SHOT_GOAL, now: Math.min(shots, DAILY_SHOT_GOAL) }}>
+        {Array.from({ length: segs }, (_, i) => (
+          <View key={i} style={[styles.seg, i < filled && { backgroundColor: colors.accent }]} />
+        ))}
+      </View>
+      <Text style={font.small}>{shots === 0 ? 'Nothing logged yet today.' : `${shots} of ${DAILY_SHOT_GOAL} shots logged today`}</Text>
+    </Card>
+  );
 }
 
 export default function Home() {
@@ -56,6 +117,9 @@ export default function Home() {
   };
 
   const first = user?.display_name?.split(' ')[0];
+  const byDay = totalsByDay(sessions ?? []);
+  const todayShots = byDay.get(dayKey(new Date()))?.attempts ?? 0;
+  const dateLine = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
 
   return (
     <Screen
@@ -63,37 +127,49 @@ export default function Home() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.lg }}>
-        <View>
-          <Text style={font.small}>{first ? `Hey ${first}` : 'Welcome'}</Text>
-          <Text style={font.h1}>Your sessions</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={font.small}>{first ? `${dateLine} · Hey ${first}` : dateLine}</Text>
+          <Text style={font.h1}>Let's get shots up</Text>
         </View>
-        <Button testID="home-new-session" title="New" icon="add" small onPress={() => router.push('/new')} />
+        <StreakPill days={summary?.streak_days ?? 0} testID="home-streak" />
       </View>
 
+      <WeekStrip shotDays={new Set(byDay.keys())} />
+
+      <GoalCard shots={todayShots} />
+
+      <Button
+        testID="home-new-session"
+        title="Start a session"
+        icon="videocam"
+        onPress={() => router.push('/new')}
+        style={{ marginTop: space.lg, minHeight: 64 }}
+      />
+
+      <ErrorBanner message={error} />
+
       {summary && summary.sessions > 0 ? (
-        <Card testID="home-summary" style={{ marginBottom: space.lg }}>
+        <Card testID="home-summary" style={{ marginTop: space.lg }}>
+          <Text style={[font.label, { marginBottom: space.sm }]}>All time</Text>
           <View style={{ flexDirection: 'row' }}>
             <Stat label="Sessions" value={String(summary.sessions)} />
-            <Stat label="Attempts" value={String(summary.attempts)} />
+            <Stat label="Shots" value={String(summary.attempts)} />
             <Stat label="Make %" value={fmtPct(summary.make_pct)} color={colors.accent} />
-            <Stat label="Day streak" value={`${summary.streak_days}`} />
           </View>
         </Card>
       ) : null}
 
-      <ErrorBanner message={error} />
-
       {sessions === null && !error ? <Loading /> : null}
 
       {sessions && sessions.length === 0 ? (
-        <View testID="home-empty">
-          <Card style={{ alignItems: 'center', paddingVertical: space.xxl, marginBottom: space.lg }}>
-            <Ionicons name="basketball-outline" size={48} color={colors.accent} />
+        <View testID="home-empty" style={{ marginTop: space.lg }}>
+          <Card style={{ alignItems: 'center', paddingVertical: space.xl, marginBottom: space.lg }}>
+            <Bounce pose="idle" size={120} />
             <Text style={[font.h2, { marginTop: space.md }]}>No sessions yet</Text>
             <Text style={[font.small, { textAlign: 'center', marginTop: space.xs, marginBottom: space.lg }]}>
-              Record a shooting session and we'll track every shot.
+              Prop your phone up, shoot, and upload the video. We'll count every shot.
             </Text>
-            <Button testID="home-record-first" title="Record your first session" icon="videocam" onPress={() => router.push('/new')} />
+            <Button testID="home-record-first" title="Record your first session" icon="videocam" small onPress={() => router.push('/new')} />
           </Card>
           <SetupTips />
         </View>
@@ -101,7 +177,15 @@ export default function Home() {
 
       {sessions && sessions.length > 0 ? (
         <>
-          <SectionTitle right={<Button testID="home-refresh" title="Refresh" variant="ghost" small icon="refresh" onPress={onRefresh} />}>Activity</SectionTitle>
+          <SectionTitle
+            right={
+              <Pressable testID="home-refresh" accessibilityRole="button" accessibilityLabel="Refresh" onPress={onRefresh} hitSlop={10}>
+                <Ionicons name="refresh" size={20} color={colors.textMuted} />
+              </Pressable>
+            }
+          >
+            Recent sessions
+          </SectionTitle>
           {sessions.map((s, i) => (
             <SessionCard key={s.id} s={s} index={i} onPress={() => openSession(s)} />
           ))}
@@ -110,3 +194,17 @@ export default function Home() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  streak: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#171B20', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8 },
+  streakText: { fontFamily: display.heavy, fontSize: 20, lineHeight: 22, color: colors.streak },
+  week: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: space.lg },
+  dow: { fontSize: 11, fontWeight: '700', color: colors.textMuted },
+  day: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  dayHit: { backgroundColor: colors.accent },
+  dayToday: { backgroundColor: 'transparent', borderWidth: 2, borderStyle: 'dashed', borderColor: colors.accent },
+  dayFuture: { backgroundColor: colors.surface },
+  dayNum: { fontSize: 14, fontWeight: '700', color: colors.text },
+  goalTitle: { fontFamily: display.heavy, fontSize: 40, lineHeight: 40, color: colors.text, textTransform: 'uppercase' },
+  seg: { flex: 1, height: 10, borderRadius: 3, backgroundColor: colors.border },
+});

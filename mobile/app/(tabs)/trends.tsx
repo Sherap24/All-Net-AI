@@ -1,16 +1,65 @@
 import React, { useCallback, useState } from 'react';
-import { RefreshControl, Text, View } from 'react-native';
+import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { ApiError, api } from '../../src/api/client';
-import type { MeSummary, TrendsResponse } from '../../src/api/types';
-import { BarChart } from '../../src/components/BarChart';
-import { Card, ErrorBanner, Loading, LockedCard, Screen, SectionTitle, Stat } from '../../src/components/ui';
+import type { MeSummary, SessionSummary, TrendsResponse } from '../../src/api/types';
+import { LineChart } from '../../src/components/LineChart';
+import { Card, ErrorBanner, Loading, LockedCard, Screen, SectionTitle } from '../../src/components/ui';
+import { DAILY_SHOT_GOAL, dayKey, monthGrid, totalsByDay } from '../../src/lib/activity';
 import { fmtPct } from '../../src/lib/format';
 import { useOnFocus } from '../../src/lib/useOnFocus';
-import { colors, font, space } from '../../src/theme';
+import { colors, display, font, radius, space } from '../../src/theme';
+
+const DOW = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+/** Month at a glance: brighter days had more shots, full volt means the daily goal was hit. */
+function MonthCalendar({ sessions }: { sessions: SessionSummary[] }) {
+  const now = new Date();
+  const byDay = totalsByDay(sessions);
+  const todayKey = dayKey(now);
+  const cells = monthGrid(now.getFullYear(), now.getMonth());
+  return (
+    <Card testID="progress-calendar">
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: space.md }}>
+        <Text style={font.h3}>{now.toLocaleDateString(undefined, { month: 'long' })}</Text>
+        <Text style={font.small}>Brighter = more shots</Text>
+      </View>
+      <View style={styles.grid}>
+        {DOW.map((d, i) => (
+          <Text key={`h${i}`} style={[styles.cell, styles.dow]}>{d}</Text>
+        ))}
+        {cells.map((d, i) => {
+          if (!d) return <View key={`b${i}`} style={styles.cell} />;
+          const k = dayKey(d);
+          const shots = byDay.get(k)?.attempts ?? 0;
+          const level = shots === 0 ? 0 : shots >= DAILY_SHOT_GOAL ? 3 : shots >= DAILY_SHOT_GOAL / 2 ? 2 : 1;
+          const bg = [colors.surfaceAlt, '#4A5A1A', '#8FB02A', colors.accent][level];
+          const fg = level >= 2 ? colors.onAccent : d > now ? colors.textFaint : colors.text;
+          return (
+            <View key={k} style={styles.cell} accessible accessibilityLabel={`${d.toDateString()}: ${shots} shots`}>
+              <View style={[styles.dayBox, { backgroundColor: d > now ? colors.surface : bg }, k === todayKey && styles.today]}>
+                <Text style={[styles.dayNum, { color: fg }]}>{d.getDate()}</Text>
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    </Card>
+  );
+}
+
+function Record({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.record}>
+      <Text style={font.body}>{label}</Text>
+      <Text style={[font.body, { fontWeight: '700' }]}>{value}</Text>
+    </View>
+  );
+}
 
 export default function Trends() {
   const [data, setData] = useState<TrendsResponse | null>(null);
   const [summary, setSummary] = useState<MeSummary | null>(null);
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [locked, setLocked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -18,8 +67,9 @@ export default function Trends() {
 
   const load = useCallback(async () => {
     try {
-      const sum = await api.summary().catch(() => null);
+      const [sum, list] = await Promise.all([api.summary().catch(() => null), api.sessions().catch(() => null)]);
       setSummary(sum);
+      if (list) setSessions(list.sessions);
       const t = await api.trends(30);
       setData(t);
       setLocked(false);
@@ -37,70 +87,70 @@ export default function Trends() {
   const totals = data?.totals ?? summary;
   // API returns points in any order; show oldest → newest.
   const points = [...(data?.points ?? [])].sort((a, b) => a.date.localeCompare(b.date));
-  const bars = points.map((p) => {
-    const d = new Date(p.date);
-    return {
-      key: p.session_id,
-      label: isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}/${d.getDate()}`,
-      value: p.make_pct,
-    };
-  });
-  const best = points.reduce<number | null>((m, p) => (p.make_pct != null && (m == null || p.make_pct > m) ? p.make_pct : m), null);
+  const judged = sessions.filter((s) => s.stats && s.stats.made + s.stats.missed >= 5);
+  const best = judged.reduce<SessionSummary | null>((m, s) => ((s.stats?.make_pct ?? -1) > (m?.stats?.make_pct ?? -1) ? s : m), null);
+  const mostShots = sessions.reduce((m, s) => Math.max(m, s.stats?.attempts ?? 0), 0);
+  const first = points.find((p) => p.make_pct != null)?.make_pct;
+  const last = [...points].reverse().find((p) => p.make_pct != null)?.make_pct;
+  const delta = first != null && last != null && points.length > 1 ? Math.round(last - first) : null;
 
   return (
     <Screen
       testID="screen-trends"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} tintColor={colors.accent} />}
     >
-      <Text style={font.h1}>Trends</Text>
-      <Text style={[font.small, { marginTop: space.xs, marginBottom: space.lg }]}>How your shooting is moving over time.</Text>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: space.lg }}>
+        <Text style={font.h1}>Progress</Text>
+        {totals ? <Text style={font.small} testID="trends-totals">{totals.attempts} shots logged</Text> : null}
+      </View>
       <ErrorBanner message={error} />
       {loading ? <Loading /> : null}
 
-      {totals ? (
-        <Card testID="trends-totals">
-          <View style={{ flexDirection: 'row' }}>
-            <Stat label="Sessions" value={String(totals.sessions)} />
-            <Stat label="Attempts" value={String(totals.attempts)} />
-            <Stat label="Made" value={String(totals.made)} color={colors.made} />
-            <Stat label="Make %" value={fmtPct(totals.make_pct)} color={colors.accent} />
-          </View>
-        </Card>
-      ) : null}
+      <MonthCalendar sessions={sessions} />
 
       {locked ? (
         <View style={{ marginTop: space.lg }}>
-          <LockedCard title="Session trends" description="See your make % session by session and spot what's improving." testID="trends-locked" />
+          <LockedCard title="Make % over time" description="See your make % session by session and spot what's improving." testID="trends-locked" />
         </View>
       ) : null}
 
       {data ? (
+        <Card testID="trends-chart" style={{ marginTop: space.lg }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: space.sm }}>
+            <Text style={font.h3}>Make rate by session</Text>
+            {last != null ? (
+              <Text style={styles.big}>
+                {fmtPct(last)}
+                {delta != null ? <Text style={{ fontSize: 15 }}>{`  ${delta >= 0 ? '+' : ''}${delta}`}</Text> : null}
+              </Text>
+            ) : null}
+          </View>
+          <LineChart values={points.map((p) => p.make_pct)} testID="trends-line" />
+          <Text style={[font.tiny, { marginTop: space.sm }]}>Counts judged shots only. Uncertain shots are left out until you call them.</Text>
+        </Card>
+      ) : null}
+
+      {sessions.length ? (
         <>
-          <SectionTitle right={best != null ? <Text style={font.small}>Best {fmtPct(best)}</Text> : null}>Make % by session</SectionTitle>
-          <Card testID="trends-chart">
-            {bars.length ? (
-              <BarChart bars={bars} testID="trends-bars" />
-            ) : (
-              <Text style={font.small}>Finish a session to see your first bar.</Text>
-            )}
-          </Card>
-          {points.length ? (
-            <>
-              <SectionTitle>Sessions</SectionTitle>
-              <Card>
-                {[...points].reverse().map((p) => (
-                  <View key={p.session_id} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-                    <Text style={font.body}>{new Date(p.date).toLocaleDateString()}</Text>
-                    <Text style={font.small}>{p.made}/{p.made + p.missed} · {p.attempts} att</Text>
-                    <Text style={[font.body, { color: colors.accent, fontWeight: '700', width: 48, textAlign: 'right' }]}>{fmtPct(p.make_pct)}</Text>
-                  </View>
-                ))}
-              </Card>
-            </>
-          ) : null}
-          <Text style={[font.tiny, { marginTop: space.md }]}>Make % counts judged shots only (uncertain shots are left out). Beta estimates.</Text>
+          <SectionTitle>Personal records</SectionTitle>
+          <View testID="progress-records">
+            <Record label="Best session" value={best ? `${fmtPct(best.stats?.make_pct)} · ${new Date(best.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : '–'} />
+            <Record label="Most shots in a session" value={mostShots ? String(mostShots) : '–'} />
+            <Record label="Current streak" value={`${summary?.streak_days ?? 0} ${(summary?.streak_days ?? 0) === 1 ? 'day' : 'days'}`} />
+          </View>
         </>
       ) : null}
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
+  cell: { width: `${100 / 7}%`, padding: 2.5, alignItems: 'stretch' },
+  dow: { textAlign: 'center', fontSize: 11, fontWeight: '700', color: colors.textMuted, paddingBottom: 6 },
+  dayBox: { height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  today: { borderWidth: 2, borderStyle: 'dashed', borderColor: colors.accent },
+  dayNum: { fontSize: 12, fontWeight: '700' },
+  big: { fontFamily: display.heavy, fontSize: 26, lineHeight: 28, color: colors.accent },
+  record: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+});
