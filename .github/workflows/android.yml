@@ -3,11 +3,11 @@ name: android
 # emulator with the network off and walks through the sample workout.
 #
 # The files produced here are signed with the public debug key. They are for testing only.
-# Release signing happens outside CI: see mobile/README.md ("Android release").
+# Release signing happens outside CI: see mobile/scripts/android/sign.sh.
 on:
   push:
     branches: [main, "claude/**"]
-    paths: ["mobile/**", ".github/workflows/android.yml"]
+    paths: ["mobile/**", "!mobile/scripts/**", "!mobile/tests/**", "!mobile/e2e/*.mjs", "!mobile/**/*.md", ".github/workflows/android.yml"]
   workflow_dispatch:
     inputs:
       api_url:
@@ -17,7 +17,8 @@ on:
 
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  # Let a running build finish. Only the newest waiting push is kept, so runs never pile up.
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -41,6 +42,9 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # By default only main may write the cache, which would make every branch build start cold.
+          cache-read-only: false
       - run: npm ci
       - run: npx expo prebuild -p android --no-install
       - name: Build APK and AAB
@@ -50,6 +54,7 @@ jobs:
           NODE_ENV: production
         run: |
           ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace \
+            --build-cache --parallel \
             -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 \
             -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
       - name: Describe the build
@@ -66,6 +71,11 @@ jobs:
             ls -l out/*.apk out/*.aab
             sha256sum out/*.apk out/*.aab
           } | tee out/build-info.txt
+          "$BT/aapt2" dump badging out/allnet-ci.apk > badging.txt
+          if grep -E "application-debuggable|SYSTEM_ALERT_WINDOW|(READ|WRITE)_EXTERNAL_STORAGE" badging.txt; then
+            echo "The release must not be debuggable or ask for these permissions" >&2
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: android-build
@@ -82,6 +92,18 @@ jobs:
         with:
           name: android-build
           path: apk
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Maestro
+        env:
+          VERSION: "2.13.0"
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/maestro.zip" \
+            "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$VERSION/maestro.zip"
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
       - name: Allow hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -101,3 +123,33 @@ jobs:
           name: android-emulator
           path: shots
           if-no-files-found: ignore
+
+  # Attaches the results to a draft release, which only people with write access can see. The private
+  # signing machine downloads them from there. Drafts are never published, and only the newest stays.
+  draft:
+    needs: [build, emulator]
+    if: ${{ always() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ci-android-${{ github.run_id }}
+      EMULATOR: ${{ needs.emulator.result }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: results
+      - run: |
+          mkdir -p results/android-emulator
+          (cd results/android-emulator && zip -qr ../emulator.zip .)
+          echo "emulator $EMULATOR" >> results/android-build/build-info.txt
+          # Only drafts whose name starts with ci-android- are ever deleted.
+          old=$(gh api --paginate "repos/$GH_REPO/releases" \
+            --jq '.[] | select(.draft and (.tag_name | startswith("ci-android-"))) | .id')
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG (CI test build, do not publish)" \
+            --notes "Debug-signed test build. Emulator: $EMULATOR." \
+            results/android-build/* results/emulator.zip
+          for id in $old; do gh api -X DELETE "repos/$GH_REPO/releases/$id"; done

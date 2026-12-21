@@ -1,0 +1,11 @@
+appId: ai.allnet.app
+---
+- scrollUntilVisible:
+    element:
+      id: "sample-review"
+- tapOn:
+    id: "sample-review"
+- extendedWaitUntil:
+    visible:
+      id: "screen-review"
+    timeout: 15000

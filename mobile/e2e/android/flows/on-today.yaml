@@ -1,0 +1,6 @@
+appId: ai.allnet.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "screen-sample-today"
+    timeout: 15000

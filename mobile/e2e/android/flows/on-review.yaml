@@ -1,0 +1,6 @@
+appId: ai.allnet.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "screen-review"
+    timeout: 15000

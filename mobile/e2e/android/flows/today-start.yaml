@@ -1,0 +1,10 @@
+appId: ai.allnet.app
+---
+- assertVisible:
+    id: "today-attempts"
+    text: ".*32.*"
+- assertVisible:
+    id: "today-judged"
+    text: ".*20.*"
+- assertVisible:
+    text: "(?s).*60 ?%.*"

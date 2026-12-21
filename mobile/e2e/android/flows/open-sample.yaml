@@ -1,0 +1,21 @@
+# From wherever the app starts, get to the sample's Today screen.
+appId: ai.allnet.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "welcome-sample|screen-sample-today"
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: "welcome-sample"
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "welcome-sample"
+      - tapOn:
+          id: "welcome-sample"
+- extendedWaitUntil:
+    visible:
+      id: "screen-sample-today"
+    timeout: 15000
