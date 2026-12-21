@@ -6,14 +6,20 @@
     "@expo-google-fonts/barlow-condensed": "^0.4.1",
     "@expo/metro-runtime": "~58.0.19",
     "@expo/vector-icons": "^15.0.2",
+    "@react-native-async-storage/async-storage": "^2.2.0",
     "expo": "~58.1.4",
+    "expo-asset": "~58.0.21",
+    "expo-build-properties": "~58.0.12",
     "expo-constants": "~58.0.16",
     "expo-font": "~58.0.12",
+    "expo-haptics": "~58.0.8",
     "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.1.1",
     "expo-secure-store": "~58.0.4",
+    "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.6",
+    "expo-system-ui": "~58.0.7",
     "expo-video": "~58.0.14",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -36,7 +42,8 @@
     "export:web": "expo export -p web",
     "mock-api": "node scripts/mock-api.mjs",
     "serve:web": "node scripts/serve-dist.mjs",
-    "smoke": "node e2e/smoke.mjs"
+    "smoke": "node e2e/smoke.mjs",
+    "test": "node --test \"tests/*.test.ts\""
   },
   "private": true
 }

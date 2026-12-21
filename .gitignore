@@ -75,3 +75,6 @@ src_backup_before_ball_hoop/
 !server/*.md
 !deploy/*.md
 data/
+
+# Simulated clips for the offline sample workout (original artwork)
+!mobile/assets/sample/*.mp4
