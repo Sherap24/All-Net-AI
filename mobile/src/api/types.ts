@@ -63,6 +63,8 @@ export interface SessionStats {
   make_pct: number | null;
   judged: number;
   corrected: number;
+  /** Uncertain shots the player has not answered yet. Missing from older servers. */
+  to_review?: number;
 }
 
 export interface SessionSummary {

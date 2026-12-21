@@ -2,7 +2,6 @@ import type { SessionSummary, TrendPoint } from '../api/types';
 
 /** Shots a day that keep the streak going. Counted as attempts, not makes, while make
  *  detection is still in beta: a player should never miss a goal because we missed a make. */
-export const DAILY_SHOT_GOAL = 50;
 
 /** Local calendar day, yyyy-mm-dd. */
 export function dayKey(d: Date): string {

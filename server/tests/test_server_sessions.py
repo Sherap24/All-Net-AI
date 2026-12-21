@@ -48,7 +48,7 @@ def test_lifecycle_confirmed_hoop(pro_client, fake_pipeline):
     assert s["status"] == "done" and s["progress"] == 1.0 and s["error"] is None
     assert s["hoop_confirmed"] is True and s["raw_video_retained"] is False
     assert s["stats"] == {"attempts": 4, "made": 2, "missed": 1, "uncertain": 1,
-                          "make_pct": 66.7, "judged": 3, "corrected": 0}
+                          "make_pct": 66.7, "judged": 3, "corrected": 0, "to_review": 1}
     assert [x["outcome"] for x in s["shots"]] == ["made", "missed", "uncertain", "made"]
     assert s["shots"][2]["outcome_confidence"] is None
     assert s["shots"][2]["reason"] == "Insufficient valid ball track near hoop"
@@ -133,9 +133,9 @@ def test_corrections_change_stats(client, fake_pipeline):
     client.put(f"{base}/2/correction", headers=h, json={"label": "not_a_shot"})
     client.put(f"{base}/1/correction", headers=h, json={"label": "cant_tell"})
     st = client.get(f"/api/v1/sessions/{sid}", headers=h).json()["stats"]
-    # shot1 cant_tell -> uncertain, shot2 removed, shot3 made, shot4 made
+    # shot1 cant_tell -> uncertain but answered, shot2 removed, shot3 made, shot4 made
     assert st == {"attempts": 3, "made": 2, "missed": 0, "uncertain": 1,
-                  "make_pct": 100.0, "judged": 2, "corrected": 3}
+                  "make_pct": 100.0, "judged": 2, "corrected": 3, "to_review": 0}
     # Update an existing correction (no duplicate row).
     client.put(f"{base}/1/correction", headers=h, json={"label": "missed"})
     st = client.get(f"/api/v1/sessions/{sid}", headers=h).json()["stats"]

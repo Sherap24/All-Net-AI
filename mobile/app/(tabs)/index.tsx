@@ -9,7 +9,8 @@ import { SessionCard } from '../../src/components/SessionCard';
 import { SetupTips } from '../../src/components/SetupTips';
 import { Button, Card, ErrorBanner, Loading, Screen, SectionTitle, Stat } from '../../src/components/ui';
 import { useAuth } from '../../src/auth/AuthContext';
-import { DAILY_SHOT_GOAL, dayKey, totalsByDay, weekOf } from '../../src/lib/activity';
+import { dayKey, totalsByDay, weekOf } from '../../src/lib/activity';
+import { useDailyGoal } from '../../src/lib/useDailyGoal';
 import { fmtPct } from '../../src/lib/format';
 import { useOnFocus } from '../../src/lib/useOnFocus';
 import { colors, display, font, radius, space } from '../../src/theme';
@@ -34,47 +35,56 @@ export function StreakPill({ days, testID }: { days: number; testID?: string }) 
 function WeekStrip({ shotDays }: { shotDays: Set<string> }) {
   const today = new Date();
   const todayKey = dayKey(today);
+  const daysHit = weekOf(today).filter((d) => shotDays.has(dayKey(d))).length;
   return (
-    <View style={styles.week} testID="home-week">
-      {weekOf(today).map((d, i) => {
-        const k = dayKey(d);
-        const hit = shotDays.has(k);
-        const isToday = k === todayKey;
-        const future = d > today && !isToday;
-        return (
-          <View key={k} style={{ alignItems: 'center', gap: 6 }} accessible accessibilityLabel={`${d.toDateString()}${hit ? ', shot' : ''}`}>
-            <Text style={styles.dow}>{DOW[i]}</Text>
-            <View style={[styles.day, hit && styles.dayHit, isToday && !hit && styles.dayToday, future && styles.dayFuture]}>
-              {hit ? (
-                <Ionicons name="checkmark" size={18} color={colors.onAccent} />
-              ) : (
-                <Text style={[styles.dayNum, future && { color: colors.textFaint }]}>{d.getDate()}</Text>
-              )}
+    <View style={{ marginBottom: space.lg }}>
+      <View style={styles.weekHead}>
+        <Text style={font.label}>This week</Text>
+        <Text style={styles.weekCount} testID="home-week-count">
+          {daysHit} of 7 days
+        </Text>
+      </View>
+      <View style={styles.week} testID="home-week">
+        {weekOf(today).map((d, i) => {
+          const k = dayKey(d);
+          const hit = shotDays.has(k);
+          const isToday = k === todayKey;
+          const future = d > today && !isToday;
+          return (
+            <View key={k} style={{ alignItems: 'center', gap: 6 }} accessible accessibilityLabel={`${d.toDateString()}${hit ? ', shot' : ''}`}>
+              <Text style={styles.dow}>{DOW[i]}</Text>
+              <View style={[styles.day, hit && styles.dayHit, isToday && !hit && styles.dayToday, future && styles.dayFuture]}>
+                {hit ? (
+                  <Ionicons name="checkmark" size={18} color={colors.onAccent} />
+                ) : (
+                  <Text style={[styles.dayNum, future && { color: colors.textFaint }]}>{d.getDate()}</Text>
+                )}
+              </View>
             </View>
-          </View>
-        );
-      })}
+          );
+        })}
+      </View>
     </View>
   );
 }
 
-function GoalCard({ shots }: { shots: number }) {
+function GoalCard({ shots, goal }: { shots: number; goal: number }) {
   const segs = 10;
-  const filled = Math.min(segs, Math.floor((shots / DAILY_SHOT_GOAL) * segs));
-  const done = shots >= DAILY_SHOT_GOAL;
+  const filled = Math.min(segs, Math.floor((shots / goal) * segs));
+  const done = shots >= goal;
   return (
     <Card testID="home-goal" style={{ gap: space.md }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Text style={font.label}>Today's goal</Text>
         <Text style={{ color: colors.streak, fontSize: 12, fontWeight: '700' }}>{done ? 'Streak safe' : 'Keeps your streak'}</Text>
       </View>
-      <Text style={styles.goalTitle}>{done ? 'Goal done' : `Take ${DAILY_SHOT_GOAL} shots`}</Text>
-      <View style={{ flexDirection: 'row', gap: 4 }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: DAILY_SHOT_GOAL, now: Math.min(shots, DAILY_SHOT_GOAL) }}>
+      <Text style={styles.goalTitle}>{done ? 'Goal done' : `Take ${goal} shots`}</Text>
+      <View style={{ flexDirection: 'row', gap: 4 }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: goal, now: Math.min(shots, goal) }}>
         {Array.from({ length: segs }, (_, i) => (
           <View key={i} style={[styles.seg, i < filled && { backgroundColor: colors.accent }]} />
         ))}
       </View>
-      <Text style={font.small}>{shots === 0 ? 'Nothing logged yet today.' : `${shots} of ${DAILY_SHOT_GOAL} shots logged today`}</Text>
+      <Text style={font.small}>{shots === 0 ? 'Nothing logged yet today.' : `${shots} of ${goal} shots logged today`}</Text>
     </Card>
   );
 }
@@ -85,6 +95,7 @@ export default function Home() {
   const [summary, setSummary] = useState<MeSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [goal] = useDailyGoal();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
@@ -136,7 +147,7 @@ export default function Home() {
 
       <WeekStrip shotDays={new Set(byDay.keys())} />
 
-      <GoalCard shots={todayShots} />
+      <GoalCard shots={todayShots} goal={goal} />
 
       <Button
         testID="home-new-session"
@@ -198,7 +209,9 @@ export default function Home() {
 const styles = StyleSheet.create({
   streak: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#171B20', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8 },
   streakText: { fontFamily: display.heavy, fontSize: 20, lineHeight: 22, color: colors.streak },
-  week: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: space.lg },
+  week: { flexDirection: 'row', justifyContent: 'space-between' },
+  weekHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: space.sm },
+  weekCount: { color: colors.streak, fontSize: 13, fontWeight: '700' },
   dow: { fontSize: 11, fontWeight: '700', color: colors.textMuted },
   day: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   dayHit: { backgroundColor: colors.accent },

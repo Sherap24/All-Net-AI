@@ -9,7 +9,7 @@ import { Bounce } from '../../../src/components/Bounce';
 import { Button, ErrorBanner, Loading, Screen } from '../../../src/components/ui';
 import { VideoClip } from '../../../src/components/VideoClip';
 import { fmtTime } from '../../../src/lib/format';
-import { needsCall } from '../../../src/lib/shots';
+import { needsCall, friendlyReason } from '../../../src/lib/shots';
 import { colors, display, font, radius, space } from '../../../src/theme';
 
 /**
@@ -95,7 +95,10 @@ export default function QuickReview() {
       </View>
 
       <Text style={[font.h1, { fontSize: 40, lineHeight: 42, marginTop: space.lg }]}>Did it go in?</Text>
-      <Text style={[font.small, { marginTop: 4, marginBottom: space.md }]}>Shot {shot.shot_id} · {fmtTime(shot.release_time_s)}</Text>
+      <Text style={[font.small, { marginTop: 4 }]}>Shot {shot.shot_id} · {fmtTime(shot.release_time_s)}</Text>
+      <Text style={[font.body, { color: colors.textMuted, marginTop: 4, marginBottom: space.md }]} testID="review-reason">
+        {friendlyReason(shot.reason)}
+      </Text>
 
       <View style={styles.media} testID="review-media">
         {clip ? (

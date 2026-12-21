@@ -218,6 +218,16 @@ async function main() {
   await page.click(tid('missed-submit'));
   await page.waitForSelector(tid('toast'));
   await shot(page, 'session-after-corrections');
+  if (await page.locator(tid('session-review-cta')).count()) {
+    // Quick review shows a plain-language reason, never the pipeline's raw text.
+    await page.click(tid('session-review-cta'));
+    await page.waitForSelector(tid('review-reason'));
+    const why = await page.locator(tid('review-reason')).innerText();
+    if (/uncertain:|insufficient/i.test(why)) throw new Error(`raw reason leaked: ${why}`);
+    await shot(page, 'quick-review');
+    await page.click(tid('review-close'));
+    await page.waitForSelector(tid('session-stats'));
+  }
 
   console.log('10. share');
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: APP_URL }).catch(() => {});
@@ -234,6 +244,7 @@ async function main() {
   await page.click(tid('tab-trends'));
   await page.waitForSelector(tid('screen-trends'));
   await page.waitForSelector(`${tid('trends-chart')}, ${tid('trends-locked')}`);
+  await page.waitForSelector(tid('progress-total-makes'));
   await shot(page, 'trends');
 
   console.log('13. profile');
@@ -242,6 +253,11 @@ async function main() {
   await page.click(tid('profile-training-toggle'));
   await page.waitForTimeout(500);
   await shot(page, 'profile');
+  // Daily goal: pick 100 and check Today picks it up (stored on the device, not the server).
+  await page.click(tid('profile-goal-picker-100'));
+  await page.click(tid('tab-home'));
+  await page.waitForSelector(`${tid('home-goal')} >> text=/100 shots|Goal done/i`);
+  await page.waitForSelector(`${tid('home-week-count')} >> text=/of 7 days/`);
 
   console.log('14. desktop width');
   await page.setViewportSize({ width: 1280, height: 800 });
