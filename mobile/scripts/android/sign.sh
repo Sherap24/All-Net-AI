@@ -27,8 +27,7 @@ if [ ! -e "$KS" ] && [ ! -e "$PROPS" ]; then
     -storepass:file "$TMP/new" -keypass:file "$TMP/new" 2>/dev/null
   { echo "storePassword=$(cat "$TMP/new")"; echo "keyPassword=$(cat "$TMP/new")"; echo "keyAlias=allnet-upload"; } > "$TMP/new.props"
   # The password is stored first: a key whose password was lost would be useless.
-  cp -n "$TMP/new.props" "$PROPS"
-  cp -n "$TMP/new.jks" "$KS"
+  (set -C; cat "$TMP/new.props" > "$PROPS"; cat "$TMP/new.jks" > "$KS") # -C: never overwrite
   cmp -s "$TMP/new.jks" "$KS" && cmp -s "$TMP/new.props" "$PROPS" || { echo "The new key was not stored correctly in $KEYS" >&2; exit 1; }
   echo "Created a new upload key in $KEYS"
 fi

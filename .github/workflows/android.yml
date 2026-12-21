@@ -104,6 +104,9 @@ jobs:
             "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$VERSION/maestro.zip"
           unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+          for f in mobile/e2e/android/flows/*.yaml; do
+            "$RUNNER_TEMP/maestro/bin/maestro" check-syntax "$f"
+          done
       - name: Allow hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
