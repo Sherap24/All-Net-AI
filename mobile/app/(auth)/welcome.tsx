@@ -52,7 +52,7 @@ export default function Welcome() {
         </Svg>
         <Text accessibilityRole="header" accessibilityLabel="All Net AI" allowFontScaling={false} style={[styles.brand, { top: insets.top + 8 - size * 0.12, left: -size * 0.03, fontSize: size, lineHeight: size * 1.2 }]}>All Net</Text>
         <View style={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 8 }}>
-          <Text style={styles.line} maxFontSizeMultiplier={1.4}>Film your shots. See every one again.</Text>
+          <Text style={[styles.line, wide && { fontSize: 28, lineHeight: 30 }]} maxFontSizeMultiplier={1.4}>Film your shots. See every one again.</Text>
           <Text style={[font.body, { color: '#C9CCCB', marginTop: 6, marginBottom: 18, lineHeight: 21 }]} maxFontSizeMultiplier={1.5}>
             {online ? 'You make the call on the close ones. Free while in beta.' : 'Try it now with a simulated workout. No account or internet needed.'}
           </Text>

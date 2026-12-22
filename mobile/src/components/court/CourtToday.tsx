@@ -132,7 +132,7 @@ export function CourtToday({
         {right}
       </View>
       <View style={[styles.dock, wide && { left: width, right: insets.right }]} onLayout={(e) => setDockH(e.nativeEvent.layout.height)}>
-        <View style={styles.plate}>
+        <View style={[styles.plate, !wide && short > 0 && styles.plateDark]}>
           <Text style={styles.summary} testID="today-judged" maxFontSizeMultiplier={1.5}>{summary}</Text>
           {detail ? <Text style={styles.detail} testID="today-detail" maxFontSizeMultiplier={1.5}>{detail}</Text> : null}
         </View>
@@ -148,6 +148,8 @@ const styles = StyleSheet.create({
   header: { position: 'absolute', left: 0, right: 0, minHeight: 48, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: space.md },
   dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingBottom: 14 },
   plate: { paddingTop: 10, paddingBottom: 12 },
+  /** On short phones the text lands on the lit floor, so it gets its own dark ground. */
+  plateDark: { backgroundColor: 'rgba(11,13,16,0.86)', marginHorizontal: -20, paddingHorizontal: 20 },
   summary: { color: colors.text, fontSize: 17, fontWeight: '700' },
   detail: { color: '#C9CCCB', fontSize: 14, marginTop: 2 },
 });
