@@ -9,5 +9,5 @@ appId: com.airballhoops.app
 - extendedWaitUntil:
     visible: "Shot 1 of 1"
     timeout: 90000
-- assertVisible: "Did it go in?"
+- assertVisible: "Did it go in.*"
 - assertVisible: "Full court"

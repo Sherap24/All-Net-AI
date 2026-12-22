@@ -206,11 +206,11 @@ function Viewfinder({ device, onDone, onClose }: { device: NonNullable<ReturnTyp
         <Scrim edge="bottom" height={wide ? 120 : wordsAt - spare + 130} />
         {phase === 'ready' ? <Corners width={shown.w} top={insets.top + 78} bottom={shown.h - (wide ? 104 : wordsAt - spare + 76)} /> : null}
       </View>
-      <View style={[styles.top, { top: insets.top, left: insets.left + 6, width: shown.w - insets.left - 6 - 20 }]}>
+      <View style={[styles.top, { top: insets.top, left: insets.left + 10, width: shown.w - insets.left - 10 - 14 }]}>
         <Pressable testID="film-camera-close" accessibilityRole="button" accessibilityLabel={phase === 'ready' ? 'Close the camera' : 'Stop and save'} onPress={phase === 'ready' ? onClose : stop} style={styles.close}>
           <Ionicons name="close" size={28} color={colors.text} />
         </Pressable>
-        <PaintNumber testID="film-clock" accessibilityLabel={on ? `Recording, ${clock(seconds)}` : 'Not recording'} style={{ fontSize: 60, lineHeight: 72, color: on ? colors.accent : colors.text }}>
+        <PaintNumber testID="film-clock" accessibilityLabel={on ? `Recording, ${clock(seconds)}` : 'Not recording'} style={{ fontSize: 60, lineHeight: 72, paddingHorizontal: 10, backgroundColor: 'rgba(10,19,48,0.6)', color: on ? colors.accent : colors.text }}>
           {clock(on ? seconds : 0)}
         </PaintNumber>
       </View>
@@ -254,7 +254,8 @@ function Corners({ width, top, bottom }: { width: number; top: number; bottom: n
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   top: { position: 'absolute', flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
-  close: { width: 48, height: 48, marginTop: 6, alignItems: 'center', justifyContent: 'center' },
+  /** Dark ground here and behind the clock: outdoors the picture is often white. */
+  close: { width: 48, height: 48, marginTop: 6, borderRadius: 24, backgroundColor: 'rgba(10,19,48,0.6)', alignItems: 'center', justifyContent: 'center' },
   under: { position: 'absolute', alignItems: 'center' },
   say: { fontFamily: display.heavy, fontSize: 26, lineHeight: 30, color: colors.text, textTransform: 'uppercase', textAlign: 'center', textShadowColor: colors.film, textShadowRadius: 6 },
   tip: { color: colors.text, fontSize: 14, lineHeight: 20, textShadowColor: colors.film, textShadowRadius: 6, marginTop: 2, textAlign: 'center' },

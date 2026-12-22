@@ -57,7 +57,13 @@ export function Watch({
   onDelete: () => void;
 }) {
   const { player, status } = useFilmPlayer(film, change);
-  const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
+  const { isPlaying: moving } = useEvent(player, 'playingChange', { isPlaying: player.playing });
+  /** Jumping back to repeat a shot stops the player for a moment. The button should not blink then. */
+  const [turning, setTurning] = useState(false);
+  const isPlaying = moving || turning;
+  useEffect(() => {
+    if (moving) setTurning(false);
+  }, [moving]);
   const win = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [rate, setRate] = useState(1);
@@ -95,6 +101,7 @@ export function Watch({
     const back = () => {
       const r = range.current;
       if (!r) return;
+      setTurning(true);
       player.currentTime = r.start;
       player.play();
     };
@@ -125,14 +132,21 @@ export function Watch({
     player.currentTime = shotWindow(m.t, durationS).start;
     player.play();
   };
-  const wholeVideo = useCallback(() => setShotId(null), []);
+  const wholeVideo = useCallback(() => {
+    setTurning(false);
+    setShotId(null);
+  }, []);
 
   const toggle = () => {
-    if (player.playing) return player.pause();
+    if (player.playing || turning) {
+      setTurning(false);
+      return player.pause();
+    }
     if (!shot && durationS > 0 && player.currentTime >= durationS - 0.05) player.currentTime = 0;
     player.play();
   };
   const step = (dir: -1 | 1) => {
+    setTurning(false);
     player.pause();
     const t = player.currentTime + dir / (film.fps ?? 30);
     player.currentTime = Math.max(0, durationS > 0 ? Math.min(durationS, t) : t);
