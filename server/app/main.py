@@ -66,6 +66,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             # a process that died (restart, OOM). Re-queue them now; a job that
             # keeps killing the worker is failed after MAX_JOB_ATTEMPTS.
             worker.release_stale_claims(all_claims=True)
+            worker.remove_dead_jobs(all_jobs=True)
             worker.start_thread()
         try:
             yield

@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
+from sqlalchemy import text
 
 from server.app import pipeline_adapter
 from server.app import worker as worker_mod
@@ -287,3 +290,60 @@ def test_media_links_use_public_base_url_not_forwarded_headers(make_client, fake
     c2 = make_client(public_base_url="https://x.trycloudflare.com/")
     d = c2.get(f"/api/v1/sessions/{s['id']}", headers=h).json()
     assert d["thumbnail_url"].startswith("https://x.trycloudflare.com/api/v1/media/")
+
+
+# -- scratch copies of footage ----------------------------------------------------
+
+
+def test_sweep_removes_scratch_folders_of_killed_jobs(client):
+    worker = client.app.state.worker
+    jobs = _root(client) / "tmp" / "jobs"
+    for name in ("analysis-dead", "analysis-running"):
+        (jobs / name).mkdir(parents=True)
+        (jobs / name / "annotated_video.mp4").write_bytes(b"x")
+    os.utime(jobs / "analysis-dead", (0, 0))
+    worker.sweep()
+    assert [p.name for p in jobs.iterdir()] == ["analysis-running"]
+    # At start-up of the only worker, nothing can be running.
+    worker.remove_dead_jobs(all_jobs=True)
+    assert list(jobs.iterdir()) == []
+
+
+def test_sweep_deletes_an_original_kept_after_consent_was_withdrawn(client, fake_pipeline):
+    h = auth(client, consent_training=True)
+    sid = analyzed_session(client, h)["id"]
+    with client.app.state.session_factory() as db:
+        db.query(User).update({"consent_training": False})  # lands between the move and the commit
+        db.commit()
+    assert any(f.startswith("training") for f in _files(client, sid))
+    client.app.state.worker.sweep()
+    assert not any(f.startswith("training") for f in _files(client, sid))
+    s = client.get(f"/api/v1/sessions/{sid}", headers=h).json()
+    assert s["status"] == "done" and s["raw_video_retained"] is False
+
+
+def test_parallel_uploads_cannot_pass_the_pending_limit(make_client, fake_pipeline, monkeypatch):
+    c = make_client()
+    h = auth(c)
+    limit = c.get("/api/v1/me/limits", headers=h).json()
+    n = 8
+    barrier = threading.Barrier(n)
+    probe = pipeline_adapter.probe_video
+
+    def together(path):
+        barrier.wait(20)  # everyone has passed the first check
+        return probe(path)
+
+    monkeypatch.setattr(pipeline_adapter, "probe_video", together)
+    with ThreadPoolExecutor(n) as pool:
+        codes = [r.status_code for r in pool.map(lambda _: upload(c, h), range(n))]
+    accepted = codes.count(201)
+    assert 1 <= accepted < n and all(code in (201, 409, 413, 429) for code in codes), (codes, limit)
+    assert c.get("/api/v1/me/limits", headers=h).json() != limit
+
+
+def test_database_errors_do_not_carry_personal_data(client):
+    with client.app.state.session_factory() as db:
+        with pytest.raises(Exception) as err:
+            db.execute(text("INSERT INTO nope (email) VALUES (:e)"), {"e": "sam@example.com"})
+    assert "sam@example.com" not in str(err.value)

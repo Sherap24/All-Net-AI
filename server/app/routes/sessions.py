@@ -159,6 +159,9 @@ def _finish_upload(
             "video_too_long",
         )
 
+    # Take the user's row lock and count again, so parallel uploads cannot all pass the check above.
+    db.execute(update(User).where(User.id == user.id).values(email=User.email))
+    quotas.check_upload_allowed(db, user, settings, storage, incoming_bytes=received.size)
     sess = AnalysisSession(
         user_id=user.id,
         title=title,

@@ -371,7 +371,8 @@ class Worker:
           session marked failed with an "expired" message.
         * ``failed`` sessions older than that: raw video deleted (a re-run then
           asks for a new upload). Training copies (consent) are kept.
-        * ``<STORAGE_DIR>/tmp`` files older than an hour (interrupted uploads).
+        * ``<STORAGE_DIR>/tmp`` files older than an hour (interrupted uploads) and folders of killed jobs.
+        * Originals kept for training whose owner has since withdrawn consent.
         * ``sessions/<id>`` and ``training/<id>`` folders whose session no longer exists.
         """
         hours = self.settings.abandoned_upload_h
@@ -416,12 +417,41 @@ class Worker:
                         tmp_removed += 1
                 except OSError:
                     continue
+        tmp_removed += self.remove_dead_jobs()
+        self._drop_unconsented()
         orphans = self._remove_orphans()
         if expired or cleaned or tmp_removed or orphans:
             log.info("sweep: %d expired upload(s), %d failed raw video(s), %d temp file(s), "
                      "%d orphaned folder(s) removed", expired, cleaned, tmp_removed, orphans)
         return {"expired": expired, "failed_raw_deleted": cleaned, "tmp_removed": tmp_removed,
                 "orphans_removed": orphans}
+
+    def remove_dead_jobs(self, all_jobs: bool = False) -> int:
+        """Delete scratch folders of jobs that were killed before they could clean up."""
+        max_age = max(TMP_MAX_AGE_S, 2 * self.settings.job_timeout_s)
+        removed = 0
+        for entry in list(self._jobs_dir().iterdir()):
+            try:
+                if all_jobs or time.time() - entry.stat().st_mtime > max_age:
+                    shutil.rmtree(entry)
+                    removed += 1
+            except OSError:
+                continue
+        return removed
+
+    def _drop_unconsented(self) -> None:
+        """Delete kept originals whose owner withdrew consent just as their job finished."""
+        with self.Session() as db:
+            rows = db.scalars(
+                select(AnalysisSession)
+                .join(User, User.id == AnalysisSession.user_id)
+                .where(AnalysisSession.raw_retained.is_(True), User.consent_training.is_(False))
+            ).all()
+            for sess in rows:
+                self.storage.delete_prefix(training_prefix(sess.id))
+                sess.raw_key = None
+                sess.raw_retained = False
+            db.commit()
 
     def _remove_orphans(self) -> int:
         """Delete session folders that have no row in the database."""
@@ -452,13 +482,19 @@ class Worker:
 
     # -- jobs --------------------------------------------------------------
 
+    def _jobs_dir(self) -> Path:
+        """Scratch space of running jobs. It holds copies of footage, so it lives where ``sweep`` can see it."""
+        path = self.storage.root / "tmp" / "jobs"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
     def _run_preview(self, sid: str) -> None:
         with self.Session() as db:
             sess = self._load(db, sid)
             raw_key = sess.raw_key
         if not raw_key or not self.storage.exists(raw_key):
             raise ValueError("the uploaded video is missing")
-        with tempfile.TemporaryDirectory(prefix="allnet-pv-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="preview-", dir=self._jobs_dir()) as tmp:
             frame_path = Path(tmp) / pipeline_adapter.PREVIEW_FRAME_NAME
             info = pipeline_adapter.run_preview(self.storage.local_path(raw_key), frame_path)
             self.storage.put_file(media_key(sid, "preview.jpg"), frame_path)
@@ -520,7 +556,7 @@ class Worker:
             frac = min(1.0, max(0.0, p / 0.85))
             progress(_PIPE_START + frac * (_PIPE_END - _PIPE_START))
 
-        work = Path(tempfile.mkdtemp(prefix="allnet-an-"))
+        work = Path(tempfile.mkdtemp(prefix="analysis-", dir=self._jobs_dir()))
         try:
             out = pipeline_adapter.run_analysis(
                 self.storage.local_path(raw_key),

@@ -54,7 +54,7 @@ def run_preview(video_path: Path, frame_dest: Path) -> Dict[str, object]:
 
     video_bytes = Path(video_path).read_bytes()
     try:
-        pv = build_setup_preview(video_bytes)
+        pv = build_setup_preview(video_bytes, tmp_dir=Path(frame_dest).parent)
     except ValueError as exc:
         raise ValueError(
             f"Could not read this video ({exc}). Try exporting it as MP4 (H.264) and upload again."
@@ -159,6 +159,8 @@ def run_analysis(
         use_orange_ball_fallback=USE_ORANGE_BALL_FALLBACK,
         use_backboard_fallback=USE_BACKBOARD_FALLBACK,
         reopen_frames=reopen_frames,
+        # The caller deletes out_dir, and with it the pipeline's own copy of the video.
+        work_dir=Path(out_dir),
     )
     try:
         store = SessionStore(base_dir=Path(out_dir))

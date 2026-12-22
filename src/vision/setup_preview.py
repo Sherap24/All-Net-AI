@@ -21,6 +21,7 @@ import hashlib
 import os
 import tempfile
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import cv2
@@ -91,7 +92,7 @@ def _plain_box(box: Dict[str, float]) -> Dict[str, float]:
 
 
 def read_sample_frames(
-    video_bytes: bytes, n: int = DEFAULT_SAMPLE_COUNT
+    video_bytes: bytes, n: int = DEFAULT_SAMPLE_COUNT, tmp_dir: Optional[Path] = None
 ) -> Tuple[Dict[str, Any], List[Tuple[int, np.ndarray]]]:
     """Read ``n`` evenly spaced frames. Returns (metadata dict, [(index, BGR)]).
 
@@ -99,7 +100,7 @@ def read_sample_frames(
     video with a rotation flag has one orientation in both: the hoop box is
     confirmed in the coordinates it is later applied in.
     """
-    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".mp4")
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".mp4", dir=tmp_dir)
     try:
         tmp.write(video_bytes)
         tmp.close()
@@ -158,9 +159,10 @@ def build_setup_preview(
     n_samples: int = DEFAULT_SAMPLE_COUNT,
     n_display: int = 3,
     detect_fn: Optional[Callable[..., Any]] = None,
+    tmp_dir: Optional[Path] = None,
 ) -> SetupPreview:
     """Sample frames and propose a hoop. Needs only the video, no prior analysis."""
-    meta, frames = read_sample_frames(video_bytes, n_samples)
+    meta, frames = read_sample_frames(video_bytes, n_samples, tmp_dir)
     if not frames:
         raise ValueError("No frames could be read for the setup preview")
     detections = detect_hoops_in_frames(frames, meta["fps"], detect_fn)

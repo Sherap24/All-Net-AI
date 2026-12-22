@@ -166,6 +166,7 @@ def process_video(
     use_orange_ball_fallback: bool = USE_ORANGE_BALL_FALLBACK,
     use_backboard_fallback: bool = USE_BACKBOARD_FALLBACK,
     reopen_frames: Optional[Callable[[], Iterable[Tuple[int, object]]]] = None,
+    work_dir: Optional[Path] = None,
 ):
     """Run the full analysis pipeline on a frame iterator.
 
@@ -174,6 +175,9 @@ def process_video(
     decodes the video a second time to render the annotated video and keeps
     only the frames the per-shot exports need (``RetainedFrames``). Without it,
     every frame is buffered as before (used for the single webcam frame).
+
+    The annotated video is first written to a new folder under ``work_dir`` (the
+    system temp folder by default). The caller removes it.
     """
     tracker = PoseTracker()
     renderer = OverlayRenderer()
@@ -422,7 +426,7 @@ def process_video(
             )
 
             if annotated_writer is None:
-                store_tmp = tempfile.mkdtemp()
+                store_tmp = tempfile.mkdtemp(dir=work_dir)
                 out_video_path = Path(store_tmp) / "annotated_video.mp4"
                 fourcc = cv2.VideoWriter_fourcc(*"mp4v")
                 h, w = annotated.shape[:2]
