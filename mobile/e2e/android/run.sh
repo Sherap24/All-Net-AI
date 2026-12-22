@@ -122,11 +122,14 @@ step "Large text"
 adb shell settings put system font_scale 1.3
 sleep 4
 start
-shot 12-large-text-review
+shot 12-large-text-restart
 adb shell am force-stop "$PKG"
 start
 flow open-sample
 shot 13-large-text-today
+flow open-review
+flow pending-11
+shot 14-large-text-review
 
 check_logs
 adb shell pidof "$PKG"

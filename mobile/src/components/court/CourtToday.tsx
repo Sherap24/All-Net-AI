@@ -101,16 +101,18 @@ export function CourtToday({
   const width = wide ? win.width * 0.52 : Math.min(win.width, 520);
   const s = width / 390;
   const height = wide ? Math.max(300, win.height - reserve) : Math.max(Math.min(620 * s, 700), Math.min(win.height - reserve, 900));
+  // Two lines of header text grow with the system font size (capped at 1.3 where they are set).
+  const headerH = 52 + 50 * Math.max(0, Math.min(win.fontScale, 1.3) - 1);
   const [dockH, setDockH] = useState(190);
   const imageHeight = (width * 16) / 9;
   const imageRest = height - dockH - 4 - POOL_END * imageHeight;
   // On short phones, slide the court down behind the buttons so the number keeps its size.
-  const short = 200 * s - (imageRest + RIM.y * imageHeight - 76 * s - insets.top - 52);
+  const short = 200 * s - (imageRest + RIM.y * imageHeight - 76 * s - insets.top - headerH);
   const imageTop = wide ? height * 0.74 - RIM.y * imageHeight : imageRest + Math.max(0, Math.min(short, 110 * s));
 
   const digits = String(attempts);
   const rimY = imageTop + RIM.y * imageHeight;
-  const headerBottom = insets.top + 52;
+  const headerBottom = insets.top + headerH;
   // Digits fill the space between the header and the top of the arc.
   const room = rimY - 76 * s - headerBottom;
   const byWidth = { 1: 330, 2: 300, 3: 214 }[digits.length] ?? 160;
@@ -131,7 +133,7 @@ export function CourtToday({
         <View style={{ flex: 1 }}>{left}</View>
         {right}
       </View>
-      <View style={[styles.dock, wide && { left: width, right: insets.right }]} onLayout={(e) => setDockH(e.nativeEvent.layout.height)}>
+      <View style={[styles.dock, wide && { left: width, right: insets.right }, !reserve && { paddingBottom: insets.bottom + 14 }]} onLayout={(e) => setDockH(e.nativeEvent.layout.height)}>
         <View style={[styles.plate, !wide && short > 0 && styles.plateDark]}>
           <Text style={styles.summary} testID="today-judged" maxFontSizeMultiplier={1.5}>{summary}</Text>
           {detail ? <Text style={styles.detail} testID="today-detail" maxFontSizeMultiplier={1.5}>{detail}</Text> : null}
