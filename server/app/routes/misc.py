@@ -47,7 +47,7 @@ def trends(
     db: DBSession = Depends(get_db),
 ):
     if not ent.has_feature(user, "trends"):
-        raise ProRequired("trends", "Trends across sessions are part of Hoops Pro.")
+        raise ProRequired("trends", "Trends across sessions are part of Airball Pro.")
     sessions = done_sessions(db, user)
     points = []
     tot = {"attempts": 0, "made": 0, "missed": 0}

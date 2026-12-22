@@ -1,4 +1,4 @@
-# Hoops: mobile app (beta)
+# Airball: mobile app (beta)
 
 Expo (SDK 58) + expo-router + TypeScript. Runs on iOS/Android (Expo Go or a dev build) and on the web.
 It talks to the FastAPI backend in `../server` using the contract in `../server/API.md`.
@@ -116,7 +116,7 @@ eas submit --platform ios     # uploads to App Store Connect -> TestFlight
 eas update --branch production --message "..."   # over-the-air JS updates
 ```
 
-Bundle ids are set in `app.json` (`ai.allnet.app`); change them before the first store build if needed.
+Bundle ids are set in `app.json` (`com.airballhoops.app`); they cannot change once the app is created in a store.
 
 ## Notes
 

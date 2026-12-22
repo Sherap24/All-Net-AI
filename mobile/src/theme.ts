@@ -46,7 +46,7 @@ export const display = {
   bold: 'BigShoulders_800ExtraBold',
   /** Stencil, for the one big number painted on a screen. */
   paint: 'BigShouldersStencil_900Black',
-  /** Handstyle, for the word Hoops only. */
+  /** Handstyle, for the word Airball only. */
   tag: 'SedgwickAveDisplay_400Regular',
 };
 

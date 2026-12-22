@@ -117,8 +117,8 @@ if (play) {
       .city,.hoop,.name{position:absolute}
       .city{left:0;bottom:-20px;transform:scale(.6);transform-origin:bottom left}
       .hoop{right:0;top:16px;transform:scale(.5);transform-origin:top right}
-      .name{left:52px;top:26px;font:230px/1.1 Tag;color:${PAINT.ink}}</style>
-     <div class="city">${city(1720)}</div><div class="hoop">${hoop({ withBall: false })}</div><div class="name">Hoops</div>`,
+      .name{left:52px;top:40px;font:212px/1.1 Tag;color:${PAINT.ink}}</style>
+     <div class="city">${city(1720)}</div><div class="hoop">${hoop({ withBall: false })}</div><div class="name">Airball</div>`,
   );
 }
 await browser.close();

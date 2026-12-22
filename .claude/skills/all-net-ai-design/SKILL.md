@@ -1,11 +1,11 @@
 ---
 name: all-net-ai-design
-description: The Hoops app's design system and product rules. Use for any change to the Expo app's screens, components, copy or motion in mobile/.
+description: The Airball app's design system and product rules. Use for any change to the Expo app's screens, components, copy or motion in mobile/.
 ---
 
-# Hoops design
+# Airball design
 
-The app is called Hoops in everything a player reads. All Net AI is the older name and stays in the repository, the storage keys and the package id.
+The app is called Airball in everything a player reads. All Net AI is the older name and stays in the repository and the storage keys.
 
 The app helps a player film a shooting session, see every shot, and come back tomorrow.
 Design for a teenager or adult shooting alone at the park or in a gym, phone propped on a bag.
@@ -20,7 +20,7 @@ Design for a teenager or adult shooting alone at the park or in a gym, phone pro
 - The recap opens on the judged percentage, always with its denominator and what is still pending.
 - Yellow `colors.accent` is for the one main action and the number that matters. Text on it is `colors.onAccent`.
 - Green and coral (`made`, `missed`) are only for shot outcomes, never decoration. The rim's red is only in the scenes and the icon.
-- Type: Big Shoulders (`display.heavy`, `display.bold`), uppercase, for headings and the primary button. Its stencil cut (`display.paint`) is for the one big number on a screen. Sedgwick Ave Display (`display.tag`) is a handstyle for the word Hoops only. Body text is the system font in sentence case. Small labels are sentence case, not tracked capitals.
+- Type: Big Shoulders (`display.heavy`, `display.bold`), uppercase, for headings and the primary button. Its stencil cut (`display.paint`) is for the one big number on a screen. Sedgwick Ave Display (`display.tag`) is a handstyle for the word Airball only. Body text is the system font in sentence case. Small labels are sentence case, not tracked capitals.
 - Street comes from the place, not from slang. Keep the copy plain, and do not borrow graffiti, gang or player imagery.
 - Tokens live in `mobile/src/theme.ts`. Use them; do not add hex values in screens.
 

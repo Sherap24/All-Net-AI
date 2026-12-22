@@ -12,7 +12,7 @@ export function NoServer({ title = 'No server yet' }: { title?: string }) {
     <View testID="no-server">
       <Text style={font.h1}>{title}</Text>
       <Text style={[font.body, styles.body]}>
-        Accounts and recording need a Hoops server, and this copy of the app is not connected to one. If you were
+        Accounts and recording need an Airball server, and this copy of the app is not connected to one. If you were
         given an address, enter it here.
       </Text>
       <Button testID="no-server-connect" title="Connect to a server" onPress={() => router.push('/server')} />

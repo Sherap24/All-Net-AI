@@ -7,7 +7,7 @@
 set -euo pipefail
 APK=$1
 OUT=$2
-PKG=ai.allnet.app
+PKG=com.airballhoops.app
 FLOWS=$(cd "$(dirname "$0")/flows" && pwd)
 export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
 mkdir -p "$OUT"

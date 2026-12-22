@@ -40,7 +40,7 @@ DAY = timedelta(hours=24)
 BUSY_RETRY_S = 120
 
 SERVER_BUSY = (
-    "Hoops is busy analyzing other players' videos right now. "
+    "Airball is busy analyzing other players' videos right now. "
     "Please try again in a few minutes."
 )
 

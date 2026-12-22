@@ -1,5 +1,5 @@
 # From wherever the app starts, get to the sample's Today screen.
-appId: ai.allnet.app
+appId: com.airballhoops.app
 ---
 - extendedWaitUntil:
     visible:

@@ -26,7 +26,7 @@ class ApiError(HTTPException):
 class ProRequired(Exception):
     def __init__(self, feature: str, detail: Optional[str] = None):
         self.feature = feature
-        self.detail = detail or "This feature is part of Hoops Pro."
+        self.detail = detail or "This feature is part of Airball Pro."
 
 
 def get_settings(request: Request) -> Settings:

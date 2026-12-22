@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Hoops",
+    "name": "Airball",
     "slug": "all-net-ai",
     "version": "1.0.0",
     "orientation": "default",
@@ -8,7 +8,7 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "ai.allnet.app",
+      "bundleIdentifier": "com.airballhoops.app",
       "infoPlist": {
         "NSCameraUsageDescription": "Record your shooting sessions for analysis.",
         "NSMicrophoneUsageDescription": "Video recordings include audio.",
@@ -23,7 +23,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "ai.allnet.app",
+      "package": "com.airballhoops.app",
       "versionCode": 1,
       "allowBackup": false,
       "blockedPermissions": [
@@ -39,8 +39,8 @@
       "favicon": "./assets/favicon.png",
       "output": "single",
       "bundler": "metro",
-      "name": "Hoops",
-      "shortName": "Hoops",
+      "name": "Airball",
+      "shortName": "Airball",
       "description": "Film your shooting sessions and get shot-by-shot analysis.",
       "themeColor": "#17397F",
       "backgroundColor": "#17397F",
@@ -70,7 +70,7 @@
       "./plugins/withDarkNavigationBar",
       "./plugins/withOptionalCamera"
     ],
-    "scheme": "allnetai",
+    "scheme": "airball",
     "backgroundColor": "#17397F",
     "experiments": {
       "typedRoutes": false

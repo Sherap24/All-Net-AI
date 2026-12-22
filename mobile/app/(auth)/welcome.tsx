@@ -35,7 +35,7 @@ export default function Welcome() {
   // The sky is what the words leave free. The name comes first, then the hoop takes the rest.
   const sky = height - words;
   const tight = !wide && win.height < 720;
-  const size = Math.min(width * 0.38, Math.max(72, (sky - insets.top) * 0.36));
+  const size = Math.min(width * 0.325, Math.max(72, (sky - insets.top) * 0.36));
   const nameEnd = insets.top + size * 0.98;
   const hoopTop = wide ? insets.top + 4 : nameEnd;
   const hoopH = Math.max(90, Math.min(width * 0.93, sky - hoopTop - 18));
@@ -54,7 +54,7 @@ export default function Welcome() {
           <Image key={i} source={CITY} style={{ position: 'absolute', left: i * cityW, bottom: words - (cityW * 80) / 1080, width: cityW + 1, height: (cityW * 520) / 1080 }} accessible={false} />
         ))}
         <Image source={HOOP} style={{ position: 'absolute', right: 0, top: hoopTop, width: (hoopH * 880) / 960, height: hoopH }} accessible={false} />
-        <Text accessibilityRole="header" accessibilityLabel="Hoops" allowFontScaling={false} style={[styles.brand, { top: insets.top + 6 - size * 0.12, fontSize: size, lineHeight: size * 1.5 }]}>Hoops</Text>
+        <Text accessibilityRole="header" accessibilityLabel="Airball" allowFontScaling={false} style={[styles.brand, { top: insets.top + 6 - size * 0.12, fontSize: size, lineHeight: size * 1.5 }]}>Airball</Text>
         <View style={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 8 }} onLayout={(e) => setWords(e.nativeEvent.layout.height)}>
           <Text style={[styles.line, (wide || tight) && { fontSize: 30, lineHeight: 32 }]} maxFontSizeMultiplier={1.4}>Film your shots. See every one again.</Text>
           <Text style={[font.body, { color: colors.textMuted, marginTop: 6, marginBottom: 18, lineHeight: 21 }]} maxFontSizeMultiplier={1.5}>
