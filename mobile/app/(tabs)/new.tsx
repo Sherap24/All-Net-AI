@@ -250,7 +250,7 @@ export default function NewSession() {
     ? ''
     : user.consent_training
       ? ' You chose to help train the model, so the video is kept for that.'
-      : ' The full video is deleted after analysis. Short clips of your shots stay in your history.';
+      : ' Your upload is deleted after analysis. A marked-up copy and short shot clips stay until you delete the session.';
 
   return (
     <Screen testID="screen-new">

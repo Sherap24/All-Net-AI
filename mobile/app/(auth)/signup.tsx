@@ -93,7 +93,7 @@ export default function Signup() {
           checked={consentAnalysis}
           onChange={setConsentAnalysis}
           label="Analyze my videos (required)"
-          description={`We process your uploads on ${server.source === 'saved' ? hostOf(server.origin) : 'our server'} to find your shots. The full video is deleted afterwards unless you also turn on the option below.`}
+          description={`We process your uploads on ${server.source === 'saved' ? hostOf(server.origin) : 'our server'} to find your shots. Your upload is deleted afterwards unless you also turn on the option below. A marked-up copy and short shot clips stay until you delete the session.`}
         />
         <Checkbox
           testID="signup-consent-training"
