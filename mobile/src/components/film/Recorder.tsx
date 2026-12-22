@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, AppState, BackHandler, Linking, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Camera, CommonResolutions, type Recorder as VideoRecorder, useCameraDevice, useCameraPermission, useVideoOutput } from 'react-native-vision-camera';
-import { clock, RECORD_BITS_PER_S, recordLimit } from '../../film/model';
+import { clock, fit, RECORD_BITS_PER_S, recordLimit } from '../../film/model';
 import { films } from '../../film/store';
 import { colors, font, space } from '../../theme';
 import { Button, ErrorBanner, Screen } from '../ui';
@@ -140,15 +140,18 @@ function Viewfinder({ device, onDone, onClose }: { device: NonNullable<ReturnTyp
   const on = phase === 'recording';
   const wide = win.width > win.height;
   const wider = device.minZoom < 1;
+  // The camera's preview is 4:3 and the video is 16:9 from the middle of it. Showing only that part
+  // keeps a rim near the edge from looking safe while it is being cut off.
+  const shown = fit(wide ? { w: 16, h: 9 } : { w: 9, h: 16 }, { w: win.width, h: win.height });
   return (
     <View style={styles.root} testID="screen-film-record">
       <Camera
-        style={StyleSheet.absoluteFill}
+        style={{ position: 'absolute', left: (win.width - shown.w) / 2, top: (win.height - shown.h) / 2, width: shown.w, height: shown.h }}
         device={device}
         isActive={focused && front}
         outputs={outputs}
         constraints={constraints}
-        resizeMode="contain"
+        resizeMode="cover"
         zoom={far ? device.minZoom : 1}
         onSessionConfigSelected={(c) => setFps(c.selectedFPS ?? null)}
         onStarted={() => setLive(true)}
