@@ -6,6 +6,7 @@ import { halves, judgedLine } from '../../lib/recap';
 import { sessionStats } from '../../lib/stats';
 import { colors, display, font, space } from '../../theme';
 import { Bounce } from '../Bounce';
+import { PaintNumber } from '../PaintNumber';
 import { ActionDock, type DockAction } from '../court/ActionDock';
 import { SeamPatch } from './SeamPatch';
 
@@ -66,9 +67,9 @@ export function RecapHero({
   return (
     <View>
       {st.judged ? (
-        <Text testID="recap-pct" allowFontScaling={false} style={[styles.pct, { fontSize: size, lineHeight: size * 1.2, marginTop: -size * 0.19, marginLeft: -space.lg - size * 0.03, letterSpacing: -size * 0.02, marginBottom: -size * 0.12 }]}>
+        <PaintNumber testID="recap-pct" style={[styles.pct, { fontSize: size, lineHeight: size * 1.2, marginTop: -size * 0.19, marginLeft: -space.lg - size * 0.03, letterSpacing: -size * 0.02, marginBottom: -size * 0.12 }]}>
           {pct}
-        </Text>
+        </PaintNumber>
       ) : (
         <Text testID="recap-pct" style={[font.h1, { fontSize: 54, lineHeight: 56, marginBottom: space.md }]}>No calls yet</Text>
       )}
@@ -114,7 +115,7 @@ export function RecapHero({
 }
 
 const styles = StyleSheet.create({
-  pct: { fontFamily: display.paint, color: colors.accent, includeFontPadding: false },
+  pct: { color: colors.accent },
   line: { color: colors.text, fontSize: 20, fontWeight: '700' },
   party: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.lg },
   tape: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 44, flexWrap: 'nowrap' },

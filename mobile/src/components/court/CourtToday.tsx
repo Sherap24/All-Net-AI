@@ -3,6 +3,7 @@ import { AccessibilityInfo, Animated, Easing, Image, StyleSheet, Text, useWindow
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { colors, display, space } from '../../theme';
+import { PaintNumber } from '../PaintNumber';
 import { goalFraction, shotArc, splitQuad, toPath } from './arc';
 
 const COURT = require('../../../assets/court/park.jpg');
@@ -115,7 +116,11 @@ export function CourtToday({
   const headerBottom = insets.top + headerH;
   // Digits fill the space between the header and the top of the arc.
   const room = rimY - 76 * s - headerBottom;
-  const byWidth = { 1: 330, 2: 270, 3: 186 }[digits.length] ?? 140;
+  // The solid 4 (see PaintNumber) is wider than the stencil digits and has no empty edge on its left.
+  const fours = digits.split('4').length - 1;
+  const lead = digits[0] === '4' ? 0 : -0.055;
+  const across = digits.length * 0.475 + fours * 0.03 + lead + 0.055;
+  const byWidth = Math.min({ 1: 330, 2: 270, 3: 186 }[digits.length] ?? 140, digits.length > 2 ? 265 / across : 999);
   // The stencil digits are 0.81 of the font size high and start 0.235 below the top of their line.
   const size = Math.max(104, Math.min(byWidth * s, room / 0.93));
   const numeralTop = headerBottom + Math.max(0, (room - size * 0.81) / 2) - size * 0.235;
@@ -127,10 +132,10 @@ export function CourtToday({
       <View style={{ position: 'absolute', width, top: imageTop + imageHeight - 1, bottom: 0, backgroundColor: colors.bg }} />
       <Image source={COURT} style={{ position: 'absolute', width, height: imageHeight, top: imageTop }} accessible={false} />
       <View testID={goalTestID} accessible accessibilityLabel={`${attempts} of ${goal} shots today`} style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Text testID="today-attempts" allowFontScaling={false} style={[styles.numeral, { fontSize: size, lineHeight: size * 1.2, top: numeralTop, left: -size * 0.055, letterSpacing: -size * 0.018 }]}>
+        <PaintNumber testID="today-attempts" style={[styles.numeral, { fontSize: size, lineHeight: size * 1.2, top: numeralTop, left: lead * size, letterSpacing: -size * 0.018 }]}>
           {digits}
-        </Text>
-        <Text allowFontScaling={false} style={[styles.of, { fontSize: 40 * s, lineHeight: 48 * s, left: digits.length * size * 0.475 + 8 * s, top: numeralTop + size * 1.045 - 42 * s }]}>of {goal}</Text>
+        </PaintNumber>
+        <Text allowFontScaling={false} style={[styles.of, { fontSize: 40 * s, lineHeight: 48 * s, left: across * size + 8 * s, top: numeralTop + size * 1.045 - 42 * s }]}>of {goal}</Text>
       </View>
       <Arc width={width} imageTop={imageTop} imageHeight={imageHeight} value={goalFraction(attempts, goal)} />
       <View style={[styles.header, { top: insets.top + 4, left: insets.left, right: wide ? win.width - width : insets.right }]}>
@@ -149,7 +154,7 @@ export function CourtToday({
 }
 
 const styles = StyleSheet.create({
-  numeral: { position: 'absolute', fontFamily: display.paint, color: colors.onSky, includeFontPadding: false },
+  numeral: { position: 'absolute', color: colors.onSky },
   of: { position: 'absolute', fontFamily: display.heavy, color: colors.onSky, textTransform: 'uppercase', includeFontPadding: false },
   header: { position: 'absolute', left: 0, right: 0, minHeight: 48, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: space.md },
   dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingBottom: 14 },

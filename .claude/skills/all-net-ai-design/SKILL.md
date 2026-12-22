@@ -16,11 +16,13 @@ Design for a teenager or adult shooting alone at the park or in a gym, phone pro
 - The scenes are code: `mobile/scripts/brand/scenes.mjs`, rendered with `node scripts/brand/render.mjs`. Today uses `park`, Welcome uses `city` and `hoop`, and the icon is `mark`. Their colours match `theme.ts`, so change both.
 - Things on the sky are ink (`colors.onSky`), with a dark status bar (`SkyStatusBar`). Things on the floor are `colors.text`.
 - Today is one stencilled number in the sky and one painted arc that carries the ball toward the rim as attempts near the goal. The arc measures progress, never accuracy.
+- Progress opens on the last two weeks as a skyline: one building a day, as tall as the shots taken, with a water tower when the daily goal was hit. Like the arc, it counts attempts, not makes.
+- Lists of facts and settings are plain rows with a line between them, not cards.
 - Film review keeps footage on `colors.film` and uses the centre circle as the control: Miss, Make, Skip in one thumb's reach, with a contact strip of the waiting shots above it (`CallPad`, `ContactStrip`).
 - The recap opens on the judged percentage, always with its denominator and what is still pending.
 - Yellow `colors.accent` is for the one main action and the number that matters. Text on it is `colors.onAccent`.
 - Green and coral (`made`, `missed`) are only for shot outcomes, never decoration. The rim's red is only in the scenes and the icon.
-- Type: Big Shoulders (`display.heavy`, `display.bold`), uppercase, for headings and the primary button. Its stencil cut (`display.paint`) is for the one big number on a screen. Sedgwick Ave Display (`display.tag`) is a handstyle for the word Airball only. Body text is the system font in sentence case. Small labels are sentence case, not tracked capitals.
+- Type: Big Shoulders (`display.heavy`, `display.bold`), uppercase, for headings and the primary button. Its stencil cut (`display.paint`) is for the one big number on a screen. Draw it with `PaintNumber`, which swaps in the solid 4 because the stencil 4 reads as a 1. Sedgwick Ave Display (`display.tag`) is a handstyle for the word Airball only. Body text is the system font in sentence case. Small labels are sentence case, not tracked capitals.
 - Street comes from the place, not from slang. Keep the copy plain, and do not borrow graffiti, gang or player imagery.
 - Tokens live in `mobile/src/theme.ts`. Use them; do not add hex values in screens.
 

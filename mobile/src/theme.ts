@@ -16,6 +16,12 @@ export const colors = {
   /** Golden hour sky, and the ink that sits on it. */
   sky: '#FF8F2E',
   onSky: '#0F1F47',
+  /** Buildings on the Progress skyline, from the same city as the Welcome picture. */
+  brick: '#D9482B',
+  brickFar: '#E8622A',
+  windowLit: '#FFD27A',
+  windowDark: '#8F2A20',
+  lot: '#C95A1C',
   /** Behind video, so footage keeps its own colours. */
   film: '#0A1330',
   /** Lower-emphasis yellows for the calendar. */

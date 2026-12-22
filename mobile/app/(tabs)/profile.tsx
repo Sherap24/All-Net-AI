@@ -1,16 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Pressable, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { api } from '../../src/api/client';
 import type { PlanInfo, PlansResponse } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
-import { Button, Card, Chip, ErrorBanner, Screen, SectionTitle } from '../../src/components/ui';
+import { Button, ErrorBanner, Screen } from '../../src/components/ui';
 import { confirmAsync } from '../../src/lib/dialogs';
-import { GOAL_OPTIONS, type DailyGoal } from '../../src/lib/prefs';
+import { GOAL_OPTIONS } from '../../src/lib/prefs';
 import { useDailyGoal } from '../../src/lib/useDailyGoal';
-import { Segmented } from '../../src/components/Segmented';
-import { colors, font, space } from '../../src/theme';
+import { PaintNumber } from '../../src/components/PaintNumber';
+import { colors, display, font, space } from '../../src/theme';
 
 const FEATURE_LABELS: Record<string, string> = {
   upload_analysis: 'Upload & analyze sessions',
@@ -29,7 +29,30 @@ function featureText(f: PlanInfo['features'][number]): string {
   return f.label || f.name || f.description || FEATURE_LABELS[key] || key.replace(/_/g, ' ');
 }
 
-const SOURCE_LABEL: Record<string, string> = { beta: 'Beta', trial: 'Trial', override: 'Granted', free: '' };
+/** The plan in words, with what it costs right now. */
+function planLine(plan: string, source: string, trialEnds?: string | null): string {
+  const name = plan === 'pro' ? 'Pro' : 'Free';
+  if (source === 'beta') return `${name}, free during the beta`;
+  if (source === 'trial') return trialEnds ? `${name} trial until ${new Date(trialEnds).toLocaleDateString()}` : `${name} trial`;
+  return `${name} plan`;
+}
+
+function Row({ title, onPress, testID, open, danger, busy, link }: { title: string; onPress: () => void; testID: string; /** Set on rows that unfold in place. */ open?: boolean; danger?: boolean; busy?: boolean; link?: boolean }) {
+  const fg = danger ? colors.danger : colors.text;
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole={link ? 'link' : 'button'}
+      accessibilityState={{ expanded: open, busy: !!busy, disabled: !!busy }}
+      disabled={busy}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface }]}
+    >
+      <Text style={[styles.rowText, { color: fg }]}>{title}</Text>
+      {busy ? <ActivityIndicator color={fg} /> : <Ionicons name={open === undefined ? 'chevron-forward' : open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textMuted} />}
+    </Pressable>
+  );
+}
 
 export default function Profile() {
   const { user, setUser, logout } = useAuth();
@@ -37,6 +60,7 @@ export default function Profile() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [showPlans, setShowPlans] = useState(false);
   const [goal, setGoal] = useDailyGoal();
 
   useEffect(() => {
@@ -57,10 +81,6 @@ export default function Profile() {
       </Screen>
     );
   }
-
-  const planName = user.plan === 'pro' ? 'Pro' : 'Free';
-  const src = SOURCE_LABEL[user.plan_source] || '';
-  const badge = src ? `${planName} · ${src}` : planName;
 
   const toggleTraining = async (v: boolean) => {
     setSaving(true);
@@ -97,56 +117,48 @@ export default function Profile() {
   };
 
   return (
-    <Screen testID="screen-profile">
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.lg, marginBottom: space.lg }}>
-        <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.accentDim, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: colors.accent, fontSize: 26, fontWeight: '900' }}>{(user.display_name || user.email).charAt(0).toUpperCase()}</Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={font.h2} testID="profile-name">{user.display_name}</Text>
-          <Text style={font.small} testID="profile-email">{user.email}</Text>
-          <View style={{ marginTop: 6 }}>
-            <Chip text={badge} color={user.plan === 'pro' ? colors.onAccent : colors.text} bg={user.plan === 'pro' ? colors.accent : colors.surfaceAlt} icon={user.plan === 'pro' ? 'star' : undefined} testID="profile-plan-badge" />
-          </View>
+    <Screen testID="screen-profile" contentStyle={{ paddingHorizontal: 20 }}>
+      <Text style={styles.name} testID="profile-name" accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>{user.display_name || user.email}</Text>
+      <Text style={styles.sub} testID="profile-plan-badge">{planLine(user.plan, user.plan_source, user.trial_ends_at)}</Text>
+      <Text style={styles.sub} testID="profile-email">{user.email}</Text>
+
+      <View style={{ marginTop: space.xl }} testID="profile-goal">
+        <Text style={styles.h2}>Shots a day</Text>
+        <Text style={[styles.sub, { marginBottom: space.md }]}>Pick one you can hit on a busy day. Any workout keeps your streak.</Text>
+        <View style={{ flexDirection: 'row', gap: 2 }} testID="profile-goal-picker" accessibilityRole="radiogroup">
+          {GOAL_OPTIONS.map((g) => {
+            const on = g === goal;
+            return (
+              <Pressable
+                key={g}
+                testID={`profile-goal-picker-${g}`}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on, selected: on }}
+                accessibilityLabel={`${g} shots a day`}
+                onPress={() => void setGoal(g)}
+                style={({ pressed }) => [styles.goal, on && { backgroundColor: colors.accent }, pressed && { opacity: 0.8 }]}
+              >
+                <PaintNumber style={[styles.goalNum, on && { color: colors.onAccent }]}>{String(g)}</PaintNumber>
+              </Pressable>
+            );
+          })}
         </View>
       </View>
-      {user.plan_source === 'trial' && user.trial_ends_at ? (
-        <Text style={[font.small, { marginBottom: space.md }]}>Pro trial until {new Date(user.trial_ends_at).toLocaleDateString()}</Text>
-      ) : null}
-      {user.plan_source === 'beta' ? (
-        <Text style={[font.small, { marginBottom: space.md }]}>Thanks for testing! Beta users get every Pro feature free.</Text>
-      ) : null}
 
-      <ErrorBanner message={error} />
-
-      <SectionTitle>Daily goal</SectionTitle>
-      <Card testID="profile-goal">
-        <Text style={[font.small, { marginBottom: space.md }]}>
-          How many shots you want to take in a day. Pick one you can hit on a busy day. Any workout keeps your streak.
-        </Text>
-        <Segmented
-          label="Shots per day"
-          testID="profile-goal-picker"
-          options={GOAL_OPTIONS.map((g) => ({ value: String(g), label: String(g) }))}
-          value={String(goal)}
-          onChange={(v) => {
-            if (v) void setGoal(Number(v) as DailyGoal);
-          }}
-        />
-      </Card>
-
-      <SectionTitle>Privacy</SectionTitle>
-      <Card>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+      <View style={{ marginTop: space.xl }}>
+        <ErrorBanner message={error} />
+        <View style={[styles.row, { paddingVertical: 14 }]}>
           <View style={{ flex: 1 }}>
-            <Text style={font.body}>Help improve the model</Text>
-            <Text style={[font.small, { marginTop: 2 }]}>
-              Let Airball keep your videos and corrections to train the model. Off = your upload is deleted after analysis. A marked-up copy and shot clips stay until you delete the session.
+            <Text style={styles.rowText}>Help train shot detection</Text>
+            <Text style={[styles.sub, { marginTop: 2 }]}>
+              {user.consent_training
+                ? 'Airball keeps your videos and corrections to learn from. Turn this off and new uploads are deleted after analysis.'
+                : 'Off, so each upload is deleted after analysis. A marked-up copy and shot clips stay until you delete the session.'}
             </Text>
           </View>
           <Switch
             testID="profile-training-toggle"
-            accessibilityLabel="Help improve the model with my videos and corrections"
+            accessibilityLabel="Help train shot detection with my videos and corrections"
             value={user.consent_training}
             onValueChange={toggleTraining}
             disabled={saving}
@@ -155,44 +167,39 @@ export default function Profile() {
             {...({ activeThumbColor: '#fff' } as object)}
           />
         </View>
-        <Pressable testID="profile-privacy" accessibilityRole="link" onPress={() => router.push('/privacy')} style={{ marginTop: space.sm, minHeight: 48, justifyContent: 'center' }}>
-          <Text style={{ color: colors.accent }}>Privacy & beta terms</Text>
-        </Pressable>
-      </Card>
-
-      {plans ? (
-        <>
-          <SectionTitle>Plans</SectionTitle>
-          <View style={{ flexDirection: 'row', gap: space.md, flexWrap: 'wrap' }} testID="profile-plans">
-            {plans.plans.map((p) => {
-              const current = p.id === user.plan;
-              return (
-                <Card key={p.id} style={{ flex: 1, minWidth: 240, borderColor: current ? colors.accent : colors.border }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.sm }}>
-                    <Text style={font.h3}>{p.name}</Text>
-                    {current ? <Chip text="Your plan" color={colors.accent} bg={colors.accentDim} /> : null}
+        {plans ? <Row testID="profile-plans-toggle" title="What's in each plan" open={showPlans} onPress={() => setShowPlans(!showPlans)} /> : null}
+        {plans && showPlans ? (
+          <View style={{ paddingBottom: space.lg, gap: space.lg }} testID="profile-plans">
+            {plans.plans.map((p) => (
+              <View key={p.id}>
+                <Text style={[font.h3, { marginBottom: 4 }]}>{p.name}{p.id === user.plan ? ', your plan' : ''}</Text>
+                {p.features.map((f, i) => (
+                  <View key={i} style={{ flexDirection: 'row', gap: space.sm, paddingVertical: 3 }}>
+                    <Ionicons name="checkmark" size={18} color={colors.accent} />
+                    <Text style={[styles.sub, { color: colors.text, flex: 1 }]}>{featureText(f)}</Text>
                   </View>
-                  {p.features.map((f, i) => (
-                    <View key={i} style={{ flexDirection: 'row', gap: space.sm, paddingVertical: 3 }}>
-                      <Ionicons name="checkmark" size={16} color={p.id === 'pro' ? colors.accent : colors.made} />
-                      <Text style={[font.small, { color: colors.text, flex: 1 }]}>{featureText(f)}</Text>
-                    </View>
-                  ))}
-                </Card>
-              );
-            })}
+                ))}
+              </View>
+            ))}
+            {plans.beta_all_pro ? <Text style={styles.sub}>During the beta everyone gets Pro. No payment needed.</Text> : null}
           </View>
-          {plans.beta_all_pro ? <Text style={[font.tiny, { marginTop: space.sm }]}>During the beta everyone gets Pro. No payment needed.</Text> : null}
-        </>
-      ) : null}
-
-      <SectionTitle>Account</SectionTitle>
-      <View style={{ gap: space.md }}>
-        <Button testID="profile-sample" title="Open the sample workout" variant="secondary" onPress={() => router.push('/sample')} />
-        <Button testID="profile-server" title="Server" variant="secondary" onPress={() => router.push('/server')} />
-        <Button testID="profile-logout" title="Log out" icon="log-out-outline" variant="secondary" onPress={onLogout} />
-        <Button testID="profile-delete" title="Delete account" icon="trash-outline" variant="danger" onPress={onDelete} loading={deleting} />
+        ) : null}
+        <Row testID="profile-sample" title="Sample workout" onPress={() => router.push('/sample')} />
+        <Row testID="profile-server" title="Server" onPress={() => router.push('/server')} />
+        <Row testID="profile-privacy" title="Privacy and beta terms" link onPress={() => router.push('/privacy')} />
+        <Row testID="profile-logout" title="Log out" onPress={onLogout} />
+        <Row testID="profile-delete" title="Delete account" danger busy={deleting} onPress={onDelete} />
       </View>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  name: { fontFamily: display.heavy, fontSize: 56, lineHeight: 60, color: colors.text, textTransform: 'uppercase', marginTop: space.md },
+  h2: { fontFamily: display.heavy, fontSize: 26, lineHeight: 30, color: colors.text, textTransform: 'uppercase' },
+  sub: { fontSize: 14, lineHeight: 20, color: colors.textMuted },
+  goal: { flex: 1, height: 100, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
+  goalNum: { fontSize: 64, lineHeight: 76, color: colors.text },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.lg, minHeight: 58, borderTopWidth: 1, borderColor: colors.border },
+  rowText: { flex: 1, fontSize: 16, fontWeight: '600', color: colors.text },
+});
