@@ -1,6 +1,7 @@
 package expo.modules.rimscan
 
 import android.graphics.ImageFormat
+import android.graphics.Rect
 import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
@@ -93,36 +94,54 @@ class AreaReader(path: String, private val area: List<Double>, private val cols:
     }
   }
 
+  /** Where in the picture's memory to look: POINTS x POINTS places for each cell, or -1 outside it. */
+  private var places = IntArray(0)
+  private var placesFor = ""
+
   private fun average(image: Image): ByteArray {
-    val crop = image.cropRect
     val y = image.planes[0]
-    val buf = y.buffer
     // Ten-bit pictures store the brightness in the upper byte of two.
     val high = if (image.format == ImageFormat.YCBCR_P010) 1 else 0
-    val w = crop.width()
-    val h = crop.height()
-    val out = ByteArray(cols * rows)
-    val points = 4
-    for (r in 0 until rows) for (k in 0 until cols) {
+    val layout = "${image.cropRect} ${y.rowStride} ${y.pixelStride} $high"
+    if (layout != placesFor) {
+      places = findPlaces(image.cropRect, y.rowStride, y.pixelStride, high)
+      placesFor = layout
+    }
+    val buf = y.buffer
+    val per = POINTS * POINTS
+    return ByteArray(cols * rows) { cell ->
       var sum = 0
       var n = 0
-      for (a in 0 until points) for (b in 0 until points) {
-        val u = area[0] + area[2] * (k + (b + 0.5) / points) / cols
-        val v = area[1] + area[3] * (r + (a + 0.5) / points) / rows
-        if (u < 0 || u >= 1 || v < 0 || v >= 1) continue
-        // Phones store upright video sideways and note how to turn it.
-        val (su, sv) = when (rotation) {
-          90 -> v to 1 - u
-          180 -> 1 - u to 1 - v
-          270 -> 1 - v to u
-          else -> u to v
-        }
-        val px = crop.left + (su * w).toInt().coerceIn(0, w - 1)
-        val py = crop.top + (sv * h).toInt().coerceIn(0, h - 1)
-        sum += buf.get(py * y.rowStride + px * y.pixelStride + high).toInt() and 0xff
+      for (k in cell * per until (cell + 1) * per) {
+        val at = places[k]
+        if (at < 0) continue
+        sum += buf.get(at).toInt() and 0xff
         n++
       }
-      out[r * cols + k] = (if (n > 0) sum / n else 0).toByte()
+      (if (n > 0) sum / n else 0).toByte()
+    }
+  }
+
+  private fun findPlaces(crop: Rect, rowStride: Int, pixelStride: Int, high: Int): IntArray {
+    val out = IntArray(cols * rows * POINTS * POINTS)
+    var k = 0
+    for (r in 0 until rows) for (c in 0 until cols) for (a in 0 until POINTS) for (b in 0 until POINTS) {
+      val u = area[0] + area[2] * (c + (b + 0.5) / POINTS) / cols
+      val v = area[1] + area[3] * (r + (a + 0.5) / POINTS) / rows
+      if (u < 0 || u >= 1 || v < 0 || v >= 1) {
+        out[k++] = -1
+        continue
+      }
+      // Phones store upright video sideways and note how to turn it.
+      val (su, sv) = when (rotation) {
+        90 -> v to 1 - u
+        180 -> 1 - u to 1 - v
+        270 -> 1 - v to u
+        else -> u to v
+      }
+      val px = crop.left + (su * crop.width()).toInt().coerceIn(0, crop.width() - 1)
+      val py = crop.top + (sv * crop.height()).toInt().coerceIn(0, crop.height() - 1)
+      out[k++] = py * rowStride + px * pixelStride + high
     }
     return out
   }
@@ -142,5 +161,9 @@ class AreaReader(path: String, private val area: List<Double>, private val cols:
     }
     codec = null
     extractor.release()
+  }
+
+  private companion object {
+    const val POINTS = 4
   }
 }
