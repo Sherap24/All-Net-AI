@@ -84,6 +84,7 @@ Status lifecycle: `uploaded` → `preview_ready` (setup preview done) →
 - `GET /sessions/{id}/preview` → when status ≥ `preview_ready`:
   `{"frame_url": "...jpg", "frame_w": 1280, "frame_h": 720, "fps": 30.0, "duration_s": 37.1, "proposed_hoop": {"x1":..,"y1":..,"x2":..,"y2":..} | null, "proposal_reason": "text"}`; `409` before that.
 - `POST /sessions/{id}/analyze` `{"hoop": {"x1","y1","x2","y2"} | null}` in full-frame pixel coords. `hoop` set = user confirmed (or drew) the hoop → outcomes can be made/missed. `null` = skip; outcomes stay `uncertain` (the app must say so). Invalid box → 422 with the validator message. → `202 session` (status `queued`).
+  Also accepted for `done` / `failed` sessions while the raw video still exists; otherwise `409` (upload it again). See Retention.
 - `DELETE /sessions/{id}` → `204`.
 - `GET /sessions/{id}/events`: not in v1; the app polls `GET /sessions/{id}` every 3 s while `queued|processing` (`progress` 0..1).
 
@@ -144,6 +145,9 @@ Values are `null` when unknown; never 0 for missing.
 - `PUT /sessions/{id}/shots/{shot_id}/correction` `{"label": "made|missed|not_a_shot|cant_tell", "note": "optional, ≤ 500 chars"}` → updated `shot`.
 - `DELETE /sessions/{id}/shots/{shot_id}/correction` → `204`.
 - `POST /sessions/{id}/missed-shot` `{"time_s": 12.3, "label": "made|missed"}` → `201` (user reports a shot the app did not detect; stored as a label with `is_attempt=1`, `label_source=app_user_missed`).
+  Body: `{"id", "time_s", "label", "is_attempt": 1}`. Safe to repeat: a report within 0.5 s of an existing one is the same shot, so it only changes that shot's `label` (same `id` and original `time_s`).
+- `DELETE /sessions/{id}/missed-shot?time_s=12.3` → `204`. Removes the report nearest to `time_s` within 0.5 s; also `204` when there is none.
+- `session` lists them in `reported_shots`: `[{"id", "time_s", "label", "created_at"}]`.
 
 Labels are stored per user/session and exported by
 `python -m server.export_labels --out labels/` into the existing
@@ -155,6 +159,7 @@ label_source`) **only for users with `consent_training=true`**.
 ## Trends (pro: `trends`)
 
 - `GET /trends?limit=30` → `{"points": [{"session_id", "date", "attempts", "made", "missed", "make_pct"}], "totals": {"sessions", "attempts", "made", "missed", "make_pct"}}`. Totals are free (`basic_insights`) via `GET /me/summary` → `{"sessions", "attempts", "made", "missed", "make_pct", "streak_days"}`.
+- `GET /me/summary?tz=America/New_York`: `streak_days` counts the player's calendar days in a row with at least one attempt (a session whose shots were all marked `not_a_shot` does not count), ending today or yesterday. `tz` is an optional IANA time zone name; missing or invalid means UTC, never an error.
 
 ## Analytics
 
@@ -171,5 +176,11 @@ label_source`) **only for users with `consent_training=true`**.
 ## Retention
 
 Raw video is deleted after analysis unless the user has `consent_training=true`
-(then kept under `storage/training/` for retraining). Derived artifacts
-(CSVs, metrics, clips) are kept until the session or account is deleted.
+(then kept under `storage/training/` for retraining). When a preview or an
+analysis fails, the raw video is deleted at once; with `consent_training=true`
+it stays up to 24 h so the analysis can be run again. Withdrawing consent
+deletes the raw videos kept because of it. Derived artifacts (CSVs, metrics,
+clips, the full annotated video) are kept until the session or account is deleted.
+
+Media links start with `PUBLIC_BASE_URL` when it is set, otherwise with the
+address the server sees in the request. Behind an HTTPS proxy or tunnel, set it.

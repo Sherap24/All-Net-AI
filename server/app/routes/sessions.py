@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import math
 import secrets
-from typing import Literal, Optional
+from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session as DBSession
 
 from server.app.config import Settings
@@ -426,6 +426,34 @@ def delete_correction(
     return Response(status_code=204)
 
 
+# Two reports this close together (seconds) are the same shot.
+MISSED_SHOT_TOLERANCE_S = 0.5
+
+
+def _reports_at(db: DBSession, sess: AnalysisSession, time_s: float) -> List[Label]:
+    """The reported shot nearest to ``time_s`` within the tolerance, or [].
+
+    More than one row only for exact repeats stored before reports were de-duplicated.
+    """
+    # Takes the session's write lock first, so parallel requests (a double tap) see each other's rows.
+    db.execute(
+        update(AnalysisSession).where(AnalysisSession.id == sess.id).values(updated_at=utcnow())
+    )
+    rows = db.scalars(
+        select(Label)
+        .where(Label.session_id == sess.id, Label.kind == LABEL_KIND_MISSED_SHOT)
+        .order_by(Label.id)
+    ).all()
+
+    def off(lab: Label) -> float:
+        return round(abs((lab.time_s or 0.0) - time_s), 3)
+
+    nearest = min(rows, key=off, default=None)
+    if nearest is None or off(nearest) > MISSED_SHOT_TOLERANCE_S:
+        return []
+    return [lab for lab in rows if lab.time_s == nearest.time_s]
+
+
 @router.post("/sessions/{session_id}/missed-shot", status_code=201)
 def report_missed_shot(
     session_id: str,
@@ -440,15 +468,38 @@ def report_missed_shot(
         sess.duration_s is not None and body.time_s > sess.duration_s + 1.0
     ):
         raise HTTPException(status_code=422, detail="time_s must be within the video.")
-    label = Label(
-        user_id=user.id,
-        session_id=sess.id,
-        shot_id=None,
-        kind=LABEL_KIND_MISSED_SHOT,
-        label=body.label,
-        time_s=round(float(body.time_s), 3),
-        label_source=SOURCE_APP_MISSED,
-    )
-    db.add(label)
+    same = _reports_at(db, sess, body.time_s)
+    if same:
+        label = same[0]
+        label.label = body.label
+        for extra in same[1:]:
+            db.delete(extra)
+    else:
+        label = Label(
+            user_id=user.id,
+            session_id=sess.id,
+            shot_id=None,
+            kind=LABEL_KIND_MISSED_SHOT,
+            label=body.label,
+            time_s=round(float(body.time_s), 3),
+            label_source=SOURCE_APP_MISSED,
+        )
+        db.add(label)
     db.commit()
     return {"id": label.id, "time_s": label.time_s, "label": label.label, "is_attempt": 1}
+
+
+@router.delete("/sessions/{session_id}/missed-shot", status_code=204)
+def delete_missed_shot(
+    session_id: str,
+    time_s: float,
+    user: User = Depends(current_user),
+    db: DBSession = Depends(get_db),
+):
+    sess = owned_session(db, user, session_id)
+    if not math.isfinite(time_s):
+        raise HTTPException(status_code=422, detail="time_s must be a number.")
+    for label in _reports_at(db, sess, time_s):
+        db.delete(label)
+    db.commit()
+    return Response(status_code=204)

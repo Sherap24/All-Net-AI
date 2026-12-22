@@ -66,6 +66,7 @@ class JobTimeout(Exception):
 
 SWEEP_EVERY_S = 600
 TMP_MAX_AGE_S = 3600
+ORPHAN_MIN_AGE_S = 3600  # an upload stores its file just before its row is committed
 EXPIRED_UPLOAD_ERROR = (
     "This upload expired because it was not analyzed within {hours:g} hours. Upload it again."
 )
@@ -190,9 +191,7 @@ class Worker:
                 self._run_analysis(sid)
             log.info("%s job for %s finished in %.1fs", kind, sid, time.monotonic() - started)
         except (SessionGone, StaleDataError):
-            log.info("session %s was deleted during its %s job", sid, kind)
-            self.storage.delete_prefix(session_prefix(sid))
-            self.storage.delete_prefix(training_prefix(sid))
+            self._session_gone(sid, kind)
         except JobTimeout as exc:
             log.warning("%s job for %s timed out after %.0fs", kind, sid, time.monotonic() - started)
             self._fail(sid, kind, exc, raw=True)
@@ -289,6 +288,24 @@ class Worker:
 
         return write
 
+    def _session_gone(self, sid: str, kind: str) -> None:
+        """Remove what the job wrote after the session or account was deleted."""
+        log.info("session %s was deleted during its %s job", sid, kind)
+        self.storage.delete_prefix(session_prefix(sid))
+        self.storage.delete_prefix(training_prefix(sid))
+
+    def _drop_failed_raw(self, db, sess: AnalysisSession) -> None:
+        """Delete a failed session's raw video now, unless the user opted in to training.
+
+        A failed preview can never be analyzed, and the app offers no re-run of
+        a failed analysis (it asks for a new video), so nothing would use the
+        file. With the opt-in it stays for a re-run until ``sweep`` removes it.
+        """
+        user = db.get(User, sess.user_id)
+        if sess.raw_key and not (user and user.consent_training):
+            self.storage.delete_prefix(f"{session_prefix(sess.id)}/raw")
+            sess.raw_key = None
+
     def _fail(self, sid: str, kind: str, exc: Exception, raw: bool = False) -> None:
         """Mark the session failed. ``raw=True`` uses the message as is (no prefix)."""
         msg = str(exc).strip() or exc.__class__.__name__
@@ -298,12 +315,17 @@ class Worker:
         with self.Session() as db:
             sess = db.get(AnalysisSession, sid)
             if sess is None:
+                self._session_gone(sid, kind)
                 return
             sess.status = STATUS_FAILED
             sess.error = (msg if raw else prefix + msg)[:1000]
             sess.job_claimed_at = None
             sess.job_worker = None
-            db.commit()
+            self._drop_failed_raw(db, sess)
+            try:
+                db.commit()
+            except StaleDataError:  # deleted between the read and the write
+                self._session_gone(sid, kind)
 
     # -- housekeeping --------------------------------------------------------
 
@@ -328,6 +350,7 @@ class Worker:
                 sess.error = self._timeout_message()
                 sess.job_claimed_at = None
                 sess.job_worker = None
+                self._drop_failed_raw(db, sess)
             db.commit()
         if rows:
             log.warning("failed %d overdue job(s)", len(rows))
@@ -349,6 +372,7 @@ class Worker:
         * ``failed`` sessions older than that: raw video deleted (a re-run then
           asks for a new upload). Training copies (consent) are kept.
         * ``<STORAGE_DIR>/tmp`` files older than an hour (interrupted uploads).
+        * ``sessions/<id>`` and ``training/<id>`` folders whose session no longer exists.
         """
         hours = self.settings.abandoned_upload_h
         cutoff = utcnow() - timedelta(hours=hours)
@@ -392,10 +416,39 @@ class Worker:
                         tmp_removed += 1
                 except OSError:
                     continue
-        if expired or cleaned or tmp_removed:
-            log.info("sweep: %d expired upload(s), %d failed raw video(s), %d temp file(s) removed",
-                     expired, cleaned, tmp_removed)
-        return {"expired": expired, "failed_raw_deleted": cleaned, "tmp_removed": tmp_removed}
+        orphans = self._remove_orphans()
+        if expired or cleaned or tmp_removed or orphans:
+            log.info("sweep: %d expired upload(s), %d failed raw video(s), %d temp file(s), "
+                     "%d orphaned folder(s) removed", expired, cleaned, tmp_removed, orphans)
+        return {"expired": expired, "failed_raw_deleted": cleaned, "tmp_removed": tmp_removed,
+                "orphans_removed": orphans}
+
+    def _remove_orphans(self) -> int:
+        """Delete session folders that have no row in the database."""
+        found = []
+        now = time.time()
+        for top in ("sessions", "training"):
+            root = self.storage.root / top
+            for entry in root.iterdir() if root.is_dir() else ():
+                try:
+                    uuid.UUID(entry.name)  # only folders this server made
+                    if entry.is_dir() and now - entry.stat().st_mtime > ORPHAN_MIN_AGE_S:
+                        found.append((f"{top}/{entry.name}", entry.name))
+                except (ValueError, OSError):
+                    continue
+        if not found:
+            return 0
+        # Read the rows after listing the folders: anything created since is not in ``found``.
+        with self.Session() as db:
+            if db.scalar(select(User.id).limit(1)) is None:
+                # More likely a wrong DATABASE_URL than an empty server: do not wipe the storage.
+                log.warning("sweep: %d session folder(s) but no users in the database; left alone", len(found))
+                return 0
+            live = set(db.scalars(select(AnalysisSession.id)))
+        orphans = [key for key, sid in found if sid not in live]
+        for key in orphans:
+            self.storage.delete_prefix(key)
+        return len(orphans)
 
     # -- jobs --------------------------------------------------------------
 
