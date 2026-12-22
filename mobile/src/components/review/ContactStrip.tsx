@@ -63,9 +63,9 @@ export function ContactStrip({ frames, index, onSelect, disabled }: { frames: Fr
 }
 
 const styles = StyleSheet.create({
-  strip: { flexGrow: 0, backgroundColor: '#050608' },
+  strip: { flexGrow: 0, backgroundColor: colors.film },
   holes: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 3 },
-  hole: { width: 5, height: 4, borderRadius: 1, backgroundColor: '#5B6066' },
+  hole: { width: 5, height: 4, borderRadius: 1, backgroundColor: colors.border },
   frame: { height: 46, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   on: { borderWidth: 3, borderColor: colors.accent },
   num: { position: 'absolute', left: 4, bottom: 0, fontFamily: display.bold, fontSize: 17, lineHeight: 20, color: colors.text, textShadowColor: '#000', textShadowRadius: 4 },

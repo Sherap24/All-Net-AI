@@ -66,7 +66,7 @@ export function RecapHero({
   return (
     <View>
       {st.judged ? (
-        <Text testID="recap-pct" allowFontScaling={false} style={[styles.pct, { fontSize: size, lineHeight: size * 1.2, marginTop: -size * 0.24, marginLeft: -space.lg - size * 0.03, letterSpacing: -size * 0.02, marginBottom: -size * 0.12 }]}>
+        <Text testID="recap-pct" allowFontScaling={false} style={[styles.pct, { fontSize: size, lineHeight: size * 1.2, marginTop: -size * 0.19, marginLeft: -space.lg - size * 0.03, letterSpacing: -size * 0.02, marginBottom: -size * 0.12 }]}>
           {pct}
         </Text>
       ) : (
@@ -114,7 +114,7 @@ export function RecapHero({
 }
 
 const styles = StyleSheet.create({
-  pct: { fontFamily: display.heavy, color: colors.accent, includeFontPadding: false },
+  pct: { fontFamily: display.paint, color: colors.accent, includeFontPadding: false },
   line: { color: colors.text, fontSize: 20, fontWeight: '700' },
   party: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.lg },
   tape: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 44, flexWrap: 'nowrap' },

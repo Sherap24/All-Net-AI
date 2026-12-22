@@ -141,7 +141,7 @@ export default function Profile() {
           <View style={{ flex: 1 }}>
             <Text style={font.body}>Help improve the model</Text>
             <Text style={[font.small, { marginTop: 2 }]}>
-              Let All Net AI keep your videos and corrections to train the model. Off = your upload is deleted after analysis. A marked-up copy and shot clips stay until you delete the session.
+              Let Hoops keep your videos and corrections to train the model. Off = your upload is deleted after analysis. A marked-up copy and shot clips stay until you delete the session.
             </Text>
           </View>
           <Switch

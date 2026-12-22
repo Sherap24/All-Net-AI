@@ -1,4 +1,4 @@
-# All Net AI — mobile app (beta)
+# Hoops: mobile app (beta)
 
 Expo (SDK 58) + expo-router + TypeScript. Runs on iOS/Android (Expo Go or a dev build) and on the web.
 It talks to the FastAPI backend in `../server` using the contract in `../server/API.md`.

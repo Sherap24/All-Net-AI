@@ -8,7 +8,7 @@ module.exports = (config) =>
     for (const [name, value] of [
       ['android:enforceNavigationBarContrast', 'false'],
       ['android:windowLightNavigationBar', 'false'],
-      ['android:navigationBarColor', '#0B0D10'],
+      ['android:navigationBarColor', '#17397F'],
     ]) {
       c.modResults = AndroidConfig.Styles.assignStylesValue(c.modResults, { add: true, parent, name, value, targetApi: name.includes('enforce') ? '29' : '27' });
     }

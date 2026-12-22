@@ -6,6 +6,7 @@ import type { SessionDetail } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
 import { ActionDock } from '../../src/components/court/ActionDock';
 import { CourtToday } from '../../src/components/court/CourtToday';
+import { SkyStatusBar } from '../../src/components/court/SkyStatusBar';
 import { ErrorBanner, Loading, Screen } from '../../src/components/ui';
 import { fmtPct } from '../../src/lib/format';
 import { needsCall } from '../../src/lib/shots';
@@ -38,6 +39,7 @@ export default function SampleToday() {
   const next = pending[0];
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} testID="screen-sample-today">
+      <SkyStatusBar />
       <CourtToday
         attempts={st.attempts}
         goal={SAMPLE_GOAL}
@@ -49,7 +51,7 @@ export default function SampleToday() {
         }
         right={
           <Pressable testID="sample-exit" accessibilityRole="button" accessibilityLabel="Leave the sample" onPress={leave} style={styles.exit}>
-            <Ionicons name="close" size={26} color={colors.text} />
+            <Ionicons name="close" size={26} color={colors.onSky} />
           </Pressable>
         }
         summary={st.judged ? `${fmtPct(st.make_pct)} on ${st.judged} judged` : 'No shots judged yet.'}
@@ -70,7 +72,7 @@ export default function SampleToday() {
 }
 
 const styles = StyleSheet.create({
-  title: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  sub: { color: '#C9CCCB', fontSize: 13 },
+  title: { color: colors.onSky, fontSize: 16, fontWeight: '700' },
+  sub: { color: colors.onSky, fontSize: 13 },
   exit: { width: 48, height: 48, alignItems: 'flex-end', justifyContent: 'center' },
 });

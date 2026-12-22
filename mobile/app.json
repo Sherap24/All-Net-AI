@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "All Net AI",
+    "name": "Hoops",
     "slug": "all-net-ai",
     "version": "1.0.0",
     "orientation": "default",
@@ -17,7 +17,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0B0D10",
+        "backgroundColor": "#FF8F2E",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -39,11 +39,11 @@
       "favicon": "./assets/favicon.png",
       "output": "single",
       "bundler": "metro",
-      "name": "All Net AI",
-      "shortName": "All Net",
+      "name": "Hoops",
+      "shortName": "Hoops",
       "description": "Film your shooting sessions and get shot-by-shot analysis.",
-      "themeColor": "#0B0D10",
-      "backgroundColor": "#0B0D10",
+      "themeColor": "#17397F",
+      "backgroundColor": "#17397F",
       "display": "standalone",
       "lang": "en"
     },
@@ -62,7 +62,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0B0D10",
+          "backgroundColor": "#FF8F2E",
           "image": "./assets/splash-icon.png",
           "imageWidth": 144
         }
@@ -71,7 +71,7 @@
       "./plugins/withOptionalCamera"
     ],
     "scheme": "allnetai",
-    "backgroundColor": "#0B0D10",
+    "backgroundColor": "#17397F",
     "experiments": {
       "typedRoutes": false
     }

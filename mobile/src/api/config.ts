@@ -110,7 +110,7 @@ export async function checkHealth(origin: string, timeoutMs = 12000): Promise<{ 
       body = null;
     }
     if (res.ok && (body?.status === 'ok' || body?.ok === true)) return { ok: true };
-    return { ok: false, message: 'Something answered, but it is not an All Net AI server.' };
+    return { ok: false, message: 'Something answered, but it is not a Hoops server.' };
   } catch {
     return {
       ok: false,

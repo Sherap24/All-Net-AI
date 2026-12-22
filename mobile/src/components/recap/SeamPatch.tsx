@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import Svg, { Circle, G, Line, Path } from 'react-native-svg';
 import { colors } from '../../theme';
 
-const FELT = '#1D2733';
+const FELT = '#0F1F47';
 const THREAD = '#E9E4D6';
 
 /**
@@ -18,7 +18,7 @@ export function SeamPatch({ stitches, sewn, size = 132 }: { stitches: number; se
     <View accessible accessibilityRole="image" accessibilityLabel={sewn >= n ? 'Session patch, finished' : `Session patch, ${sewn} of ${n} stitches sewn`} testID="recap-patch">
       <Svg width={size} height={size} viewBox="-70 -70 140 140">
         <Circle r={62} fill={FELT} />
-        <Circle r={62} fill="none" stroke="#111820" strokeWidth={2} />
+        <Circle r={62} fill="none" stroke="#0A1330" strokeWidth={2} />
         <Circle r={47} fill="#B9602A" />
         <G stroke="#3A1B0B" strokeWidth={6} fill="none">
           <Path d="M-47 0H47M0 -47V47M-33 -33Q-6 0 -33 33M33 -33Q6 0 33 33" />
@@ -30,7 +30,7 @@ export function SeamPatch({ stitches, sewn, size = 132 }: { stitches: number; se
         {Array.from({ length: shown }, (_, i) => {
           const a = (i / shown) * 360;
           const on = i < done;
-          return <Line key={i} x1={0} y1={-65} x2={2.5} y2={-54} transform={`rotate(${a})`} stroke={on ? colors.accent : '#6B7480'} strokeOpacity={on ? 1 : 0.55} strokeWidth={on ? Math.max(2.5, 4.5 - shown / 20) : 1.5} strokeLinecap="round" />;
+          return <Line key={i} x1={0} y1={-65} x2={2.5} y2={-54} transform={`rotate(${a})`} stroke={on ? colors.accent : '#8FA3CC'} strokeOpacity={on ? 1 : 0.55} strokeWidth={on ? Math.max(2.5, 4.5 - shown / 20) : 1.5} strokeLinecap="round" />;
         })}
       </Svg>
     </View>

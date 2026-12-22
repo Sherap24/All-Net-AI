@@ -12,7 +12,7 @@ import { colors, display, font, radius, space } from '../../src/theme';
 
 const DOW = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
-/** Month at a glance: brighter days had more shots, full volt means the daily goal was hit. */
+/** Month at a glance: brighter days had more shots, full yellow means the daily goal was hit. */
 function MonthCalendar({ sessions, goal }: { sessions: SessionSummary[]; goal: number }) {
   const now = new Date();
   const byDay = totalsByDay(sessions);
@@ -33,7 +33,7 @@ function MonthCalendar({ sessions, goal }: { sessions: SessionSummary[]; goal: n
           const k = dayKey(d);
           const shots = byDay.get(k)?.attempts ?? 0;
           const level = shots === 0 ? 0 : shots >= goal ? 3 : shots >= goal / 2 ? 2 : 1;
-          const bg = [colors.surfaceAlt, '#4A5A1A', '#8FB02A', colors.accent][level];
+          const bg = [colors.surfaceAlt, colors.accentLow, colors.accentMid, colors.accent][level];
           const fg = level >= 2 ? colors.onAccent : d > now ? colors.textFaint : colors.text;
           return (
             <View key={k} style={styles.cell} accessible accessibilityLabel={`${d.toDateString()}: ${shots} shots`}>

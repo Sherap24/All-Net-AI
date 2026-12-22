@@ -1,4 +1,8 @@
-import { BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold, useFonts } from '@expo-google-fonts/barlow-condensed';
+import { BigShoulders_800ExtraBold } from '@expo-google-fonts/big-shoulders/800ExtraBold';
+import { BigShoulders_900Black } from '@expo-google-fonts/big-shoulders/900Black';
+import { BigShouldersStencil_900Black } from '@expo-google-fonts/big-shoulders-stencil/900Black';
+import { SedgwickAveDisplay_400Regular } from '@expo-google-fonts/sedgwick-ave-display/400Regular';
+import { useFonts } from 'expo-font';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
@@ -29,7 +33,7 @@ const stackScreenOptions = {
 function RootNavigator() {
   const { ready, token } = useAuth();
   // If the display font fails to load, fall back to the system font rather than block the app.
-  const [fontsLoaded, fontError] = useFonts({ BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold });
+  const [fontsLoaded, fontError] = useFonts({ BigShoulders_800ExtraBold, BigShoulders_900Black, BigShouldersStencil_900Black, SedgwickAveDisplay_400Regular });
   if (!ready || (!fontsLoaded && !fontError)) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }} testID="boot">

@@ -1,4 +1,6 @@
-# Basketball All Net AI
+# Hoops (All Net AI)
+
+The app is called **Hoops**. The repository, the server and the package id still use the earlier name, All Net AI.
 
 Film a shooting session on your phone, confirm where the rim is, and get the session back shot by shot: each detected attempt with a review clip, 2D form measurements (elbow and knee angle, release height, follow-through, drift) and a call of **made**, **missed** or **uncertain**. You can correct any call, and the session stats update.
 
