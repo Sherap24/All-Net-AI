@@ -1,21 +1,22 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, Text, View } from 'react-native';
 import { api, track } from '../../../src/api/client';
 import { resolveMediaUrl } from '../../../src/api/config';
 import type { CorrectionLabel, SessionDetail, Shot } from '../../../src/api/types';
 import { sessionTitle } from '../../../src/components/SessionCard';
+import { RecapHero } from '../../../src/components/recap/RecapHero';
 import { ShotReviewSheet } from '../../../src/components/ShotReviewSheet';
 import { ShotRow } from '../../../src/components/ShotRow';
 import { Segmented } from '../../../src/components/Segmented';
-import { Button, Card, Chip, ErrorBanner, Field, Loading, LockedCard, Screen, SectionTitle, Stat } from '../../../src/components/ui';
+import { Button, Card, Chip, ErrorBanner, Field, Loading, LockedCard, Screen, SectionTitle } from '../../../src/components/ui';
 import { VideoClip } from '../../../src/components/VideoClip';
 import { confirmAsync, shareText } from '../../../src/lib/dialogs';
 import { fmtDateTime, fmtDuration, fmtPct, parseTimeInput } from '../../../src/lib/format';
 import { needsCall } from '../../../src/lib/shots';
 import { useOnFocus } from '../../../src/lib/useOnFocus';
-import { colors, display, font, radius, space } from '../../../src/theme';
+import { colors, font, space } from '../../../src/theme';
 
 const CAMERA_LABEL: Record<string, string> = { side: 'Side view', behind: 'Behind', baseline: 'Baseline', front: 'Front', other: 'Other angle' };
 
@@ -32,8 +33,16 @@ function shareSummary(s: SessionDetail) {
   return lines.join('\n');
 }
 
+/** Says plainly which calls are the player's and which are the app's guesses. */
+function callsLine(s: SessionDetail) {
+  const yours = s.shots.filter((x) => x.correction === 'made' || x.correction === 'missed').length;
+  const app = s.shots.filter((x) => !x.correction && x.outcome !== 'uncertain').length;
+  const parts = [yours ? `You called ${yours}.` : '', app ? `The app estimated ${app}, which can be wrong. Tap a shot to change it.` : ''].filter(Boolean);
+  return parts.join(' ') || 'Uncertain shots are never counted as misses.';
+}
+
 export default function SessionDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, done } = useLocalSearchParams<{ id: string; done?: string }>();
   const [s, setS] = useState<SessionDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -174,36 +183,25 @@ export default function SessionDetailScreen() {
       ) : null}
 
       {st ? (
-        <View testID="session-stats" style={{ marginTop: space.lg }}>
-          <Text style={styles.hero} testID="session-make-pct">{fmtPct(st.make_pct)}</Text>
-          <Text style={[font.body, { color: colors.textMuted, marginTop: 6 }]}>
-            {st.made} made · {st.missed} missed · {st.attempts} shots{st.uncertain ? ` · ${st.uncertain} uncertain` : ''}
-          </Text>
-          <View style={{ flexDirection: 'row', marginTop: space.lg, gap: space.sm }}>
-            <Card style={styles.tile}><Stat label="Shots" value={String(st.attempts)} testID="stat-attempts" /></Card>
-            <Card style={styles.tile}><Stat label="Made" value={String(st.made)} color={colors.made} testID="stat-made" /></Card>
-            <Card style={styles.tile}><Stat label="Missed" value={String(st.missed)} color={colors.missed} testID="stat-missed" /></Card>
-            <Card style={styles.tile}><Stat label="Uncertain" value={String(st.uncertain)} color={colors.uncertain} testID="stat-uncertain" /></Card>
-          </View>
+        <View testID="session-stats" style={{ marginTop: space.sm }}>
+          <RecapHero
+            shots={s.shots}
+            stats={st}
+            celebrate={done === '1' && toCall === 0}
+            origin={callsLine(s)}
+            primary={
+              toCall > 0
+                ? { testID: 'session-review-cta', title: `Review ${toCall} ${toCall === 1 ? 'shot' : 'shots'}`, onPress: () => router.push(`/session/${s.id}/review`) }
+                : { testID: 'session-again', title: 'Start another workout', onPress: () => router.push('/new') }
+            }
+            secondary={toCall > 0 ? { testID: 'session-again', title: 'Start another workout', onPress: () => router.push('/new') } : undefined}
+          />
           {!s.hoop_confirmed ? (
             <Text style={[font.small, { marginTop: space.md, color: colors.warn }]}>
-              The hoop was skipped for this session, so shots stay uncertain. Call them yourself below.
+              The hoop was skipped for this session, so every shot is left for you to call.
             </Text>
           ) : null}
-          {st.corrected ? <Text style={[font.tiny, { marginTop: space.sm }]}>Includes {st.corrected} of your calls. Make % counts judged shots only.</Text> : null}
         </View>
-      ) : null}
-
-      {toCall > 0 ? (
-        <Pressable
-          testID="session-review-cta"
-          accessibilityRole="button"
-          onPress={() => router.push(`/session/${s.id}/review`)}
-          style={({ pressed }) => [styles.reviewCta, pressed && { opacity: 0.85 }]}
-        >
-          <Text style={styles.reviewText}>{toCall} {toCall === 1 ? 'shot needs' : 'shots need'} your call</Text>
-          <Ionicons name="chevron-forward" size={20} color={colors.accent} />
-        </Pressable>
       ) : null}
 
       <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.lg }}>
@@ -289,20 +287,3 @@ export default function SessionDetailScreen() {
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  hero: { fontFamily: display.heavy, fontSize: 112, lineHeight: 104, color: colors.accent, paddingTop: 8 },
-  tile: { flex: 1, padding: space.md },
-  reviewCta: {
-    marginTop: space.lg,
-    minHeight: 56,
-    borderRadius: radius.lg,
-    borderWidth: 1.5,
-    borderColor: colors.accent,
-    paddingHorizontal: space.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  reviewText: { color: colors.accent, fontSize: 15, fontWeight: '700' },
-});

@@ -163,7 +163,8 @@ export const api = {
   updateMe: (b: { display_name?: string; consent_training?: boolean }) => request<User>('PATCH', '/me', b),
   deleteMe: () => request<void>('DELETE', '/me'),
   plans: () => request<PlansResponse>('GET', '/meta/plans', undefined, { auth: false }),
-  summary: () => request<MeSummary>('GET', '/me/summary'),
+  /** The time zone decides which day a workout belongs to, so late sessions count for the right streak day. */
+  summary: () => request<MeSummary>('GET', `/me/summary?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')}`),
 
   sessions: () => request<{ sessions: SessionSummary[] }>('GET', '/sessions'),
   /** Same quota / busy checks as the upload, without sending the video. Throws ApiError (409/413/429/503). */

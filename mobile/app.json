@@ -55,7 +55,8 @@
           "cameraPermission": "Record your shooting sessions for analysis.",
           "microphonePermission": "Video recordings include audio."
         }
-      ]
+      ],
+      "./plugins/withDarkNavigationBar"
     ],
     "scheme": "allnetai",
     "backgroundColor": "#0B0D10",

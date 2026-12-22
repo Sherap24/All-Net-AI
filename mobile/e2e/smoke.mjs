@@ -256,7 +256,7 @@ async function main() {
   // Daily goal: pick 100 and check Today picks it up (stored on the device, not the server).
   await page.click(tid('profile-goal-picker-100'));
   await page.click(tid('tab-home'));
-  await page.waitForSelector(`${tid('home-goal')} >> text=/100 shots|Goal done/i`);
+  await page.waitForSelector(`${tid('home-goal')} >> text=/of 100/i`);
   await page.waitForSelector(`${tid('home-week-count')} >> text=/of 7 days/`);
 
   console.log('14. desktop width');

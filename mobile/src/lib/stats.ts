@@ -37,3 +37,25 @@ export function computeStats(shots: Judgeable[]): SessionStats & { pending: numb
     pending: shots.filter(isPending).length,
   };
 }
+
+/**
+ * Totals for a session from its shot list, plus shots the player reported that the app never
+ * detected. Those are only in the server's totals, so they are carried over from `server` as the
+ * difference to what the shot list said when it was loaded.
+ */
+export function sessionStats(shots: Judgeable[], server: SessionStats | null, loaded: Judgeable[] = shots) {
+  const now = computeStats(shots);
+  if (!server) return now;
+  const then = computeStats(loaded);
+  const made = now.made + Math.max(0, server.made - then.made);
+  const missed = now.missed + Math.max(0, server.missed - then.missed);
+  const judged = made + missed;
+  return {
+    ...now,
+    attempts: now.attempts + Math.max(0, server.attempts - then.attempts),
+    made,
+    missed,
+    judged,
+    make_pct: judged ? (100 * made) / judged : null,
+  };
+}

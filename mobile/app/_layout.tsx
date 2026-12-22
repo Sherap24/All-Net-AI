@@ -45,11 +45,13 @@ function RootNavigator() {
         <Stack.Screen name="session/[id]/index" options={{ title: 'Session' }} />
         <Stack.Screen name="session/[id]/hoop" options={{ title: 'Confirm the hoop' }} />
         <Stack.Screen name="session/[id]/processing" options={{ title: 'Analyzing', headerBackVisible: true }} />
-        <Stack.Screen name="session/[id]/review" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="session/[id]/review" options={{ headerShown: false }} />
       </Stack.Protected>
       <Stack.Protected guard={!authed}>
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       </Stack.Protected>
+      <Stack.Screen name="sample" options={{ headerShown: false }} />
+      <Stack.Screen name="server" options={{ title: 'Server' }} />
       <Stack.Screen name="privacy" options={{ title: 'Privacy & beta terms', presentation: 'modal' }} />
     </Stack>
   );

@@ -43,7 +43,20 @@ export default function Profile() {
     api.plans().then(setPlans).catch(() => setPlans(null));
   }, []);
 
-  if (!user) return <Screen testID="screen-profile">{null}</Screen>;
+  if (!user) {
+    return (
+      <Screen testID="screen-profile">
+        <Text style={font.h1}>You're offline</Text>
+        <Text style={[font.body, { color: colors.textMuted, marginTop: space.sm, marginBottom: space.xl }]}>
+          Your profile loads once this phone can reach the server.
+        </Text>
+        <View style={{ gap: space.md }}>
+          <Button testID="profile-server" title="Server" variant="secondary" onPress={() => router.push('/server')} />
+          <Button testID="profile-logout" title="Log out" icon="log-out-outline" variant="secondary" onPress={() => void logout()} />
+        </View>
+      </Screen>
+    );
+  }
 
   const planName = user.plan === 'pro' ? 'Pro' : 'Free';
   const src = SOURCE_LABEL[user.plan_source] || '';
@@ -109,7 +122,7 @@ export default function Profile() {
       <SectionTitle>Daily goal</SectionTitle>
       <Card testID="profile-goal">
         <Text style={[font.small, { marginBottom: space.md }]}>
-          Shots to take each day to keep your streak. Pick one you can hit on a busy day; you can raise it later.
+          How many shots you want to take in a day. Pick one you can hit on a busy day. Any workout keeps your streak.
         </Text>
         <Segmented
           label="Shots per day"
@@ -175,6 +188,8 @@ export default function Profile() {
 
       <SectionTitle>Account</SectionTitle>
       <View style={{ gap: space.md }}>
+        <Button testID="profile-sample" title="Open the sample workout" variant="secondary" onPress={() => router.push('/sample')} />
+        <Button testID="profile-server" title="Server" variant="secondary" onPress={() => router.push('/server')} />
         <Button testID="profile-logout" title="Log out" icon="log-out-outline" variant="secondary" onPress={onLogout} />
         <Button testID="profile-delete" title="Delete account" icon="trash-outline" variant="danger" onPress={onDelete} loading={deleting} />
       </View>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { computeStats, type Judgeable } from '../src/lib/stats.ts';
+import { computeStats, sessionStats, type Judgeable } from '../src/lib/stats.ts';
 import { parseCalls, withCall, type SampleCalls } from '../src/sample/corrections.ts';
 
 const sampleShots = JSON.parse(readFileSync(new URL('../src/sample/shots.json', import.meta.url), 'utf8')).shots as Array<{
@@ -70,3 +70,10 @@ for (const [name, shots, expected] of cases) {
     assert.deepEqual([s.attempts, s.judged, s.make_pct, s.pending], expected);
   });
 }
+
+test('shots the player reported stay in the totals while reviewing', () => {
+  const loaded: Judgeable[] = [{ outcome: 'made', correction: null }, { outcome: 'uncertain', correction: null }];
+  const server = { ...computeStats(loaded), attempts: 3, made: 2, judged: 2 };
+  const s = sessionStats([loaded[0], { outcome: 'uncertain', correction: 'missed' }], server, loaded);
+  assert.deepEqual([s.attempts, s.made, s.missed, s.judged, s.pending], [3, 2, 1, 3, 0]);
+});
