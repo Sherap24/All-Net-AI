@@ -67,7 +67,7 @@ export function RecapHero({
   return (
     <View>
       {st.judged ? (
-        <PaintNumber testID="recap-pct" style={[styles.pct, { fontSize: size, lineHeight: size * 1.2, marginTop: -size * 0.19, marginLeft: -space.lg - size * 0.03, letterSpacing: -size * 0.02, marginBottom: -size * 0.12 }]}>
+        <PaintNumber testID="recap-pct" style={[styles.pct, { fontSize: size, lineHeight: size * 1.2, marginTop: -size * 0.19, marginLeft: -space.lg + 8 * s - size * 0.035, letterSpacing: -size * 0.02, marginBottom: -size * 0.12 }]}>
           {pct}
         </PaintNumber>
       ) : (

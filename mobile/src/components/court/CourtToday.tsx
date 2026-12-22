@@ -10,6 +10,11 @@ const COURT = require('../../../assets/court/park.jpg');
 // Measured on the picture: the rim's position, and where the painted floor turns plain.
 const RIM = { x: 0.787, y: 0.507 };
 const POOL_END = 0.9;
+// Advance widths of the stencil digits 0 to 9, in font sizes. The 4 is the solid one PaintNumber swaps in.
+const DIGIT_WIDTH = [0.525, 0.289, 0.505, 0.509, 0.533, 0.526, 0.517, 0.489, 0.519, 0.517];
+const TIGHT = 0.018;
+/** Where the first digit's paint starts, on a 390 wide screen. */
+const INK_LEFT = 12;
 
 /** Ball that has travelled `value` of the way to the rim, with its painted trail. */
 function Arc({ width, imageTop, imageHeight, value }: { width: number; imageTop: number; imageHeight: number; value: number }) {
@@ -116,11 +121,9 @@ export function CourtToday({
   const headerBottom = insets.top + headerH;
   // Digits fill the space between the header and the top of the arc.
   const room = rimY - 76 * s - headerBottom;
-  // The solid 4 (see PaintNumber) is wider than the stencil digits and has no empty edge on its left.
-  const fours = digits.split('4').length - 1;
-  const lead = digits[0] === '4' ? 0 : -0.055;
-  const across = digits.length * 0.475 + fours * 0.03 + lead + 0.055;
-  const byWidth = Math.min({ 1: 330, 2: 270, 3: 186 }[digits.length] ?? 140, digits.length > 2 ? 265 / across : 999);
+  // Width of the number in font sizes, so the last digit never runs into "of 50" and the first is never cut off.
+  const across = [...digits].reduce((w, d) => w + DIGIT_WIDTH[Number(d)] - TIGHT, 0);
+  const byWidth = Math.min(330, (goal > 99 ? 250 : 270) / across);
   // The stencil digits are 0.81 of the font size high and start 0.235 below the top of their line.
   const size = Math.max(104, Math.min(byWidth * s, room / 0.93));
   const numeralTop = headerBottom + Math.max(0, (room - size * 0.81) / 2) - size * 0.235;
@@ -132,10 +135,10 @@ export function CourtToday({
       <View style={{ position: 'absolute', width, top: imageTop + imageHeight - 1, bottom: 0, backgroundColor: colors.bg }} />
       <Image source={COURT} style={{ position: 'absolute', width, height: imageHeight, top: imageTop }} accessible={false} />
       <View testID={goalTestID} accessible accessibilityLabel={`${attempts} of ${goal} shots today`} style={StyleSheet.absoluteFill} pointerEvents="none">
-        <PaintNumber testID="today-attempts" style={[styles.numeral, { fontSize: size, lineHeight: size * 1.2, top: numeralTop, left: lead * size, letterSpacing: -size * 0.018 }]}>
+        <PaintNumber testID="today-attempts" style={[styles.numeral, { fontSize: size, lineHeight: size * 1.2, top: numeralTop, left: INK_LEFT * s - 0.03 * size, letterSpacing: -size * TIGHT }]}>
           {digits}
         </PaintNumber>
-        <Text allowFontScaling={false} style={[styles.of, { fontSize: 40 * s, lineHeight: 48 * s, left: across * size + 8 * s, top: numeralTop + size * 1.045 - 42 * s }]}>of {goal}</Text>
+        <Text allowFontScaling={false} style={[styles.of, { fontSize: 40 * s, lineHeight: 48 * s, left: INK_LEFT * s + (across - 0.03) * size + 10 * s, top: numeralTop + size * 1.045 - 42 * s }]}>of {goal}</Text>
       </View>
       <Arc width={width} imageTop={imageTop} imageHeight={imageHeight} value={goalFraction(attempts, goal)} />
       <View style={[styles.header, { top: insets.top + 4, left: insets.left, right: wide ? win.width - width : insets.right }]}>
