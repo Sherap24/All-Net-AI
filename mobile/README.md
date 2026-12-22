@@ -11,14 +11,19 @@ app/                    expo-router routes
   (auth)/               welcome, signup, login
   (tabs)/               index (Today: streak, week, daily goal, sessions), trends (Progress), new (record), profile (You)
   session/[id]/         hoop (confirm hoop), processing, index (session detail + shot review), review (quick Make/Miss review)
+  sample/               offline sample workout: Today, film review, recap (no account, no server)
+  server.tsx            choose the server this phone talks to (https only in a release build)
   privacy.tsx           privacy & beta terms
 src/api/                typed client (types.ts mirrors API.md), upload with progress, media URL resolving
 src/auth/               auth context, token storage (SecureStore on native, localStorage on web)
-src/components/         UI kit, session card, shot row/review sheet, hoop editor, line chart, Bounce mascot
+src/sample/             the sample's shots, clips and calls, kept only on this phone
+src/components/         UI kit, court/ (Today), review/ (film review), recap/, capture/, session card, shot row/review sheet, hoop editor, line chart, Bounce mascot
 src/lib/                formatting, dialogs/share, video picking, polling hooks, day/streak helpers
 scripts/mock-api.mjs    dependency-free mock of the API for UI work
 scripts/serve-dist.mjs  static server with SPA fallback for the web export
 e2e/smoke.mjs           Playwright smoke test of the full flow
+e2e/android/            walk through the installed Android app (adb + Maestro)
+tests/                  unit tests for the arithmetic and storage rules (Node, no device)
 ```
 
 ## Setup
@@ -70,6 +75,7 @@ The mock keeps everything in memory, makes the preview ready after ~1.5 s and fi
 
 ```bash
 npx tsc --noEmit
+npm test
 npx expo export -p web
 # Smoke test (Playwright must be available to Node; it is not a dependency of this package):
 node scripts/mock-api.mjs &
@@ -81,7 +87,24 @@ Screenshots go to `/tmp/mobile-shots` (`SHOTS_DIR`). Against the real backend, b
 `EXPO_PUBLIC_API_URL` pointing at it, pass a real clip with `VIDEO=/path/to/session.mp4`, and raise
 `ANALYZE_TIMEOUT_MS` (e.g. `600000`).
 
-## Building for TestFlight / Play internal testing (later, with EAS)
+## Android release
+
+`.github/workflows/android.yml` builds an APK and an AAB on every push, without a paid build service. It then
+installs the APK on an emulator with the network off and walks through the sample workout. Run it by hand with the
+`api_url` input to build in a server address. The files are attached to a draft release named `ci-android-<run id>`
+and signed with the public debug key, so they are for testing only.
+
+To make the files for people, sign them on a private machine:
+
+```bash
+scripts/android/fetch.sh /tmp/ci            # newest CI build; check the commit it prints
+scripts/android/sign.sh /tmp/ci <output>    # key folder: ALLNET_SIGNING_DIR
+```
+
+Never commit the key folder. Raise `android.versionCode` in `app.json` for every Play upload. A copy installed by
+hand must be uninstalled before installing from Play, because Play signs with its own key.
+
+## Building for TestFlight (later, with EAS)
 
 ```bash
 npm install -g eas-cli        # or prefix commands with npx eas-cli@latest
@@ -90,8 +113,6 @@ eas build:configure           # creates eas.json
 # set EXPO_PUBLIC_API_URL for each profile in eas.json ("env": {...}) to the deployed HTTPS API
 eas build --platform ios --profile production
 eas submit --platform ios     # uploads to App Store Connect -> TestFlight
-eas build --platform android --profile production
-eas submit --platform android # Play Console internal testing track
 eas update --branch production --message "..."   # over-the-air JS updates
 ```
 

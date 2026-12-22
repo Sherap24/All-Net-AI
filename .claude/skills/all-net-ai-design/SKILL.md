@@ -10,7 +10,10 @@ Design for a teenager or adult shooting alone in a gym, phone propped on a bag.
 
 ## Look
 
-- Dark court: background `colors.bg`, cards `colors.surface`, no borders on cards.
+- Night court ("After Hours"): one lit court in the dark. Today, Welcome and film review sit on it full screen (`src/components/court/`, `src/components/review/`). The rest is `colors.bg` with `colors.surface` cards, no borders on cards.
+- Today is one cropped number and one painted arc that carries the ball toward the rim as attempts near the goal. The arc measures progress, never accuracy.
+- Film review uses the centre circle as the control: Miss, Make, Skip in one thumb's reach, with a contact strip of the waiting shots above it (`CallPad`, `ContactStrip`).
+- The recap opens on the judged percentage, always with its denominator and what is still pending.
 - One loud accent, volt `colors.accent`, for the main action and the numbers that matter (make %, today's progress). Text on volt is `colors.onAccent`.
 - Amber `colors.streak` is only for streaks.
 - Green and red (`made`, `missed`) are only for shot outcomes, never decoration.
@@ -19,7 +22,7 @@ Design for a teenager or adult shooting alone in a gym, phone propped on a bag.
 
 ## Product rules
 
-1. Lead with one big number. A session opens on its make % in huge volt type.
+1. Lead with one big number: attempts on Today, make % on a session, in volt.
 2. The daily goal counts shots taken, not makes, while make detection is in beta. A player must never lose a streak because the model missed a make. Players pick 30, 50 or 100 shots on the You tab (stored on the device, `src/lib/prefs.ts`); never let any other value through.
 3. Uncertain shots are a quick game, not an error list. Send players to the quick review (`app/session/[id]/review.tsx`): one shot, Make or Miss, next.
 4. Be honest about beta numbers: make % counts judged shots only, and say so near the chart.
@@ -36,8 +39,9 @@ Design for a teenager or adult shooting alone in a gym, phone propped on a bag.
 ## Before you ship a screen
 
 - Keep every `testID` that `mobile/e2e/smoke.mjs` uses, and run the smoke test against the mock API (see `mobile/README.md`).
-- Touch targets at least 44 px; text contrast 4.5:1 (3:1 for display type 24 px and up).
-- Check it at 390 px wide and on desktop width.
-- Run `npm run typecheck`.
+- Touch targets at least 48 dp; text contrast 4.5:1 (3:1 for display type 24 px and up).
+- Check it at 360x640, 390x844 and 844x390 (sideways), with text at 130%, and on desktop width.
+- Run `npm run typecheck` and `npm test`.
+- The sample workout (`src/sample/`) must stay offline, labelled as simulated, and out of the API, history, streak and analytics.
 
 Also read `../frontend-design/SKILL.md` for general craft (typography, restraint, copy).
