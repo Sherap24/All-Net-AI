@@ -23,7 +23,7 @@ export function Recorder({ onDone, onClose }: { onDone: (id: string) => void; on
     return (
       <Screen testID="film-permission">
         <Text style={font.h1}>Use the camera</Text>
-        <Text style={[font.body, { color: colors.textMuted, lineHeight: 22, marginVertical: space.lg }]}>Hoops needs the camera to film your shots. It records no sound, and the video stays on this phone.</Text>
+        <Text style={[font.body, { color: colors.textMuted, lineHeight: 22, marginVertical: space.lg }]}>Airball needs the camera to film your shots. It records no sound, and the video stays on this phone.</Text>
         {canRequestPermission ? (
           <Button testID="film-allow" title="Continue" onPress={() => void requestPermission()} />
         ) : (
