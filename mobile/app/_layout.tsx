@@ -52,6 +52,7 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       </Stack.Protected>
       <Stack.Screen name="sample" options={{ headerShown: false }} />
+      <Stack.Screen name="film" options={{ headerShown: false }} />
       <Stack.Screen name="server" options={{ title: 'Server' }} />
       <Stack.Screen name="privacy" options={{ title: 'Privacy & beta terms', presentation: 'modal' }} />
     </Stack>

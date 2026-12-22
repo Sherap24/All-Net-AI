@@ -12,16 +12,19 @@ app/                    expo-router routes
   (tabs)/               index (Today: streak, week, daily goal, sessions), trends (Progress), new (record), profile (You)
   session/[id]/         hoop (confirm hoop), processing, index (session detail + shot review), review (quick Make/Miss review)
   sample/               offline sample workout: Today, film review, recap (no account, no server)
+  film/                 "Your shots": film or choose a video, mark the rim, slow motion, close-up (no account, no server)
   server.tsx            choose the server this phone talks to (https only in a release build)
   privacy.tsx           privacy & beta terms
 src/api/                typed client (types.ts mirrors API.md), upload with progress, media URL resolving
 src/auth/               auth context, token storage (SecureStore on native, localStorage on web)
 src/sample/             the sample's shots, clips and calls, kept only on this phone
+src/film/               the player's own videos: rules (model.ts) and private storage on the phone (store.ts)
 src/components/         UI kit, court/ (Today), review/ (film review), recap/, capture/, session card, shot row/review sheet, hoop editor, line chart, Bounce mascot
 src/lib/                formatting, dialogs/share, video picking, polling hooks, day/streak helpers
 scripts/mock-api.mjs    dependency-free mock of the API for UI work
 scripts/serve-dist.mjs  static server with SPA fallback for the web export
 e2e/smoke.mjs           Playwright smoke test of the full flow
+e2e/film.mjs            Playwright walk through "Your shots" with a real video
 e2e/android/            walk through the installed Android app (adb + Maestro)
 tests/                  unit tests for the arithmetic and storage rules (Node, no device)
 ```
@@ -120,6 +123,8 @@ Bundle ids are set in `app.json` (`ai.allnet.app`); change them before the first
 
 ## Notes
 
-- Recording uses the system camera via `expo-image-picker` (no in-app camera UI yet).
+- "Your shots" (`app/film`) films with `react-native-vision-camera` at 1080p, asking for 60 frames a second, without sound.
+  Slow motion only changes the playback speed, so it shows the frames the camera caught and no invented ones.
+- Recording for upload still uses the system camera via `expo-image-picker`.
 - Uploads use `XMLHttpRequest` for progress; native sends `{uri, name, type}`, web sends the picked `File`.
 - Analytics go only to the API's `POST /events` (fire-and-forget).

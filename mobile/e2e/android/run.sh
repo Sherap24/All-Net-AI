@@ -118,6 +118,43 @@ start
 flow pending-11
 shot 11-resumed
 
+step "Record a video, mark the rim, slow it down, mark a make"
+adb push "$(dirname "$0")/../../assets/sample/shot-04.mp4" /sdcard/Movies/clip.mp4
+adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null
+adb shell am force-stop "$PKG"
+start
+flow film-open
+shot 20-film-home
+flow film-record-start
+sleep 6
+shot 21-film-recording
+flow film-record-stop
+sleep 2
+shot 22-film-rim
+flow film-rim
+shot 23-film-close-up
+flow film-watch
+shot 24-film-marked
+flow film-back
+shot 25-film-list
+
+step "The video and its mark survive a force stop"
+adb shell am force-stop "$PKG"
+start
+flow film-open
+flow film-kept
+
+step "Choose a video from the gallery"
+flow film-pick
+sleep 2
+shot 26-film-picked
+flow film-rim
+shot 27-film-picked-close-up
+flow film-back
+check_logs
+adb shell am force-stop "$PKG"
+start
+
 step "Large text"
 adb shell settings put system font_scale 1.3
 sleep 4

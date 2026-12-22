@@ -32,7 +32,7 @@ export default function Welcome() {
   const height = wide ? Math.max(win.height, 390) : Math.max(win.height, 620);
   const size = wide ? 92 : width * 0.32;
   const trySample = { testID: 'welcome-sample', title: started ? (left ? `Sample workout, ${left} left` : 'Open the sample workout') : 'Try a sample workout', onPress: () => router.push('/sample') };
-  const signup = { testID: 'welcome-signup', title: online ? 'Create account' : 'Record your own workout', onPress: () => router.push('/signup') };
+  const signup = { testID: 'welcome-signup', title: online ? 'Create account' : 'Record your own workout', onPress: () => router.push(online ? '/signup' : '/film') };
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ alignItems: 'center' }} testID="screen-welcome">

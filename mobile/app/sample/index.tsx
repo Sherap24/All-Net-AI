@@ -62,7 +62,7 @@ export default function SampleToday() {
               ? { testID: 'sample-review', title: `Review ${pending.length} ${pending.length === 1 ? 'shot' : 'shots'}`, onPress: () => router.navigate('/sample/review') }
               : { testID: 'sample-recap', title: 'See the recap', onPress: () => router.navigate('/sample/recap') }
           }
-          secondary={{ testID: 'sample-own', title: 'Record your own workout', onPress: () => router.push(token ? '/new' : '/signup') }}
+          secondary={{ testID: 'sample-own', title: 'Record your own workout', onPress: () => router.push(token ? '/new' : '/film') }}
         />
       </CourtToday>
     </ScrollView>
