@@ -19,7 +19,8 @@ function ShotTape({ shots }: { shots: Shot[] }) {
   };
   return (
     <View accessible accessibilityLabel="Your shots in the order you took them" testID="recap-tape">
-      <View style={styles.tape}>
+      {/* Long workouts have no room for gaps: the marks need the width. */}
+      <View style={[styles.tape, real.length > 50 && { gap: real.length > 90 ? 0 : 1 }]}>
         {real.map((s) => (
           <View key={s.shot_id} style={[styles.tick, mark[s.final_outcome]]} />
         ))}

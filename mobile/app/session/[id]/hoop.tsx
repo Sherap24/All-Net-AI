@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useNavigation, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { ApiError, api, track } from '../../../src/api/client';
@@ -12,6 +12,7 @@ import { usePolling } from '../../../src/lib/usePolling';
 import { colors, font, space } from '../../../src/theme';
 
 export default function HoopConfirm() {
+  const navigation = useNavigation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [box, setBox] = useState<HoopBox | null>(null);
@@ -79,7 +80,7 @@ export default function HoopConfirm() {
     try {
       await api.analyze(id, hoop);
       track(hoop ? 'preview_confirmed' : 'preview_skipped', { session_id: id, edited: hoop ? edited : undefined, had_proposal: !!preview?.proposed_hoop });
-      router.replace(`/session/${id}/processing`);
+      if (navigation.isFocused()) router.replace(`/session/${id}/processing`);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -94,8 +95,8 @@ export default function HoopConfirm() {
           <Text style={font.h2}>This video can't be analyzed</Text>
           <Text style={[font.body, { color: colors.textMuted, marginTop: space.sm }]}>{failure}</Text>
         </Card>
-        <Button testID="hoop-record-again" title="Film another" onPress={() => router.replace('/new')} style={{ marginTop: space.xl }} />
-        <Button testID="hoop-back-home" title="Back to sessions" variant="secondary" onPress={() => router.replace('/')} style={{ marginTop: space.md }} />
+        <Button testID="hoop-record-again" title="Film another" onPress={() => router.dismissTo('/new')} style={{ marginTop: space.xl }} />
+        <Button testID="hoop-back-home" title="Back to sessions" variant="secondary" onPress={() => router.dismissTo('/')} style={{ marginTop: space.md }} />
       </Screen>
     );
   }

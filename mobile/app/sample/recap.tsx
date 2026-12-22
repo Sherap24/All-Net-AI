@@ -62,7 +62,7 @@ export default function SampleRecap() {
         shots={s.shots}
         celebrate={done === '1' && pending === 0}
         origin={`Simulated session. 20 calls came with it, and you made ${yours}. Nothing here counts toward your own stats or streak.`}
-        primary={pending ? { testID: 'recap-review', title: `Review ${pending} ${pending === 1 ? 'shot' : 'shots'}`, onPress: () => router.push('/sample/review') } : own}
+        primary={pending ? { testID: 'recap-review', title: `Review ${pending} ${pending === 1 ? 'shot' : 'shots'}`, onPress: () => router.navigate('/sample/review') } : own}
         secondary={pending ? own : undefined}
       />
       <SectionTitle>Every shot</SectionTitle>
@@ -75,7 +75,7 @@ export default function SampleRecap() {
               testID={`recap-shot-${x.shot_id}`}
               accessibilityRole="button"
               accessibilityLabel={`Shot ${x.shot_id}, ${m.word}. Watch or change it`}
-              onPress={() => router.push(`/sample/review?shot=${x.shot_id}`)}
+              onPress={() => router.navigate(`/sample/review?shot=${x.shot_id}`)}
               style={styles.cell}
             >
               <Image source={sampleMedia(x.shot_id).thumb!} style={styles.thumb} resizeMode="cover" />

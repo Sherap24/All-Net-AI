@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { useNavigation } from 'expo-router';
 import type { VideoSource } from 'expo-video';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Image, ImageSourcePropType, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -29,6 +30,9 @@ export interface ReviewSource {
   why?: (shot: Shot) => string | null;
 }
 
+/** After a call, ignore taps this long, so a double tap does not also call the next shot unseen. */
+const REST_MS = 350;
+
 type Call = { shotId: number; before: CorrectionLabel | null; at: number };
 
 const SAID: Record<CorrectionLabel, string> = { made: 'Make', missed: 'Miss', not_a_shot: 'Not a shot', cant_tell: "Can't tell" };
@@ -45,6 +49,10 @@ export function FilmReview({ source, only, onDone }: { source: ReviewSource; onl
   const [saving, setSaving] = useState(false);
   const [slow, setSlow] = useState(false);
   const [close, setClose] = useState(false);
+  const [resting, setResting] = useState(false);
+  const mounted = useRef(true);
+  const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const navigation = useNavigation();
   // A ref, not state: two taps in the same frame must not both get through.
   const lock = useRef(false);
   const win = useWindowDimensions();
@@ -62,6 +70,13 @@ export function FilmReview({ source, only, onDone }: { source: ReviewSource; onl
       .catch((e) => setLoadError((e as Error).message));
   }, [source, only]);
   useEffect(load, [load]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (restTimer.current) clearTimeout(restTimer.current);
+    };
+  }, []);
 
   if (!shots) {
     return (
@@ -107,7 +122,19 @@ export function FilmReview({ source, only, onDone }: { source: ReviewSource; onl
     }
   };
 
+  const rest = () => {
+    lock.current = true;
+    setResting(true);
+    restTimer.current = setTimeout(() => {
+      lock.current = false;
+      setResting(false);
+    }, REST_MS);
+  };
+
   const go = (called: ReadonlySet<number>, skip: ReadonlySet<number>, from: number) => {
+    // The player may have left while a slow save was running. Do not pull them back.
+    if (!mounted.current || !navigation.isFocused()) return;
+    rest();
     const n = nextIndex(ids, called, skip, from);
     if (n === -1) onDone(ids.every((id) => called.has(id)));
     else setIndex(n);
@@ -150,10 +177,18 @@ export function FilmReview({ source, only, onDone }: { source: ReviewSource; onl
     }
   };
 
+  // A single shot leaves as soon as it is called, so going back to no call needs its own button.
+  const clear = async () => {
+    const r = await apply(shot.shot_id, null);
+    if (r === true) go(new Set(), skipped, index);
+    else if (typeof r === 'string') setFailed({ message: `Your call was not cleared. ${r}`, retry: () => void clear() });
+  };
+
+  const busy = saving || resting;
   const wide = win.width > win.height;
   const panelW = wide ? Math.min(400, win.width * 0.48) : Math.min(win.width, 520);
   const R = Math.min(176, panelW / 2 - 18, win.height * (wide ? 0.32 : 0.215));
-  const filmW = wide ? win.width - panelW - insets.left : Math.min(win.width, 520);
+  const filmW = wide ? win.width - panelW - insets.left - insets.right : Math.min(win.width, 520);
   const filmH = wide ? win.height : source.portrait ? Math.min((filmW * 16) / 9, win.height) : win.height * 0.6;
   const why = source.why?.(shot) ?? null;
 
@@ -199,7 +234,7 @@ export function FilmReview({ source, only, onDone }: { source: ReviewSource; onl
         <ContactStrip
           frames={ids.map((id) => ({ id, thumb: source.media(byId.get(id)!).thumb, call: byId.get(id)!.correction }))}
           index={index}
-          disabled={saving}
+          disabled={busy}
           onSelect={(i) => {
             setFailed(null);
             setIndex(i);
@@ -211,15 +246,19 @@ export function FilmReview({ source, only, onDone }: { source: ReviewSource; onl
           <Text style={styles.question} maxFontSizeMultiplier={1.2} accessibilityRole="header">Did it go in?</Text>
           {why ? <Text style={[font.small, { color: colors.text }]} numberOfLines={2} maxFontSizeMultiplier={1.3} testID="review-reason">{why}</Text> : null}
         </View>
-        <TextButton testID="review-cant-tell" title="Can't tell" disabled={saving} onPress={() => void call('cant_tell')} />
+        <TextButton testID="review-cant-tell" title="Can't tell" disabled={busy} dim={saving} onPress={() => void call('cant_tell')} />
       </View>
       <View style={{ alignItems: 'center' }}>
-        <CallPad radius={R} disabled={saving} onMiss={() => void call('missed')} onMake={() => void call('made')} onSkip={skip} />
+        <CallPad radius={R} disabled={busy} onMiss={() => void call('missed')} onMake={() => void call('made')} onSkip={skip} />
         <View style={[styles.shoulder, { left: 12 }]}>
-          <TextButton testID="review-undo" title="Undo" disabled={saving || !history.length} onPress={() => void undo()} />
+          {only != null ? (
+            shot.correction != null ? <TextButton testID="review-clear" title="Clear call" disabled={busy} dim={saving} onPress={() => void clear()} /> : null
+          ) : (
+            <TextButton testID="review-undo" title="Undo" disabled={busy || !history.length} dim={saving || !history.length} onPress={() => void undo()} />
+          )}
         </View>
         <View style={[styles.shoulder, { right: 12 }]}>
-          <TextButton testID="review-not-a-shot" title="Not a shot" disabled={saving} onPress={() => void call('not_a_shot')} />
+          <TextButton testID="review-not-a-shot" title="Not a shot" disabled={busy} dim={saving} onPress={() => void call('not_a_shot')} />
         </View>
       </View>
     </View>
@@ -248,7 +287,7 @@ export function FilmReview({ source, only, onDone }: { source: ReviewSource; onl
 
   if (wide) {
     return (
-      <View style={[styles.root, { flexDirection: 'row', paddingLeft: insets.left }]} testID="screen-review">
+      <View style={[styles.root, { flexDirection: 'row', paddingLeft: insets.left, paddingRight: insets.right }]} testID="screen-review">
         <View style={{ width: filmW }}>
           {film}
           <View style={{ position: 'absolute', bottom: 12, left: 12 }}>{tools}</View>
@@ -287,9 +326,9 @@ function Tool({ testID, icon, label, on, onPress }: { testID: string; icon: Reac
   );
 }
 
-function TextButton({ testID, title, onPress, disabled }: { testID: string; title: string; onPress: () => void; disabled?: boolean }) {
+function TextButton({ testID, title, onPress, disabled, dim }: { testID: string; title: string; onPress: () => void; disabled?: boolean; dim?: boolean }) {
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.text, (pressed || disabled) && { opacity: 0.45 }]}>
+    <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.text, (pressed || dim) && { opacity: 0.45 }]}>
       <Text style={{ color: colors.text, fontSize: 15, fontWeight: '600' }} maxFontSizeMultiplier={1.3}>{title}</Text>
     </Pressable>
   );

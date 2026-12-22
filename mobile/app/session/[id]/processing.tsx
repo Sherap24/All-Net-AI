@@ -44,7 +44,7 @@ export default function Processing() {
   );
 
   const home = (
-    <Button testID="processing-home" title="Back to sessions" variant="secondary" onPress={() => router.replace('/')} style={{ marginTop: space.md }} />
+    <Button testID="processing-home" title="Back to sessions" variant="secondary" onPress={() => router.dismissTo('/')} style={{ marginTop: space.md }} />
   );
 
   if (gone || s?.status === 'failed') {
@@ -59,7 +59,7 @@ export default function Processing() {
             <Text style={[font.body, styles.body]}>It helps to keep the phone still, with you and the rim in the picture the whole time.</Text>
           ) : null}
         </View>
-        <Button testID="processing-again" title="Film another" onPress={() => router.replace('/new')} />
+        <Button testID="processing-again" title="Film another" onPress={() => router.dismissTo('/new')} />
         {home}
       </Screen>
     );

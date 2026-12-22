@@ -30,7 +30,7 @@ export default function SampleToday() {
       }
     }, []),
   );
-  const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  const leave = () => (router.canGoBack() ? router.back() : router.replace(token ? '/' : '/welcome'));
 
   if (!s) return <Screen testID="sample-loading">{error ? <ErrorBanner message={error} /> : <Loading />}</Screen>;
   const st = s.stats!;
@@ -59,8 +59,8 @@ export default function SampleToday() {
           still={next ? { source: sampleMedia(next.shot_id).thumb!, label: `Shot ${next.shot_id}` } : null}
           primary={
             next
-              ? { testID: 'sample-review', title: `Review ${pending.length} ${pending.length === 1 ? 'shot' : 'shots'}`, onPress: () => router.push('/sample/review') }
-              : { testID: 'sample-recap', title: 'See the recap', onPress: () => router.push('/sample/recap') }
+              ? { testID: 'sample-review', title: `Review ${pending.length} ${pending.length === 1 ? 'shot' : 'shots'}`, onPress: () => router.navigate('/sample/review') }
+              : { testID: 'sample-recap', title: 'See the recap', onPress: () => router.navigate('/sample/recap') }
           }
           secondary={{ testID: 'sample-own', title: 'Record your own workout', onPress: () => router.push(token ? '/new' : '/signup') }}
         />

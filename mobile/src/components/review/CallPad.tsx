@@ -10,7 +10,7 @@ import { colors, display } from '../../theme';
  * colour is never the only cue.
  */
 export function CallPad({ radius: R, disabled, onMiss, onMake, onSkip }: { radius: number; disabled: boolean; onMiss: () => void; onMake: () => void; onSkip: () => void }) {
-  const r = R * 0.45;
+  const r = Math.max(R * 0.45, 56); // keeps Skip 48 high on small phones
   const g = 4;
   const w = R * 2;
   const quarter = (dir: -1 | 1) =>

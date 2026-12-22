@@ -105,7 +105,7 @@ export function ShotReviewSheet({
               <Text style={font.h2}>Shot #{shot.shot_id}</Text>
               <Text style={font.small}>at {fmtTime(shot.release_time_s)}</Text>
               <View style={{ flex: 1 }} />
-              <Pressable onPress={onClose} testID="shot-sheet-close" accessibilityRole="button" accessibilityLabel="Close" hitSlop={10}>
+              <Pressable onPress={onClose} testID="shot-sheet-close" accessibilityRole="button" accessibilityLabel="Close" style={{ width: 48, height: 48, alignItems: 'flex-end', justifyContent: 'center' }}>
                 <Ionicons name="close" size={24} color={colors.text} />
               </Pressable>
             </View>

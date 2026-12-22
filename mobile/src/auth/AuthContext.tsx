@@ -163,14 +163,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const connectServer = useCallback(
     async (origin: string) => {
-      if (origin !== getServer().origin) await logout();
+      const switching = origin !== getServer().origin;
+      if (switching) await logout();
       await persistServer(origin);
+      // A sign-in that finished in between belongs to the old server.
+      if (switching) setAuthToken(null);
     },
     [logout],
   );
   const disconnectServer = useCallback(async () => {
     await logout();
     await persistServer(null);
+    setAuthToken(null);
   }, [logout]);
 
   const value = useMemo(

@@ -14,6 +14,7 @@ import { Button, Card, Chip, ErrorBanner, Field, Loading, LockedCard, Screen, Se
 import { VideoClip } from '../../../src/components/VideoClip';
 import { confirmAsync, shareText } from '../../../src/lib/dialogs';
 import { fmtDateTime, fmtDuration, fmtPct, parseTimeInput } from '../../../src/lib/format';
+import { sessionStats } from '../../../src/lib/stats';
 import { needsCall } from '../../../src/lib/shots';
 import { useOnFocus } from '../../../src/lib/useOnFocus';
 import { colors, font, space } from '../../../src/theme';
@@ -78,7 +79,11 @@ export default function SessionDetailScreen() {
   }, [toast]);
 
   const replaceShot = (shot: Shot) =>
-    setS((prev) => (prev ? { ...prev, shots: prev.shots.map((x) => (x.shot_id === shot.shot_id ? shot : x)) } : prev));
+    setS((prev) => {
+      if (!prev) return prev;
+      const shots = prev.shots.map((x) => (x.shot_id === shot.shot_id ? shot : x));
+      return { ...prev, shots, stats: prev.stats && sessionStats(shots, prev.stats, prev.shots) };
+    });
 
   const correct = async (label: CorrectionLabel) => {
     if (!id || openShotId == null) return;
@@ -100,7 +105,7 @@ export default function SessionDetailScreen() {
     if (!ok) return;
     try {
       await api.deleteSession(id);
-      router.replace('/');
+      router.dismissTo('/');
     } catch (e) {
       setError((e as Error).message);
     }
@@ -191,10 +196,10 @@ export default function SessionDetailScreen() {
             origin={callsLine(s)}
             primary={
               toCall > 0
-                ? { testID: 'session-review-cta', title: `Review ${toCall} ${toCall === 1 ? 'shot' : 'shots'}`, onPress: () => router.push(`/session/${s.id}/review`) }
-                : { testID: 'session-again', title: 'Start another workout', onPress: () => router.push('/new') }
+                ? { testID: 'session-review-cta', title: `Review ${toCall} ${toCall === 1 ? 'shot' : 'shots'}`, onPress: () => router.navigate(`/session/${s.id}/review`) }
+                : { testID: 'session-again', title: 'Start another workout', onPress: () => router.dismissTo('/new') }
             }
-            secondary={toCall > 0 ? { testID: 'session-again', title: 'Start another workout', onPress: () => router.push('/new') } : undefined}
+            secondary={toCall > 0 ? { testID: 'session-again', title: 'Start another workout', onPress: () => router.dismissTo('/new') } : undefined}
           />
           {!s.hoop_confirmed ? (
             <Text style={[font.small, { marginTop: space.md, color: colors.warn }]}>

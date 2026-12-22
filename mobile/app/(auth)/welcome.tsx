@@ -80,7 +80,7 @@ export default function Welcome() {
 const styles = StyleSheet.create({
   brand: { position: 'absolute', fontFamily: display.heavy, color: colors.text, textTransform: 'uppercase', includeFontPadding: false, letterSpacing: -1 },
   line: { fontFamily: display.heavy, fontSize: 38, lineHeight: 39, color: colors.text, textTransform: 'uppercase' },
-  links: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
+  links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, justifyContent: 'space-between', marginTop: 6 },
   link: { minHeight: 48, justifyContent: 'center' },
   linkText: { color: colors.text, fontSize: 15, fontWeight: '600' },
 });

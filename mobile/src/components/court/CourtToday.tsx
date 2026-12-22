@@ -127,7 +127,7 @@ export function CourtToday({
         <Text allowFontScaling={false} style={[styles.of, { fontSize: 40 * s, lineHeight: 48 * s, left: digits.length * size * 0.42 + 10 * s, top: numeralTop + size - 40 * s }]}>of {goal}</Text>
       </View>
       <Arc width={width} imageTop={imageTop} imageHeight={imageHeight} value={goalFraction(attempts, goal)} />
-      <View style={[styles.header, { top: insets.top + 4 }]}>
+      <View style={[styles.header, { top: insets.top + 4, left: insets.left, right: insets.right }]}>
         <View style={{ flex: 1 }}>{left}</View>
         {right}
       </View>

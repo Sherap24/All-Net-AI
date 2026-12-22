@@ -155,7 +155,7 @@ export default function Profile() {
             {...({ activeThumbColor: '#fff' } as object)}
           />
         </View>
-        <Pressable testID="profile-privacy" accessibilityRole="link" onPress={() => router.push('/privacy')} style={{ marginTop: space.md }}>
+        <Pressable testID="profile-privacy" accessibilityRole="link" onPress={() => router.push('/privacy')} style={{ marginTop: space.sm, minHeight: 48, justifyContent: 'center' }}>
           <Text style={{ color: colors.accent }}>Privacy & beta terms</Text>
         </Pressable>
       </Card>

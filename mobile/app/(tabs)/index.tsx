@@ -119,7 +119,7 @@ export default function Home() {
   const trySample: DockAction = { testID: 'home-sample', title: 'Try a sample workout', onPress: () => router.push('/sample') };
   const n = waiting?.stats?.to_review ?? 0;
   const primary: DockAction = waiting
-    ? { testID: 'home-review', title: `Review ${n} ${n === 1 ? 'shot' : 'shots'}`, onPress: () => router.push(`/session/${waiting.id}/review`) }
+    ? { testID: 'home-review', title: `Review ${n} ${n === 1 ? 'shot' : 'shots'}`, onPress: () => router.navigate(`/session/${waiting.id}/review`) }
     : unfinished
       ? { testID: 'home-continue', title: 'Find the rim', onPress: () => openSession(unfinished) }
       : record;

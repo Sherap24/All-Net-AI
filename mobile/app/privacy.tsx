@@ -9,6 +9,7 @@ const ITEMS: Array<[string, string[]]> = [
   ['What we collect', [
     'Your account: email, name, birth year and a scrambled form of your password.',
     'Your videos, with their sound and file name, plus anything you type about a session or a shot.',
+    'Details your camera app wrote into the video file. These can include where and when it was filmed and your phone model. They go when the original goes.',
     'What we make from a video: the shot list, stats, form measurements, pictures and clips.',
     'Your corrections, and the shots you tell us we missed.',
     'Usage events, like opening the app, uploading a video or correcting a shot. They include details such as file size and the kind of phone system.',
@@ -42,6 +43,7 @@ const ITEMS: Array<[string, string[]]> = [
   ]],
   ['What stays on your phone', [
     'In the phone app, a video you record or pick can be copied into the app\'s temporary storage. We do not delete that copy for you. Your phone may clear it when space runs low. Removing the app clears it too.',
+    'Pictures of your shots can stay in the app\'s temporary storage after you sign out or delete a session. Removing the app clears them.',
     'Your sign-in, name, email, daily goal and server address are saved on this phone.',
     'The sample workout is made up. The calls you make in it stay on this phone and are not sent to us.',
   ]],

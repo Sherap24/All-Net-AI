@@ -47,7 +47,8 @@ function RootNavigator() {
         <Stack.Screen name="session/[id]/processing" options={{ title: 'Analyzing', headerBackVisible: true }} />
         <Stack.Screen name="session/[id]/review" options={{ headerShown: false }} />
       </Stack.Protected>
-      <Stack.Protected guard={!authed}>
+      {/* Signing up from inside the sample must land in the app, not back on the sample. */}
+      <Stack.Protected guard={!authed} redirectTo="(tabs)">
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       </Stack.Protected>
       <Stack.Screen name="sample" options={{ headerShown: false }} />
