@@ -96,7 +96,7 @@ export function Timeline({ player, durationS, marks = [], onSeek }: { player: Vi
             style={[styles.tick, { left: PAD + line * frac(m.t) - 2, backgroundColor: m.call === 'made' ? colors.made : m.call === 'missed' ? colors.missed : colors.uncertain }, m.call === 'made' ? { top: 7 } : m.call === 'missed' ? { bottom: 7 } : { top: 16 }]}
           />
         ))}
-        <View pointerEvents="none" style={[styles.head, { left: PAD + line * frac(t) - 8 }]} />
+        <View pointerEvents="none" style={[styles.head, { left: PAD + line * frac(t) - 10 }]} />
       </View>
       <View style={styles.times} pointerEvents="none">
         <Text style={styles.time} maxFontSizeMultiplier={1.3} testID="film-time">{clock(t)}</Text>
@@ -111,7 +111,8 @@ const styles = StyleSheet.create({
   track: { marginHorizontal: PAD, height: 4, backgroundColor: colors.border },
   done: { height: 4, backgroundColor: colors.text },
   tick: { position: 'absolute', width: 4, height: 15 },
-  head: { position: 'absolute', width: 16, height: 16, borderRadius: 8, backgroundColor: colors.text },
+  /** Ringed in the background, so it stands clear of the marks. */
+  head: { position: 'absolute', width: 20, height: 20, borderRadius: 10, backgroundColor: colors.text, borderWidth: 2, borderColor: colors.bg },
   times: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: PAD, marginTop: -8 },
   time: { fontSize: 13, fontWeight: '600', color: colors.textMuted, fontVariant: ['tabular-nums'] },
 });

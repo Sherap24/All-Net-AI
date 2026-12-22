@@ -130,11 +130,58 @@ try {
   await id('film-row-0').waitFor();
   await page.waitForTimeout(300);
   await pic('07-list');
+
+  // Everything in it has a call, so it opens on the recap. A call changed from there changes the numbers.
   await id('film-row-0').click();
-  await id('film-delete').click();
+  assert.match(await text('film-recap-tally'), /1 of 1 went in/);
+  assert.match(await text('film-recap-pct'), /100%/);
+  await id('recap-shot-1').click();
+  await id('film-missed').click();
+  await id('film-back').click();
+  await page.waitForTimeout(300);
+  assert.match(await text('film-recap-tally'), /0 of 1 went in/);
+  await id('recap-delete').click();
   await id('film-tips').waitFor();
-  // Two complaints only browsers have: a pause that overtakes a play, and headless Chromium refusing to keep the screen on.
-  assert.deepEqual(errors.filter((e) => !/interrupted by a call to pause|wake lock/i.test(e)), []);
+
+  // Calling the last shot that was found ends on the recap.
+  const again = page.waitForEvent('filechooser');
+  await id('film-pick').click();
+  await (await again).setFiles(process.env.VIDEO);
+  await id('screen-film-rim').waitFor();
+  await page.waitForTimeout(1500);
+  const d = await id('rim-canvas').boundingBox();
+  await page.mouse.click(d.x + d.width * RX, d.y + d.height * RY);
+  await page.waitForTimeout(400);
+  await pic('08-rim-close');
+  await id('rim-save').click();
+  await id('screen-film').waitFor({ timeout: 60000 });
+  for (let i = 0; i < found; i++) {
+    await page.waitForTimeout(300);
+    await id(i % 3 ? 'film-made' : 'film-missed').click();
+    if (i === 1 && found > 2) {
+      await page.waitForTimeout(1200);
+      await pic('09-asking');
+      await page.setViewportSize({ width: HEIGHT, height: WIDTH });
+      await page.waitForTimeout(500);
+      await pic('09-asking-sideways');
+      await page.setViewportSize({ width: WIDTH, height: HEIGHT });
+    }
+  }
+  await id('screen-film-recap').waitFor();
+  await page.waitForTimeout(500);
+  await pic('10-recap');
+  await id('recap-watch-missed').click();
+  await page.waitForTimeout(1500);
+  const misses = Math.ceil(found / 3);
+  assert.equal(await page.locator('[data-testid^="film-shot-"]').count(), misses);
+  await pic('11-misses');
+  await id('film-back').click();
+  await id('screen-film-recap').waitFor();
+  await id('recap-close').click();
+  await page.waitForTimeout(500);
+  await pic('12-list');
+  // Complaints only browsers have: a pause or a closed screen that overtakes a play, and headless Chromium refusing to keep the screen on.
+  assert.deepEqual(errors.filter((e) => !/interrupted (by a call to pause|because the media was removed)|wake lock/i.test(e)), []);
   console.log('FILM OK');
 } catch (e) {
   await pic('FAILURE');

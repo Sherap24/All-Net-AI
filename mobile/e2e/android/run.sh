@@ -150,8 +150,10 @@ shot 26-film-picked
 flow film-rim-find
 shot 27-film-shot-found
 flow film-call
-shot 28-film-shot-called
-flow film-back
+sleep 1
+shot 28-film-recap
+flow film-recap-shot
+shot 29-film-home-two
 check_logs
 adb shell am force-stop "$PKG"
 start

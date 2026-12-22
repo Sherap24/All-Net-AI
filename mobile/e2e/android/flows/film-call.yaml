@@ -1,9 +1,10 @@
-appId: ai.allnet.app
+appId: com.airballhoops.app
 ---
+# The only shot gets its call, so the recap opens.
 - tapOn:
     id: "film-made"
 - extendedWaitUntil:
     visible:
-      id: "film-tally"
+      id: "film-recap-tally"
       text: "1 of 1 went in"
     timeout: 15000

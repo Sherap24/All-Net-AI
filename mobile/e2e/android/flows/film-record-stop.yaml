@@ -1,4 +1,4 @@
-appId: ai.allnet.app
+appId: com.airballhoops.app
 ---
 - tapOn:
     id: "film-stop"

@@ -225,9 +225,9 @@ export default function NewSession() {
 
   if (server.origin === null) {
     return (
-      <Screen testID="screen-new">
+      <View testID="screen-new" style={{ flex: 1 }}>
         <FilmHome />
-      </Screen>
+      </View>
     );
   }
 

@@ -12,7 +12,7 @@ app/                    expo-router routes
   (tabs)/               index (Today: streak, week, daily goal, sessions), trends (Progress), new (record), profile (You)
   session/[id]/         hoop (confirm hoop), processing, index (session detail + shot review), review (quick Make/Miss review)
   sample/               offline sample workout: Today, film review, recap (no account, no server)
-  film/                 "Your shots": film or choose a video, mark the rim, slow motion, close-up (no account, no server)
+  film/                 "Your shots": film or choose a video, mark the rim, slow motion, close-up, recap (no account, no server)
   server.tsx            choose the server this phone talks to (https only in a release build)
   privacy.tsx           privacy & beta terms
 src/api/                typed client (types.ts mirrors API.md), upload with progress, media URL resolving

@@ -17,6 +17,7 @@ Design for a teenager or adult shooting alone at the park or in a gym, phone pro
 - Things on the sky are ink (`colors.onSky`), with a dark status bar (`SkyStatusBar`). Things on the floor are `colors.text`.
 - Today is one stencilled number in the sky and one painted arc that carries the ball toward the rim as attempts near the goal. The arc measures progress, never accuracy.
 - Progress opens on the last two weeks as a skyline: one building a day, as tall as the shots taken, with a water tower when the daily goal was hit. Like the arc, it counts attempts, not makes.
+- "Your shots" keeps the footage on top and the controls on blue below it. Words go over the picture only when it is close on the rim, on a scrim. A shot waiting for a call gets the half-circle pad; a shot that has one gets two flat buttons with the current call filled.
 - Lists of facts and settings are plain rows with a line between them, not cards.
 - Film review keeps footage on `colors.film` and uses the centre circle as the control: Miss, Make, Skip in one thumb's reach, with a contact strip of the waiting shots above it (`CallPad`, `ContactStrip`).
 - The recap opens on the judged percentage, always with its denominator and what is still pending.

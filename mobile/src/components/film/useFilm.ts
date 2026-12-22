@@ -4,22 +4,29 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { describe } from '../../film/describe';
 import type { FilmMeta } from '../../film/model';
 import { type Film, films } from '../../film/store';
+import { useOnFocus } from '../../lib/useOnFocus';
 
 /** Loads one of the player's videos. `missing` when it is not on this phone any more. */
 export function useFilm(id: string) {
   const [film, setFilm] = useState<Film | null>(null);
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const live = useRef(true);
   useEffect(() => {
-    let live = true;
-    films
-      .get(id)
-      .then((f) => live && (f ? setFilm(f) : setMissing(true)))
-      .catch(() => live && setMissing(true));
+    live.current = true;
     return () => {
-      live = false;
+      live.current = false;
     };
-  }, [id]);
+  }, []);
+  // Again on coming back: a shot may have been called on another screen.
+  useOnFocus(
+    useCallback(async () => {
+      const f = await films.get(id).catch(() => null);
+      if (!live.current) return;
+      if (f) setFilm(f);
+      else setMissing(true);
+    }, [id]),
+  );
   /** Shows the change at once, then saves it. */
   const change = useCallback(
     async (c: Partial<FilmMeta>) => {

@@ -1,4 +1,4 @@
-appId: ai.allnet.app
+appId: com.airballhoops.app
 ---
 # From the welcome screen to the videos on this phone. No account, no server.
 - extendedWaitUntil:

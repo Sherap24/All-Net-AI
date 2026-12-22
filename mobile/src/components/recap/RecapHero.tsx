@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import type { FinalOutcome, SessionStats, Shot } from '../../api/types';
+import type { SessionStats, Shot } from '../../api/types';
 import { fmtPct } from '../../lib/format';
 import { halves, judgedLine } from '../../lib/recap';
 import { sessionStats } from '../../lib/stats';
@@ -9,23 +9,14 @@ import { Bounce } from '../Bounce';
 import { PaintNumber } from '../PaintNumber';
 import { ActionDock, type DockAction } from '../court/ActionDock';
 import { SeamPatch } from './SeamPatch';
+import { Tape, type TapeMark } from './Tape';
 
 /** The workout in order, one mark per attempt: tall for a make, short for a miss, hollow while pending. */
 function ShotTape({ shots }: { shots: Shot[] }) {
-  const real = shots.filter((s) => s.final_outcome !== 'not_a_shot');
-  const mark: Partial<Record<FinalOutcome, object>> = {
-    made: { height: 44, backgroundColor: colors.made },
-    missed: { height: 16, backgroundColor: colors.missed },
-    uncertain: { height: 28, borderWidth: 1.5, borderColor: colors.uncertain },
-  };
+  const marks = shots.filter((s) => s.final_outcome !== 'not_a_shot').map((s): TapeMark => (s.final_outcome === 'made' || s.final_outcome === 'missed' ? s.final_outcome : 'open'));
   return (
     <View accessible accessibilityLabel="Your shots in the order you took them" testID="recap-tape">
-      {/* Long workouts have no room for gaps: the marks need the width. */}
-      <View style={[styles.tape, real.length > 50 && { gap: real.length > 90 ? 0 : 1 }]}>
-        {real.map((s) => (
-          <View key={s.shot_id} style={[styles.tick, mark[s.final_outcome]]} />
-        ))}
-      </View>
+      <Tape marks={marks} />
       <View style={styles.keyRow}>
         {([['Make', styles.keyMake], ['Miss', styles.keyMiss], ['No call', styles.keyOpen]] as const).map(([t, st]) => (
           <View key={t} style={styles.key}>
@@ -118,8 +109,6 @@ const styles = StyleSheet.create({
   pct: { color: colors.accent },
   line: { color: colors.text, fontSize: 20, fontWeight: '700' },
   party: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.lg },
-  tape: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 44, flexWrap: 'nowrap' },
-  tick: { flex: 1, maxWidth: 14, borderRadius: 1 },
   keyRow: { flexDirection: 'row', gap: space.lg, marginTop: space.sm },
   key: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
   keyMake: { height: 16, marginBottom: 2, backgroundColor: colors.made },

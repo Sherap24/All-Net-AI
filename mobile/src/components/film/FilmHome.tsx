@@ -1,25 +1,43 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { fit, tally, tallyLine } from '../../film/model';
+import { ActivityIndicator, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { PickedVideo } from '../../api/types';
+import { type Mark, tally, tallyLine } from '../../film/model';
 import { type Film, films } from '../../film/store';
-import { fmtDateTime, fmtDuration } from '../../lib/format';
+import { fmtDate, fmtDateTime, fmtDuration } from '../../lib/format';
 import { CaptureError, pickFromLibrary, recoverPendingVideo, takeRecoveredVideo } from '../../lib/pickVideo';
 import { useOnFocus } from '../../lib/useOnFocus';
-import type { PickedVideo } from '../../api/types';
 import { colors, display, font, space } from '../../theme';
+import { SkyStatusBar } from '../court/SkyStatusBar';
+import { PaintNumber } from '../PaintNumber';
+import { Tape } from '../recap/Tape';
 import { SetupTips } from '../SetupTips';
-import { Button, ErrorBanner, Loading, SectionTitle } from '../ui';
+import { Button, ErrorBanner, type IconName, Loading } from '../ui';
+
+const CITY = require('../../../assets/court/city.jpg');
+const HOOP = require('../../../assets/court/hoop.png');
 
 const size = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`);
+const day = (iso: string) => (new Date(iso).toDateString() === new Date().toDateString() ? 'Today' : fmtDate(iso));
+const tape = (marks: Mark[]) => marks.map((m) => m.call ?? ('open' as const));
+
+/** Straight to what is next for a video: calling its shots, its recap, or marking shots by hand. */
+function open(f: Film) {
+  const { called, waiting } = tally(f.marks);
+  router.push(waiting ? `/film/${f.id}?close=1&review=1` : called ? `/film/${f.id}/recap` : `/film/${f.id}`);
+}
 
 /** Film yourself or bring in a video, and the videos already on this phone. Needs no account and no server. */
-export function FilmHome() {
+export function FilmHome({ onClose }: { /** Leave out where there is nothing to go back to, such as a tab. */ onClose?: () => void }) {
+  const win = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [list, setList] = useState<Film[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [atTop, setAtTop] = useState(true);
   const busy = useRef(false);
 
   useOnFocus(
@@ -66,65 +84,138 @@ export function FilmHome() {
     });
   }, [add]);
 
-  return (
-    <View testID="film-home">
-      <Text style={font.h1} accessibilityRole="header">Your shots</Text>
-      <Text style={[font.body, { color: colors.textMuted, marginTop: space.xs, marginBottom: space.lg, lineHeight: 22 }]}>
-        {Platform.OS === 'web'
-          ? 'Watch a video in slow motion and close on the rim. It stays in this browser until you close the page.'
-          : 'Film yourself, then watch it in slow motion and close on the rim. Videos stay on this phone.'}
-      </Text>
-      <ErrorBanner message={error} testID="film-home-error" />
-      {settings ? <Button testID="film-settings" title="Open settings" variant="secondary" onPress={() => void Linking.openSettings()} style={{ marginBottom: space.md }} /> : null}
-      <View style={{ gap: space.md }}>
-        {Platform.OS !== 'web' ? <Button testID="film-record" title="Record" icon="videocam" disabled={adding} onPress={() => router.push('/film/record')} /> : null}
-        <Button testID="film-pick" title={adding ? 'Getting your video' : 'Choose a video'} icon="images" variant={Platform.OS === 'web' ? 'primary' : 'secondary'} loading={adding} onPress={() => void pick()} />
-      </View>
-      <Text style={[font.small, { marginTop: space.md }]}>For the smoothest slow motion, film in your camera app's slow-motion mode and choose that video here.</Text>
+  const web = Platform.OS === 'web';
+  const width = Math.min(win.width - insets.left - insets.right, 520);
+  const s = width / 390;
+  const cityH = (width * 520) / 1080;
+  const skyH = insets.top + 200 * s;
 
-      {list === null ? <Loading /> : null}
-      {list?.length === 0 ? (
-        <View style={{ marginTop: space.xl }}>
-          <SetupTips testID="film-tips" title="Before you film" />
+  return (
+    <ScrollView
+      testID="screen-films"
+      style={{ flex: 1, backgroundColor: colors.bg }}
+      contentContainerStyle={{ alignItems: 'center', paddingBottom: insets.bottom + space.xl }}
+      scrollEventThrottle={100}
+      onScroll={(e) => setAtTop(e.nativeEvent.contentOffset.y < 180)}
+    >
+      <SkyStatusBar sky={atTop} />
+      <View style={{ width: '100%', height: skyH, alignItems: 'center', backgroundColor: colors.sky }}>
+        <View style={{ width, height: skyH, overflow: 'hidden' }}>
+          <Image source={CITY} style={{ position: 'absolute', left: 0, bottom: -cityH * 0.154, width, height: cityH }} accessible={false} />
+          <Image source={HOOP} style={{ position: 'absolute', right: 0, bottom: 22 * s, width: 156 * s, height: 170 * s }} accessible={false} />
+          {onClose ? <Pressable testID="films-close" accessibilityRole="button" accessibilityLabel="Go back" onPress={onClose} style={{ position: 'absolute', left: 8, top: insets.top, width: 48, height: 48, justifyContent: 'center', alignItems: 'center' }}>
+            <Ionicons name="chevron-back" size={26} color={colors.onSky} />
+          </Pressable> : null}
+          <Text style={[styles.title, { fontSize: 72 * s, lineHeight: 64 * s, top: insets.top + (onClose ? 46 : 30) * s }]} allowFontScaling={false} accessibilityRole="header">{'Your\nshots'}</Text>
+        </View>
+      </View>
+
+      <View style={[styles.body, { width }]} testID="film-home">
+        <ErrorBanner message={error} testID="film-home-error" />
+        {settings ? <Button testID="film-settings" title="Open settings" variant="secondary" onPress={() => void Linking.openSettings()} style={{ marginBottom: space.md }} /> : null}
+        <View style={{ gap: 2 }}>
+          {web ? null : <Action testID="film-record" title="Film a session" icon="videocam-outline" main disabled={adding} onPress={() => router.push('/film/record')} />}
+          <Action testID="film-pick" title={adding ? 'Getting your video' : 'Choose a video'} main={web} busy={adding} onPress={() => void pick()} />
+        </View>
+        <Text style={[font.small, { marginTop: space.md, lineHeight: 19 }]}>
+          {web ? 'Videos stay in this browser until you close the page.' : 'Videos stay on this phone.'} For the smoothest slow motion, use your camera app's slow-motion mode and choose that video here.
+        </Text>
+
+        {list === null ? <Loading /> : null}
+        {list?.length === 0 ? (
+          <View style={{ marginTop: space.xl }}>
+            <SetupTips testID="film-tips" title="Before you film" />
+          </View>
+        ) : null}
+        {list?.map((f, i) => (i === 0 ? <Latest key={f.id} f={f} width={width - 40} height={148 * s} /> : <Row key={f.id} f={f} index={i} />))}
+      </View>
+    </ScrollView>
+  );
+}
+
+function Action({ testID, title, icon, main, busy, disabled, onPress }: { testID: string; title: string; icon?: IconName; main?: boolean; busy?: boolean; disabled?: boolean; onPress: () => void }) {
+  const fg = main ? colors.onAccent : colors.text;
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ busy: !!busy, disabled: !!(busy || disabled) }}
+      disabled={busy || disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.action, main ? styles.main : styles.second, pressed && { backgroundColor: main ? colors.text : colors.border }]}
+    >
+      {busy ? <ActivityIndicator color={fg} /> : icon ? <Ionicons name={icon} size={26} color={fg} /> : null}
+      <Text style={main ? styles.mainText : styles.secondText} maxFontSizeMultiplier={1.4}>{title}</Text>
+    </Pressable>
+  );
+}
+
+/** The newest video, big: how it went, or what is still to do. */
+function Latest({ f, width, height }: { f: Film; width: number; height: number }) {
+  const { made, called, waiting } = tally(f.marks);
+  // Slid so the rim, or the upper part of the picture, shows above the words.
+  const picH = (width * (f.height ?? 9)) / (f.width ?? 16);
+  const top = Math.min(0, Math.max(height - picH, height * 0.3 - (f.rim?.y ?? 0.3) * picH));
+  return (
+    <Pressable testID="film-row-0" accessibilityRole="button" accessibilityLabel={`Video from ${fmtDateTime(f.createdAt)}. ${tallyLine(f.marks)}`} onPress={() => open(f)} style={({ pressed }) => [{ marginTop: space.xl, marginBottom: space.md }, pressed && { opacity: 0.8 }]}>
+      <View style={{ height, overflow: 'hidden', backgroundColor: colors.film, justifyContent: 'flex-end' }}>
+        {f.thumb ? <Image source={{ uri: f.thumb }} style={{ position: 'absolute', left: 0, top, width, height: Math.max(picH, height) }} resizeMode="cover" /> : null}
+        <View style={styles.caption}>
+          {called ? (
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
+              <PaintNumber style={{ fontSize: 60, lineHeight: 60, color: colors.text }}>{String(made)}</PaintNumber>
+              <Text style={styles.of} allowFontScaling={false}>of {called}</Text>
+            </View>
+          ) : (
+            <Text style={[styles.of, { marginLeft: 0 }]} maxFontSizeMultiplier={1.3}>{waiting ? `${waiting} to call` : 'No shots yet'}</Text>
+          )}
+          <Text style={styles.when} maxFontSizeMultiplier={1.3}>{day(f.createdAt)}, {fmtDuration(f.durationS)}{'\n'}{size(f.bytes)}</Text>
+        </View>
+      </View>
+      {f.marks.length ? (
+        <View style={{ marginTop: 10 }}>
+          <Tape marks={tape(f.marks)} height={34} />
         </View>
       ) : null}
-      {list?.length ? (
-        <>
-          <SectionTitle>Your videos</SectionTitle>
-          {list.map((f, i) => (
-            <Row key={f.id} f={f} index={i} />
-          ))}
-        </>
-      ) : null}
-    </View>
+      {called && waiting ? <Text style={[font.small, { color: colors.text, marginTop: 6 }]}>{waiting} still to call</Text> : null}
+    </Pressable>
   );
 }
 
 function Row({ f, index }: { f: Film; index: number }) {
   const { made, called, waiting } = tally(f.marks);
-  const facts = [fmtDuration(f.durationS), f.fps ? `${Math.round(f.fps)} frames a second` : '', size(f.bytes)].filter((x) => x && x !== '–').join(' · ');
-  const pic = fit({ w: f.width ?? 16, h: f.height ?? 9 }, { w: 96, h: 72 });
   return (
     <Pressable
       testID={`film-row-${index}`}
       accessibilityRole="button"
       accessibilityLabel={`Video from ${fmtDateTime(f.createdAt)}. ${tallyLine(f.marks)}`}
-      onPress={() => router.push(`/film/${f.id}`)}
-      style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surfaceAlt }]}
+      onPress={() => open(f)}
+      style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface }]}
     >
-      <View style={styles.thumb}>{f.thumb ? <Image source={{ uri: f.thumb }} style={{ width: pic.w, height: pic.h }} /> : <Ionicons name="film-outline" size={24} color={colors.textMuted} />}</View>
-      <View style={{ flex: 1 }}>
-        <Text style={font.h3}>{fmtDateTime(f.createdAt)}</Text>
-        <Text style={font.small}>{facts}</Text>
-        {waiting ? <Text style={[font.small, { color: colors.text }]}>{waiting} to call</Text> : null}
+      <View style={{ width: 104 }}>
+        <Text style={styles.day}>{day(f.createdAt)}</Text>
+        <Text style={font.small}>{fmtDuration(f.durationS)}, {size(f.bytes)}</Text>
       </View>
-      {called ? <Text style={styles.tally} maxFontSizeMultiplier={1.3}>{made}/{called}</Text> : null}
+      <View style={{ flex: 1 }}>{f.marks.length ? <Tape marks={tape(f.marks)} height={28} /> : null}</View>
+      <Text style={called ? styles.tally : font.small} maxFontSizeMultiplier={1.2}>{called ? `${made}/${called}` : waiting ? `${waiting} to call` : 'No shots yet'}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 72, marginBottom: 2, backgroundColor: colors.surface, paddingRight: space.lg },
-  thumb: { width: 96, height: 72, alignItems: 'center', justifyContent: 'center', backgroundColor: 'black' },
-  tally: { fontFamily: display.heavy, fontSize: 28, lineHeight: 32, color: colors.text },
+  title: { position: 'absolute', left: 20, fontFamily: display.heavy, color: colors.onSky, textTransform: 'uppercase', includeFontPadding: false },
+  body: { paddingHorizontal: 20, paddingTop: 6 },
+  action: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8 },
+  main: { minHeight: 66, backgroundColor: colors.accent },
+  mainText: { fontFamily: display.heavy, fontSize: 27, lineHeight: 31, color: colors.onAccent, textTransform: 'uppercase' },
+  second: { minHeight: 50, backgroundColor: colors.surfaceAlt },
+  secondText: { fontSize: 15, fontWeight: '600', color: colors.text },
+  /** Plain ground behind the words, because the picture can be anything. */
+  caption: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 8, backgroundColor: 'rgba(10,19,48,0.72)' },
+  of: { fontFamily: display.heavy, fontSize: 26, lineHeight: 32, color: colors.text, textTransform: 'uppercase', marginLeft: 8, includeFontPadding: false },
+  when: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: colors.text, textAlign: 'right' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.lg, minHeight: 68, borderTopWidth: 1, borderColor: colors.border },
+  day: { fontSize: 15, fontWeight: '700', color: colors.text },
+  tally: { fontFamily: display.heavy, fontSize: 28, lineHeight: 32, minWidth: 64, textAlign: 'right', color: colors.text },
 });

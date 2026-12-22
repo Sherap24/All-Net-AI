@@ -4,14 +4,19 @@ import { useKeepAwake } from 'expo-keep-awake';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, Linking, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { Camera, CommonResolutions, type Recorder as VideoRecorder, useCameraDevice, useCameraPermission, useVideoOutput } from 'react-native-vision-camera';
 import { clock, fit, RECORD_BITS_PER_S, recordLimit } from '../../film/model';
 import { films } from '../../film/store';
-import { colors, font, space } from '../../theme';
+import { colors, display, font, space } from '../../theme';
+import { PaintNumber } from '../PaintNumber';
 import { Button, ErrorBanner, Screen } from '../ui';
+import { Scrim } from './parts';
 
 /** Twice the usual rate, so half speed still shows a new picture 30 times a second. */
 const FPS = 60;
+/** Size of the shutter. */
+const RING = 100;
 
 type Phase = 'ready' | 'starting' | 'recording' | 'saving';
 
@@ -138,15 +143,53 @@ function Viewfinder({ device, onDone, onClose }: { device: NonNullable<ReturnTyp
   };
 
   const on = phase === 'recording';
+  const busy = phase === 'starting' || phase === 'saving';
   const wide = win.width > win.height;
   const wider = device.minZoom < 1;
   // The camera's preview is 4:3 and the video is 16:9 from the middle of it. Showing only that part
   // keeps a rim near the edge from looking safe while it is being cut off.
   const shown = fit(wide ? { w: 16, h: 9 } : { w: 9, h: 16 }, { w: win.width, h: win.height });
+  // Against the top (or the left, sideways), so what a tall screen has left over goes to the controls.
+  const place = { left: wide ? 0 : (win.width - shown.w) / 2, top: 0, width: shown.w, height: shown.h };
+  // The words sit on the picture, above the shutter, and never across the picture's lower edge.
+  const spare = win.height - shown.h;
+  const wordsAt = Math.max(insets.bottom + 20 + RING + 14, spare + 12);
+  const problem = error ?? (limit ? null : 'This phone is almost full. Free up about 1 GB to record.');
+
+  const lens = wider ? (
+    <Pressable testID="film-lens" accessibilityRole="switch" accessibilityState={{ checked: far }} accessibilityLabel="Wide view" onPress={() => setFar((v) => !v)} style={styles.lens}>
+      <Text style={styles.lensText} allowFontScaling={false}>{far ? `${Math.round(device.minZoom * 10) / 10}x` : '1x'}</Text>
+    </Pressable>
+  ) : null;
+  const shutter = (
+    <Pressable
+      testID={on ? 'film-stop' : 'film-start'}
+      accessibilityRole="button"
+      accessibilityLabel={on ? 'Stop recording' : 'Start recording'}
+      disabled={!limit || !live || busy}
+      onPress={on ? stop : () => void start()}
+      style={({ pressed }) => [styles.shutter, (!limit || !live || pressed) && { opacity: 0.5 }]}
+    >
+      {/* The rim from above: orange iron, and the ball drops in to start. */}
+      <Svg width={RING} height={RING} viewBox="0 0 104 104" style={StyleSheet.absoluteFill}>
+        <Circle cx={52} cy={52} r={42} fill={colors.onSky} fillOpacity={0.7} stroke={colors.onSky} strokeWidth={20} />
+        <Circle cx={52} cy={52} r={42} fill="none" stroke={colors.brick} strokeWidth={12} />
+        {busy ? null : on ? <Rect x={37} y={37} width={30} height={30} fill={colors.text} /> : <Circle cx={52} cy={52} r={25} fill={colors.text} />}
+      </Svg>
+      {busy ? <ActivityIndicator color={colors.text} /> : null}
+    </Pressable>
+  );
+  const facts = (
+    <Text style={styles.facts} maxFontSizeMultiplier={1.2}>
+      {fps ? `${Math.round(fps)} fps` : ''}
+      {limit ? `${fps ? '\n' : ''}${Math.floor(limit.seconds / 60)} min` : ''}
+    </Text>
+  );
+
   return (
     <View style={styles.root} testID="screen-film-record">
       <Camera
-        style={{ position: 'absolute', left: (win.width - shown.w) / 2, top: (win.height - shown.h) / 2, width: shown.w, height: shown.h }}
+        style={[{ position: 'absolute' }, place]}
         device={device}
         isActive={focused && front}
         outputs={outputs}
@@ -158,59 +201,68 @@ function Viewfinder({ device, onDone, onClose }: { device: NonNullable<ReturnTyp
         onStopped={() => setLive(false)}
         onError={() => setError('The camera had a problem. Go back and open it again.')}
       />
-      <View style={[styles.top, { paddingTop: insets.top + 4, paddingLeft: insets.left + 8, paddingRight: insets.right + 16 }]}>
+      <View style={[{ position: 'absolute' }, place]} pointerEvents="none">
+        <Scrim edge="top" height={insets.top + 90} />
+        <Scrim edge="bottom" height={wide ? 120 : wordsAt - spare + 130} />
+        {phase === 'ready' ? <Corners width={shown.w} top={insets.top + 78} bottom={shown.h - (wide ? 104 : wordsAt - spare + 76)} /> : null}
+      </View>
+      <View style={[styles.top, { top: insets.top, left: insets.left + 6, width: shown.w - insets.left - 6 - 20 }]}>
         <Pressable testID="film-camera-close" accessibilityRole="button" accessibilityLabel={phase === 'ready' ? 'Close the camera' : 'Stop and save'} onPress={phase === 'ready' ? onClose : stop} style={styles.close}>
-          <Ionicons name="close" size={28} color="white" />
+          <Ionicons name="close" size={28} color={colors.text} />
         </Pressable>
-        <Text style={styles.time} maxFontSizeMultiplier={1.3} testID="film-clock" accessibilityLabel={on ? `Recording, ${clock(seconds)}` : undefined}>
-          {on ? clock(seconds) : fps ? `${Math.round(fps)} frames a second` : ''}
-        </Text>
+        <PaintNumber testID="film-clock" accessibilityLabel={on ? `Recording, ${clock(seconds)}` : 'Not recording'} style={{ fontSize: 60, lineHeight: 72, color: on ? colors.accent : colors.text }}>
+          {clock(on ? seconds : 0)}
+        </PaintNumber>
       </View>
-      <View style={[styles.bottom, wide && styles.side, { paddingBottom: insets.bottom + 16, paddingRight: wide ? insets.right + 16 : 20 }]} pointerEvents="box-none">
-        <ErrorBanner message={error ?? (limit ? null : 'This phone is almost full. Free up about 1 GB to record.')} testID="film-camera-error" />
-        {phase === 'ready' && !error && limit ? (
-          <Text style={styles.tip} maxFontSizeMultiplier={1.3}>
-            Prop the phone up with you and the rim in the picture. Room for {Math.floor(limit.seconds / 60)} min.
-          </Text>
-        ) : null}
-        <View style={styles.row}>
-          <View style={styles.sideSlot}>
-            {wider ? (
-              <Pressable testID="film-lens" accessibilityRole="switch" accessibilityState={{ checked: far }} accessibilityLabel="Wide view" onPress={() => setFar((v) => !v)} style={styles.lens}>
-                <Text style={styles.lensText} allowFontScaling={false}>{far ? `${Math.round(device.minZoom * 10) / 10}x` : '1x'}</Text>
-              </Pressable>
-            ) : null}
-          </View>
-          <Pressable
-            testID={on ? 'film-stop' : 'film-start'}
-            accessibilityRole="button"
-            accessibilityLabel={on ? 'Stop recording' : 'Start recording'}
-            disabled={!limit || !live || phase === 'starting' || phase === 'saving'}
-            onPress={on ? stop : () => void start()}
-            style={[styles.shutter, (!limit || !live) && { opacity: 0.4 }]}
-          >
-            {phase === 'starting' || phase === 'saving' ? <ActivityIndicator color="white" /> : <View style={on ? styles.square : styles.dot} />}
-          </Pressable>
-          <View style={styles.sideSlot} />
+      <View style={wide ? [styles.under, { left: insets.left + 20, width: shown.w - insets.left - 40, bottom: insets.bottom + 12 }] : [styles.under, { left: 20, right: 20, bottom: wordsAt }]} pointerEvents="none">
+        <ErrorBanner message={problem} testID="film-camera-error" />
+        {problem ? null : (
+          <>
+            <Text style={[styles.say, win.width < 380 && { fontSize: 23, lineHeight: 27 }]} maxFontSizeMultiplier={1.1}>{on ? 'Go shoot' : phase === 'saving' ? 'Saving your video' : 'You and the rim, both in frame'}</Text>
+            <Text style={styles.tip} maxFontSizeMultiplier={1.3}>{on ? 'Tap the ring when you are done.' : phase === 'saving' ? 'Keep the app open.' : 'Lean the phone on a bag. No sound is recorded.'}</Text>
+          </>
+        )}
+      </View>
+      {wide ? (
+        <View style={[styles.sideBar, { right: insets.right, width: Math.max(RING + 24, win.width - shown.w - insets.right), paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]} pointerEvents="box-none">
+          <View style={{ minHeight: 56 }}>{lens}</View>
+          {shutter}
+          <View style={{ minHeight: 56, justifyContent: 'flex-end' }}>{facts}</View>
         </View>
-      </View>
+      ) : (
+        <View style={[styles.row, { bottom: insets.bottom + 20 }]} pointerEvents="box-none">
+          <View style={styles.slot}>{lens}</View>
+          {shutter}
+          <View style={styles.slot}>{facts}</View>
+        </View>
+      )}
     </View>
   );
 }
 
+/** Four corners inside the picture: keep the player and the rim between them. */
+function Corners({ width, top, bottom }: { width: number; top: number; bottom: number }) {
+  const [l, r, k] = [18, width - 18, 30];
+  if (bottom - top < 3 * k) return null;
+  return (
+    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
+      <Path d={`M${l} ${top + k}V${top}H${l + k}M${r - k} ${top}H${r}V${top + k}M${r} ${bottom - k}V${bottom}H${r - k}M${l + k} ${bottom}H${l}V${bottom - k}`} fill="none" stroke={colors.text} strokeWidth={4} />
+    </Svg>
+  );
+}
+
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: 'black' },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  close: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  time: { color: 'white', fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'], textShadowColor: 'black', textShadowRadius: 6 },
-  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingLeft: 20, gap: 14 },
-  side: { left: undefined, width: 300 },
-  tip: { color: 'white', fontSize: 15, lineHeight: 21, textAlign: 'center', textShadowColor: 'black', textShadowRadius: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sideSlot: { width: 56, alignItems: 'center' },
-  lens: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
-  lensText: { color: colors.text, fontWeight: '700', fontSize: 15 },
-  shutter: { width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: 'white', alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 58, height: 58, borderRadius: 29, backgroundColor: colors.missed },
-  square: { width: 30, height: 30, borderRadius: 4, backgroundColor: colors.missed },
+  root: { flex: 1, backgroundColor: colors.bg },
+  top: { position: 'absolute', flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  close: { width: 48, height: 48, marginTop: 6, alignItems: 'center', justifyContent: 'center' },
+  under: { position: 'absolute', alignItems: 'center' },
+  say: { fontFamily: display.heavy, fontSize: 26, lineHeight: 30, color: colors.text, textTransform: 'uppercase', textAlign: 'center', textShadowColor: colors.film, textShadowRadius: 6 },
+  tip: { color: colors.text, fontSize: 14, lineHeight: 20, textShadowColor: colors.film, textShadowRadius: 6, marginTop: 2, textAlign: 'center' },
+  row: { position: 'absolute', left: 28, right: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sideBar: { position: 'absolute', top: 0, bottom: 0, alignItems: 'center', justifyContent: 'space-between' },
+  slot: { width: 60, alignItems: 'center' },
+  lens: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
+  lensText: { color: colors.text, fontWeight: '700', fontSize: 16 },
+  shutter: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center' },
+  facts: { color: colors.text, fontSize: 13, lineHeight: 18, fontWeight: '600', textAlign: 'center' },
 });

@@ -1,4 +1,4 @@
-appId: ai.allnet.app
+appId: com.airballhoops.app
 ---
 # Taps where the rim is in the sample clip. The app must then find the one shot in it.
 - tapOn:

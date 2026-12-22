@@ -1,0 +1,23 @@
+appId: com.airballhoops.app
+---
+# From the recap into one shot, change its call, and back to numbers that follow.
+- tapOn:
+    id: "recap-shot-1"
+- extendedWaitUntil:
+    visible: "Make at .*"
+    timeout: 15000
+- tapOn:
+    id: "film-missed"
+- tapOn:
+    id: "film-back"
+- extendedWaitUntil:
+    visible:
+      id: "film-recap-tally"
+      text: "0 of 1 went in"
+    timeout: 15000
+- tapOn:
+    id: "recap-close"
+- extendedWaitUntil:
+    visible:
+      id: "film-row-0"
+    timeout: 15000

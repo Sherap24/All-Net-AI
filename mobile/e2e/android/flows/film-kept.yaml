@@ -1,5 +1,5 @@
-appId: ai.allnet.app
+appId: com.airballhoops.app
 ---
 - extendedWaitUntil:
-    visible: "1/1"
+    visible: ".*1 of 1 went in.*"
     timeout: 15000
