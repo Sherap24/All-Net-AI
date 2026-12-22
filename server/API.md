@@ -95,7 +95,7 @@ Status lifecycle: `uploaded` → `preview_ready` (setup preview done) →
   "status": "done", "progress": 1.0, "error": null,
   "duration_s": 37.1, "thumbnail_url": "...jpg | null",
   "stats": {"attempts": 7, "made": 3, "missed": 2, "uncertain": 2,
-             "make_pct": 60.0, "judged": 5, "corrected": 1} | null
+             "make_pct": 60.0, "judged": 5, "corrected": 1, "to_review": 1} | null
 }
 ```
 

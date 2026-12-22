@@ -196,7 +196,7 @@ def compute_stats(
     reported: List[str],
 ) -> Dict[str, Any]:
     """``reported`` = labels (made|missed) of shots the user said the app missed."""
-    made = missed = uncertain = attempts = corrected = 0
+    made = missed = uncertain = attempts = corrected = to_review = 0
     for shot in shots:
         corr = corrections.get(int(shot["shot_id"]))
         if corr:
@@ -211,6 +211,9 @@ def compute_stats(
             missed += 1
         else:
             uncertain += 1
+            if not corr:
+                # Uncertain and the player has not answered yet (a "can't tell" counts as answered).
+                to_review += 1
     for label in reported:
         attempts += 1
         corrected += 1
@@ -229,6 +232,7 @@ def compute_stats(
         "make_pct": round(100.0 * made / judged, 1) if judged else None,
         "judged": judged,
         "corrected": corrected,
+        "to_review": to_review,
     }
 
 

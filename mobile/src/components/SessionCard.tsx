@@ -7,7 +7,7 @@ import type { SessionSummary } from '../api/types';
 import { fmtDateTime, fmtDuration, fmtPct } from '../lib/format';
 import { colors, display, font, radius, space } from '../theme';
 import { StatusChip } from './chips';
-import { ProgressBar } from './ui';
+import { Chip, ProgressBar } from './ui';
 
 export function sessionTitle(s: { title: string | null; created_at: string }) {
   if (s.title && s.title.trim()) return s.title;
@@ -21,11 +21,12 @@ export function SessionCard({ s, onPress, index }: { s: SessionSummary; onPress:
   const thumb = resolveMediaUrl(s.thumbnail_url);
   const st = s.stats;
   const busy = s.status === 'queued' || s.status === 'processing';
+  const toReview = s.status === 'done' ? (st?.to_review ?? 0) : 0;
   return (
     <Pressable
       testID={`session-card-${index}`}
       accessibilityRole="button"
-      accessibilityLabel={`Open session ${sessionTitle(s)}`}
+      accessibilityLabel={`Open session ${sessionTitle(s)}${toReview ? `, ${toReview} shots to review` : ''}`}
       onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}
     >
@@ -44,8 +45,11 @@ export function SessionCard({ s, onPress, index }: { s: SessionSummary; onPress:
           <Text style={[font.small, { marginTop: 2 }]}>
             {fmtDateTime(s.created_at)} · {fmtDuration(s.duration_s)}
           </Text>
-          <View style={{ marginTop: 6 }}>
+          <View style={{ marginTop: 6, flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
             <StatusChip status={s.status} progress={s.progress} testID={`session-status-${index}`} />
+            {toReview > 0 ? (
+              <Chip text={`${toReview} to review`} color={colors.onAccent} bg={colors.accent} icon="eye" testID={`session-to-review-${index}`} />
+            ) : null}
           </View>
         </View>
       </View>

@@ -7,6 +7,9 @@ import type { PlanInfo, PlansResponse } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Button, Card, Chip, ErrorBanner, Screen, SectionTitle } from '../../src/components/ui';
 import { confirmAsync } from '../../src/lib/dialogs';
+import { GOAL_OPTIONS, type DailyGoal } from '../../src/lib/prefs';
+import { useDailyGoal } from '../../src/lib/useDailyGoal';
+import { Segmented } from '../../src/components/Segmented';
 import { colors, font, space } from '../../src/theme';
 
 const FEATURE_LABELS: Record<string, string> = {
@@ -34,6 +37,7 @@ export default function Profile() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [goal, setGoal] = useDailyGoal();
 
   useEffect(() => {
     api.plans().then(setPlans).catch(() => setPlans(null));
@@ -101,6 +105,22 @@ export default function Profile() {
       ) : null}
 
       <ErrorBanner message={error} />
+
+      <SectionTitle>Daily goal</SectionTitle>
+      <Card testID="profile-goal">
+        <Text style={[font.small, { marginBottom: space.md }]}>
+          Shots to take each day to keep your streak. Pick one you can hit on a busy day; you can raise it later.
+        </Text>
+        <Segmented
+          label="Shots per day"
+          testID="profile-goal-picker"
+          options={GOAL_OPTIONS.map((g) => ({ value: String(g), label: String(g) }))}
+          value={String(goal)}
+          onChange={(v) => {
+            if (v) void setGoal(Number(v) as DailyGoal);
+          }}
+        />
+      </Card>
 
       <SectionTitle>Privacy</SectionTitle>
       <Card>

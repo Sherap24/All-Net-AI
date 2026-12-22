@@ -20,7 +20,7 @@ Design for a teenager or adult shooting alone in a gym, phone propped on a bag.
 ## Product rules
 
 1. Lead with one big number. A session opens on its make % in huge volt type.
-2. The daily goal counts shots taken, not makes, while make detection is in beta. A player must never lose a streak because the model missed a make.
+2. The daily goal counts shots taken, not makes, while make detection is in beta. A player must never lose a streak because the model missed a make. Players pick 30, 50 or 100 shots on the You tab (stored on the device, `src/lib/prefs.ts`); never let any other value through.
 3. Uncertain shots are a quick game, not an error list. Send players to the quick review (`app/session/[id]/review.tsx`): one shot, Make or Miss, next.
 4. Be honest about beta numbers: make % counts judged shots only, and say so near the chart.
 5. Friends and leaderboards are not in v1. When they come: friends only, ranked by makes, most improved or streak (not raw make %), and private by default.

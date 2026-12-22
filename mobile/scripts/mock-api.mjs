@@ -139,18 +139,21 @@ function finalShot(s, shot) {
 function stats(s) {
   if (s.status !== 'done') return null;
   const shots = s.shots.map((x) => finalShot(s, x));
-  let made = 0, missed = 0, uncertain = 0;
+  let made = 0, missed = 0, uncertain = 0, toReview = 0;
   for (const x of shots) {
     if (x.final_outcome === 'made') made++;
     else if (x.final_outcome === 'missed') missed++;
-    else if (x.final_outcome === 'uncertain') uncertain++;
+    else if (x.final_outcome === 'uncertain') {
+      uncertain++;
+      if (!x.correction) toReview++;
+    }
   }
   for (const m of s.missedReports) m.label === 'made' ? made++ : missed++;
   const judged = made + missed;
   return {
     attempts: made + missed + uncertain, made, missed, uncertain,
     make_pct: judged ? Math.round((made / judged) * 1000) / 10 : null,
-    judged, corrected: s.corrections.size,
+    judged, corrected: s.corrections.size, to_review: toReview,
   };
 }
 
