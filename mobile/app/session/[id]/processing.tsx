@@ -1,24 +1,34 @@
-import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { Text, View } from 'react-native';
-import { api } from '../../../src/api/client';
+import { StyleSheet, Text, View } from 'react-native';
+import { ApiError, api } from '../../../src/api/client';
 import type { SessionDetail } from '../../../src/api/types';
-import { Button, Card, Screen, ProgressBar } from '../../../src/components/ui';
+import { Offline } from '../../../src/components/capture/Offline';
+import { Button, ProgressBar, Screen } from '../../../src/components/ui';
 import { usePolling } from '../../../src/lib/usePolling';
-import { colors, font, space } from '../../../src/theme';
+import { colors, display, font, space } from '../../../src/theme';
 
 export default function Processing() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [s, setS] = useState<SessionDetail | null>(null);
-  const [netErr, setNetErr] = useState(false);
+  const [gone, setGone] = useState(false);
+  const [offlineMs, setOfflineMs] = useState<number | null>(null);
 
-  usePolling(async () => {
-    if (!id) return true;
-    try {
-      const d = await api.session(id);
+  const pollNow = usePolling(
+    async (isActive) => {
+      if (!id) return true;
+      let d;
+      try {
+        d = await api.session(id);
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 404)) throw e;
+        setGone(true);
+        return true;
+      }
+      // Left while the answer was on its way: don't pull the player back here.
+      if (!isActive()) return false;
       setS(d);
-      setNetErr(false);
+      setOfflineMs(null);
       if (d.status === 'done') {
         router.replace(`/session/${id}`);
         return true;
@@ -28,44 +38,60 @@ export default function Processing() {
         return true;
       }
       return d.status === 'failed';
-    } catch {
-      setNetErr(true);
-      return false;
-    }
-  }, 3000);
+    },
+    3000,
+    (_e, ms) => setOfflineMs(ms),
+  );
 
-  const failed = s?.status === 'failed';
+  const home = (
+    <Button testID="processing-home" title="Back to sessions" variant="secondary" onPress={() => router.replace('/')} style={{ marginTop: space.md }} />
+  );
+
+  if (gone || s?.status === 'failed') {
+    return (
+      <Screen testID="screen-processing" edges={[]}>
+        <View testID="processing-failed" style={{ marginBottom: space.xl }}>
+          <Text style={font.h1}>{gone ? 'This session is gone' : "We couldn't analyze this one"}</Text>
+          <Text style={[font.body, styles.body]}>
+            {gone ? 'It is no longer on the server.' : s?.error || 'Something went wrong on the server. No shots were counted.'}
+          </Text>
+          {!gone ? (
+            <Text style={[font.body, styles.body]}>It helps to keep the phone still, with you and the rim in the picture the whole time.</Text>
+          ) : null}
+        </View>
+        <Button testID="processing-again" title="Film another" onPress={() => router.replace('/new')} />
+        {home}
+      </Screen>
+    );
+  }
+
+  const queued = !s || s.status === 'queued';
   const pct = Math.round((s?.progress ?? 0) * 100);
-
   return (
     <Screen testID="screen-processing" edges={[]}>
-      <View style={{ alignItems: 'center', marginTop: space.xxl, marginBottom: space.xl }}>
-        <Ionicons name={failed ? 'warning' : 'basketball'} size={56} color={failed ? colors.missed : colors.accent} />
+      <View testID="processing-card" style={{ marginBottom: space.xl }}>
+        <Text style={font.h1}>{!s ? 'Checking on it' : queued ? 'In line' : 'Watching your shots'}</Text>
+        {s ? (
+          <>
+            <Text style={styles.pct} testID="processing-pct" accessibilityLabel={`${pct} percent done`}>{pct}%</Text>
+            <ProgressBar value={s.progress ?? 0} testID="processing-bar" />
+          </>
+        ) : null}
+        {offlineMs !== null ? (
+          <Offline retryMs={offlineMs} onRetry={pollNow} note="The analysis runs there, not on your phone, so nothing is lost." />
+        ) : (
+          <Text style={[font.body, styles.body, { marginTop: space.lg }]}>
+            {queued ? 'Your video starts when the ones before it are done. ' : 'This takes a few minutes. '}
+            You can leave this screen or close the app. The session will be in your list.
+          </Text>
+        )}
       </View>
-      {failed ? (
-        <Card testID="processing-failed">
-          <Text style={[font.h2, { color: colors.missed }]}>Analysis failed</Text>
-          <Text style={[font.body, { color: colors.textMuted, marginTop: space.sm }]}>
-            {s?.error || 'Something went wrong while analyzing this video.'}
-          </Text>
-          <Text style={[font.small, { marginTop: space.md }]}>
-            Tip: keep the camera still with the whole shooter and the rim in view, then try again.
-          </Text>
-        </Card>
-      ) : (
-        <Card testID="processing-card">
-          <Text style={font.h2}>{s?.status === 'queued' ? 'In line for analysis' : 'Analyzing your shots'}</Text>
-          <Text style={[font.body, { color: colors.textMuted, marginTop: space.sm, marginBottom: space.lg }]}>
-            Analysis runs on our server and takes a few minutes; you can leave this screen. Your session will show up in your feed when it's ready.
-          </Text>
-          <ProgressBar value={s?.progress ?? 0} testID="processing-bar" />
-          <Text style={[font.small, { marginTop: space.sm }]} testID="processing-pct">
-            {s ? `${pct}%` : 'Checking status…'}
-          </Text>
-          {netErr ? <Text style={[font.small, { color: colors.warn, marginTop: space.sm }]}>Connection hiccup, still retrying…</Text> : null}
-        </Card>
-      )}
-      <Button testID="processing-home" title="Back to sessions" variant="secondary" onPress={() => router.replace('/')} style={{ marginTop: space.xl }} />
+      {home}
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  body: { color: colors.textMuted, lineHeight: 22, marginTop: space.sm },
+  pct: { fontFamily: display.heavy, fontSize: 112, lineHeight: 116, color: colors.accent, marginTop: space.lg },
+});

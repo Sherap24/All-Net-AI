@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
-import { API_ROOT } from './config';
-import { ApiError, getAuthToken, parseError } from './client';
+import { ApiError, getAuthToken, noServerError, parseError, reportUnauthorized } from './client';
+import { apiRoot } from './config';
 import type { PickedVideo, SessionDetail, UploadMeta } from './types';
 
 export interface UploadHandle {
@@ -8,13 +8,29 @@ export interface UploadHandle {
   abort: () => void;
 }
 
+export const UPLOAD_CANCELLED = 'upload_cancelled';
+
+const WATCH_MS = 5000;
+/** Give up after this long with no bytes moving, or with no answer once everything is sent. */
+const STALL_TICKS = 90000 / WATCH_MS;
+const FINISH_TICKS = 300000 / WATCH_MS;
+
 /**
  * Multipart upload with progress via XMLHttpRequest (fetch has no upload progress).
  * Native: FormData accepts {uri, name, type}. Web: append the File/Blob.
+ * `onProgress(1)` means every byte is sent; the server still has to check and store the video.
  */
 export function uploadSession(video: PickedVideo, meta: UploadMeta, onProgress: (fraction: number) => void): UploadHandle {
   const xhr = new XMLHttpRequest();
+  let watch: ReturnType<typeof setInterval> | undefined;
+  let stalled = false;
   const promise = new Promise<SessionDetail>((resolve, reject) => {
+    const root = apiRoot();
+    const token = getAuthToken();
+    if (root === null) {
+      reject(noServerError());
+      return;
+    }
     const form = new FormData();
     if (Platform.OS === 'web') {
       if (!video.file) {
@@ -31,12 +47,26 @@ export function uploadSession(video: PickedVideo, meta: UploadMeta, onProgress: 
       if (v !== undefined && v !== null && String(v).trim() !== '') form.append(k, String(v));
     });
 
-    xhr.open('POST', `${API_ROOT}/sessions`);
-    const token = getAuthToken();
+    // Counted in ticks rather than wall time, so a suspended app is not mistaken for a stall.
+    let idle = 0;
+    let sent = false;
+    watch = setInterval(() => {
+      idle += 1;
+      if (idle >= (sent ? FINISH_TICKS : STALL_TICKS)) {
+        stalled = true;
+        xhr.abort();
+      }
+    }, WATCH_MS);
+
+    xhr.open('POST', `${root}/sessions`);
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     xhr.setRequestHeader('Accept', 'application/json');
     xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable && e.total > 0) onProgress(Math.min(1, e.loaded / e.total));
+      idle = 0;
+      if (e.lengthComputable && e.total > 0) {
+        sent = e.loaded >= e.total;
+        onProgress(Math.min(1, e.loaded / e.total));
+      }
     };
     xhr.onload = async () => {
       if (xhr.status >= 200 && xhr.status < 300) {
@@ -47,12 +77,19 @@ export function uploadSession(video: PickedVideo, meta: UploadMeta, onProgress: 
           reject(new ApiError(xhr.status, 'Unexpected server response.'));
         }
       } else {
-        reject(await parseError(xhr.status, xhr.responseText));
+        const err = await parseError(xhr.status, xhr.responseText);
+        if (xhr.status === 401) reportUnauthorized(token);
+        reject(err);
       }
     };
-    xhr.onerror = () => reject(new ApiError(0, 'Upload failed. Check your connection and try again.'));
-    xhr.onabort = () => reject(new ApiError(0, 'Upload cancelled.'));
+    xhr.onerror = () => reject(new ApiError(0, 'The upload was interrupted. Your video is still here.'));
+    xhr.onabort = () =>
+      reject(
+        stalled
+          ? new ApiError(0, 'The upload stopped moving. Check your connection. Your video is still here.')
+          : new ApiError(0, 'Upload cancelled.', UPLOAD_CANCELLED),
+      );
     xhr.send(form);
-  });
+  }).finally(() => clearInterval(watch));
   return { promise, abort: () => xhr.abort() };
 }
