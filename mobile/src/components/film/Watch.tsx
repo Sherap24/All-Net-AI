@@ -4,7 +4,7 @@ import * as Haptics from 'expo-haptics';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addMark, type Call, clock, type FilmMeta, type Mark, neighbour, setCall, shotWindow, type Speed, speedsFor, tally } from '../../film/model';
+import { addMark, type Call, clock, type FilmMeta, type Mark, neighbour, nextWaiting, setCall, shotWindow, type Speed, speedsFor, tally, tallyLine } from '../../film/model';
 import type { Film } from '../../film/store';
 import { fmtDate } from '../../lib/format';
 import { colors, display } from '../../theme';
@@ -24,6 +24,8 @@ export function Watch({
   change,
   error,
   startClose,
+  startReview,
+  onFind,
   onBack,
   onMarkRim,
   onDelete,
@@ -33,6 +35,10 @@ export function Watch({
   error: string | null;
   /** Open on the rim, right after it was marked. */
   startClose: boolean;
+  /** Go straight to the first shot without a call. */
+  startReview: boolean;
+  /** Search the video for shots. Null where that is not possible. */
+  onFind: (() => void) | null;
   onBack: () => void;
   onMarkRim: () => void;
   onDelete: () => void;
@@ -44,9 +50,9 @@ export function Watch({
   const [rate, setRate] = useState(1);
   const [close, setClose] = useState(startClose && film.rim !== null);
   /** The shot being repeated, or null while watching the whole video. */
-  const [shotId, setShotId] = useState<number | null>(null);
+  const [shotId, setShotId] = useState<number | null>(() => (startReview ? (nextWaiting(film.marks, -1)?.id ?? null) : null));
   /** What the last tap did, so it can be undone. */
-  const [undo, setUndo] = useState<{ marks: Mark[]; said: string } | null>(null);
+  const [undo, setUndo] = useState<{ marks: Mark[]; said: string; shotId: number | null } | null>(null);
 
   const { marks } = film;
   const durationS = film.durationS ?? player.duration;
@@ -85,8 +91,19 @@ export function Watch({
     };
   }, [player]);
 
-  const open = (m: Mark) => {
-    setUndo(null);
+  // Opened on a shot: start it as soon as the video is ready.
+  const started = useRef(false);
+  useEffect(() => {
+    if (status !== 'readyToPlay' || started.current) return;
+    started.current = true;
+    if (range.current) {
+      player.currentTime = range.current.start;
+      player.play();
+    }
+  }, [player, status]);
+
+  const open = (m: Mark, keepUndo = false) => {
+    if (!keepUndo) setUndo(null);
     setShotId(m.id);
     player.currentTime = shotWindow(m.t, durationS).start;
     player.play();
@@ -111,20 +128,31 @@ export function Watch({
     const m = next.marks.find((x) => x.id === next.id)!;
     if (Platform.OS !== 'web') void Haptics.impactAsync(c === 'made' ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const said = `${SAID[c]} at ${clock(m.t)}`;
-    setUndo({ marks: before, said });
+    // The next shot opens at once, so say which one this was about.
+    setUndo({ marks: before, said: shot && shot.call === null ? `Last one: ${SAID[c]}` : said, shotId });
     AccessibilityInfo.announceForAccessibility(said);
+    // Going through the shots: on to the next one. Changing an earlier call stays where it is.
+    if (shot && shot.call === null) goOn(next.marks, shot.t);
     if (!(await change({ marks: next.marks }))) setUndo(null);
+  };
+  const goOn = (left: Mark[], t: number) => {
+    const n = nextWaiting(left, t);
+    if (n) return open(n, true);
+    setShotId(null);
+    player.pause();
   };
   const removeShot = () => {
     if (!shot) return;
-    setUndo({ marks, said: 'Shot removed' });
-    setShotId(null);
-    void change({ marks: marks.filter((m) => m.id !== shot.id) });
+    const left = marks.filter((m) => m.id !== shot.id);
+    setUndo({ marks, said: shot.call === null ? 'Last one: not a shot' : 'Shot removed', shotId });
+    if (shot.call === null) goOn(left, shot.t);
+    else setShotId(null);
+    void change({ marks: left });
   };
 
-  const { made, shots } = tally(marks);
+  const { shots, waiting } = tally(marks);
   const wide = win.width > win.height;
-  const line = error ?? (undo ? undo.said : shot ? `${SAID[shot.call]} at ${clock(shot.t)}, on repeat` : shots ? 'Tap when a shot lands' : 'Watch, and tap when a shot lands');
+  const line = error ?? (undo ? undo.said : shot ? (shot.call ? `${SAID[shot.call]} at ${clock(shot.t)}, on repeat` : 'Did it go in?') : shots ? 'Tap when a shot lands' : 'Watch, and tap when a shot lands');
 
   const stage = (
     <View style={{ flex: 1 }}>
@@ -149,11 +177,9 @@ export function Watch({
       <IconButton testID="film-back" icon="chevron-back" label="Back to your videos" onPress={onBack} />
       <View style={{ flex: 1 }}>
         <Text style={styles.title} maxFontSizeMultiplier={1.2} numberOfLines={1} testID="film-title">{shot ? `Shot ${at + 1} of ${shots}` : fmtDate(film.createdAt)}</Text>
-        <Text style={styles.sub} maxFontSizeMultiplier={1.3} numberOfLines={1} testID="film-tally">{shots ? `${made} of ${shots} went in` : 'No shots marked yet'}</Text>
+        <Text style={styles.sub} maxFontSizeMultiplier={1.3} numberOfLines={1} testID="film-tally">{tallyLine(marks)}</Text>
       </View>
-      {shot ? (
-        <IconButton testID="film-remove-shot" icon="trash-outline" label="Remove this shot" onPress={removeShot} />
-      ) : (
+      {shot ? null : (
         <IconButton testID="film-delete" icon="trash-outline" label="Delete this video" onPress={onDelete} />
       )}
     </View>
@@ -185,12 +211,20 @@ export function Watch({
             onPress={() => {
               setUndo(null);
               void change({ marks: undo.marks });
+              const m = undo.marks.find((x) => x.id === undo.shotId);
+              if (m) open(m);
             }}
             style={styles.textButton}
           >
             <Text style={styles.link} maxFontSizeMultiplier={1.3}>Undo</Text>
           </Pressable>
-        ) : shot ? (
+        ) : !shot && waiting ? (
+          <TextButton testID="film-review" title={`Call ${waiting} ${waiting === 1 ? 'shot' : 'shots'}`} onPress={() => open(nextWaiting(marks, -1)!)} />
+        ) : !shot && onFind && film.rim && !film.searched ? (
+          <TextButton testID="film-find" title="Find my shots" onPress={onFind} />
+        ) : null}
+        {shot ? <TextButton testID="film-remove-shot" title="Not a shot" onPress={removeShot} /> : null}
+        {shot && !undo ? (
           <Pressable testID="film-whole" accessibilityRole="button" onPress={wholeVideo} style={styles.textButton}>
             <Text style={styles.link} maxFontSizeMultiplier={1.3}>Whole video</Text>
           </Pressable>
@@ -220,6 +254,14 @@ export function Watch({
       {stage}
       <View style={{ width: '100%', maxWidth: 520, alignSelf: 'center' }}>{controls}</View>
     </View>
+  );
+}
+
+function TextButton({ testID, title, onPress }: { testID: string; title: string; onPress: () => void }) {
+  return (
+    <Pressable testID={testID} accessibilityRole="button" onPress={onPress} style={styles.textButton}>
+      <Text style={styles.link} maxFontSizeMultiplier={1.3}>{title}</Text>
+    </Pressable>
   );
 }
 

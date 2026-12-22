@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Walks through "Your shots" in the web build: choose a video, mark the rim, slow it down, come in
-// close, mark shots, undo, replay, delete. No server is needed. Build and serve the app first:
+// Walks through "Your shots" in the web build: choose a video, mark the rim, let it find
+// the shots, slow it down, come in close, mark shots, undo, replay, delete. No server is needed. Build and serve the app first:
 //
 //   npx expo export -p web && node scripts/serve-dist.mjs dist 8081
 //   VIDEO=/path/to/clip.webm APP_URL=http://localhost:8081 node e2e/film.mjs
 //
 // VIDEO must be something Chromium can play (WebM) and at least 8 seconds long.
+// SHOTS is how many shots it must find at least.
 // RIM=x,y is where to tap, as fractions of the picture. WIDTH, HEIGHT and SHOTS_DIR as in smoke.mjs.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -51,6 +52,25 @@ try {
   await page.setViewportSize({ width: WIDTH, height: HEIGHT });
   await id('rim-bigger').click();
   await id('rim-save').click();
+
+  // Searching the video for shots, then calling the first one it found.
+  await id('screen-film-find').waitFor();
+  await pic('02-finding');
+  await id('screen-film').waitFor({ timeout: 60000 });
+  await page.waitForTimeout(1500);
+  await pic('02-review');
+  const found = Number(/of (\d+)/i.exec(await text('film-title'))[1]);
+  assert.ok(found >= Number(process.env.SHOTS || 1), `${found} shots found`);
+  assert.match(await text('film-title'), /Shot 1 of/i);
+  assert.equal((await video()).paused, false);
+  await id('film-made').click();
+  assert.match(await text('film-tally'), /1 of 1 went in/);
+  if (found > 1) assert.match(await text('film-title'), /Shot 2 of/i);
+  await id('film-undo').click();
+  assert.match(await text('film-title'), /Shot 1 of/i);
+  // Clear them all, for the marking by hand below.
+  for (let i = 0; i < found; i++) await id('film-remove-shot').click();
+  assert.match(await text('film-tally'), /No shots marked yet/);
 
   await id('screen-film').waitFor();
   await page.waitForTimeout(800);
@@ -113,7 +133,8 @@ try {
   await id('film-row-0').click();
   await id('film-delete').click();
   await id('film-tips').waitFor();
-  assert.deepEqual(errors, []);
+  // Two complaints only browsers have: a pause that overtakes a play, and headless Chromium refusing to keep the screen on.
+  assert.deepEqual(errors.filter((e) => !/interrupted by a call to pause|wake lock/i.test(e)), []);
   console.log('FILM OK');
 } catch (e) {
   await pic('FAILURE');

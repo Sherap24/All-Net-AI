@@ -3,11 +3,14 @@
 
 export type Call = 'made' | 'missed';
 
-/** A shot the player marked. `t` is when they tapped, just after the ball reached the rim. */
+/**
+ * One shot. `t` is just after the ball reached the rim: when the player tapped, or where the search
+ * found it. A found shot has no call until the player makes one.
+ */
 export interface Mark {
   id: number;
   t: number;
-  call: Call;
+  call: Call | null;
 }
 
 /** The rim as a circle: centre and radius as fractions of the picture's width and height (radius: width). */
@@ -27,6 +30,8 @@ export interface FilmMeta {
   /** Frames per second in the file. */
   fps: number | null;
   rim: Rim | null;
+  /** The video was searched for shots with this rim. */
+  searched: boolean;
   marks: Mark[];
 }
 
@@ -43,6 +48,7 @@ export const newMeta = (createdAt: string, source: FilmMeta['source']): FilmMeta
   durationS: null,
   fps: null,
   rim: null,
+  searched: false,
   marks: [],
 });
 
@@ -75,10 +81,11 @@ export function parseMeta(raw: string | null, fallbackDate: string): FilmMeta {
   out.fps = positive(d.fps);
   const rim = d.rim as Rim | null | undefined;
   if (rim && [rim.x, rim.y, rim.r].every((v) => typeof v === 'number' && Number.isFinite(v))) out.rim = clampRim({ x: rim.x, y: rim.y, r: rim.r });
+  out.searched = d.searched === true;
   if (Array.isArray(d.marks)) {
     const seen = new Set<number>();
     for (const m of d.marks as Mark[]) {
-      if (!m || !Number.isInteger(m.id) || seen.has(m.id) || typeof m.t !== 'number' || !(m.t >= 0) || (m.call !== 'made' && m.call !== 'missed')) continue;
+      if (!m || !Number.isInteger(m.id) || seen.has(m.id) || typeof m.t !== 'number' || !(m.t >= 0) || (m.call !== 'made' && m.call !== 'missed' && m.call !== null)) continue;
       seen.add(m.id);
       out.marks.push({ id: m.id, t: m.t, call: m.call });
     }
@@ -102,12 +109,25 @@ export const setCall = (marks: Mark[], id: number, call: Call): Mark[] => marks.
 
 export function tally(marks: Mark[]) {
   const made = marks.filter((m) => m.call === 'made').length;
-  return { made, shots: marks.length };
+  const called = marks.filter((m) => m.call !== null).length;
+  return { made, called, waiting: marks.length - called, shots: marks.length };
 }
 
 /** The part of the video to replay for a shot. People tap a moment after the ball is through or off. */
 export function shotWindow(t: number, durationS: number): { start: number; end: number } {
   return { start: Math.max(0, t - 3), end: Math.min(durationS > 0 ? durationS : t + 0.7, t + 0.7) };
+}
+
+/** The next shot without a call: later ones first, then any left earlier. Null when all are called. */
+export function nextWaiting(marks: Mark[], t: number): Mark | null {
+  return marks.find((m) => m.call === null && m.t > t) ?? marks.find((m) => m.call === null) ?? null;
+}
+
+/** "5 of 9 went in, 3 to call". Shots without a call are never counted as misses. */
+export function tallyLine(marks: Mark[]): string {
+  const { made, called, waiting } = tally(marks);
+  if (!called) return waiting ? `${waiting} ${waiting === 1 ? 'shot' : 'shots'} to call` : 'No shots marked yet';
+  return `${made} of ${called} went in${waiting ? `, ${waiting} to call` : ''}`;
 }
 
 /** The marked shot before or after a moment, or null. */

@@ -1,11 +1,8 @@
 appId: ai.allnet.app
 ---
 - tapOn:
-    id: "rim-canvas"
-- tapOn:
-    id: "rim-save"
+    id: "rim-skip"
 - extendedWaitUntil:
     visible:
       id: "screen-film"
     timeout: 15000
-- assertVisible: "Full court"

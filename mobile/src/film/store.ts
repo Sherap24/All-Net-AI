@@ -44,10 +44,10 @@ function read(id: string): Film | null {
 }
 
 function write(id: string, m: FilmMeta) {
-  const { createdAt, source, width, height, durationS, fps, rim, marks } = m;
+  const { createdAt, source, width, height, durationS, fps, rim, searched, marks } = m;
   // Written beside the old file and then swapped, so closing the app halfway cannot leave half a file.
   const next = new File(folder(id), 'film.json.new');
-  next.writeSync(JSON.stringify({ createdAt, source, width, height, durationS, fps, rim, marks }));
+  next.writeSync(JSON.stringify({ createdAt, source, width, height, durationS, fps, rim, searched, marks }));
   next.moveSync(new File(folder(id), 'film.json'), { overwrite: true });
 }
 

@@ -118,7 +118,7 @@ start
 flow pending-11
 shot 11-resumed
 
-step "Record a video, mark the rim, slow it down, mark a make"
+step "Record a video, slow it down, mark a make"
 adb push "$(dirname "$0")/../../assets/sample/shot-04.mp4" /sdcard/Movies/clip.mp4
 adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null
 adb shell am force-stop "$PKG"
@@ -131,8 +131,7 @@ shot 21-film-recording
 flow film-record-stop
 sleep 2
 shot 22-film-rim
-flow film-rim
-shot 23-film-close-up
+flow film-rim-skip
 flow film-watch
 shot 24-film-marked
 flow film-back
@@ -144,12 +143,14 @@ start
 flow film-open
 flow film-kept
 
-step "Choose a video from the gallery"
+step "Choose a video from the gallery, find its shot, and call it"
 flow film-pick
 sleep 2
 shot 26-film-picked
-flow film-rim
-shot 27-film-picked-close-up
+flow film-rim-find
+shot 27-film-shot-found
+flow film-call
+shot 28-film-shot-called
 flow film-back
 check_logs
 adb shell am force-stop "$PKG"

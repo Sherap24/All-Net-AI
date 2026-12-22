@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { fit, tally } from '../../film/model';
+import { fit, tally, tallyLine } from '../../film/model';
 import { type Film, films } from '../../film/store';
 import { fmtDateTime, fmtDuration } from '../../lib/format';
 import { CaptureError, pickFromLibrary, recoverPendingVideo, takeRecoveredVideo } from '../../lib/pickVideo';
@@ -101,14 +101,14 @@ export function FilmHome() {
 }
 
 function Row({ f, index }: { f: Film; index: number }) {
-  const { made, shots } = tally(f.marks);
+  const { made, called, waiting } = tally(f.marks);
   const facts = [fmtDuration(f.durationS), f.fps ? `${Math.round(f.fps)} frames a second` : '', size(f.bytes)].filter((x) => x && x !== '–').join(' · ');
   const pic = fit({ w: f.width ?? 16, h: f.height ?? 9 }, { w: 96, h: 72 });
   return (
     <Pressable
       testID={`film-row-${index}`}
       accessibilityRole="button"
-      accessibilityLabel={`Video from ${fmtDateTime(f.createdAt)}. ${shots ? `${made} of ${shots} went in` : 'No shots marked yet'}`}
+      accessibilityLabel={`Video from ${fmtDateTime(f.createdAt)}. ${tallyLine(f.marks)}`}
       onPress={() => router.push(`/film/${f.id}`)}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surfaceAlt }]}
     >
@@ -116,8 +116,9 @@ function Row({ f, index }: { f: Film; index: number }) {
       <View style={{ flex: 1 }}>
         <Text style={font.h3}>{fmtDateTime(f.createdAt)}</Text>
         <Text style={font.small}>{facts}</Text>
+        {waiting ? <Text style={[font.small, { color: colors.text }]}>{waiting} to call</Text> : null}
       </View>
-      {shots ? <Text style={styles.tally} maxFontSizeMultiplier={1.3}>{made}/{shots}</Text> : null}
+      {called ? <Text style={styles.tally} maxFontSizeMultiplier={1.3}>{made}/{called}</Text> : null}
     </Pressable>
   );
 }

@@ -18,7 +18,8 @@ app/                    expo-router routes
 src/api/                typed client (types.ts mirrors API.md), upload with progress, media URL resolving
 src/auth/               auth context, token storage (SecureStore on native, localStorage on web)
 src/sample/             the sample's shots, clips and calls, kept only on this phone
-src/film/               the player's own videos: rules (model.ts) and private storage on the phone (store.ts)
+src/film/               the player's own videos: rules (model.ts), finding shots (scan.ts), private storage (store.ts)
+modules/rim-scan/       small Android module that reads brightness around the rim from a video, for scan.ts
 src/components/         UI kit, court/ (Today), review/ (film review), recap/, capture/, session card, shot row/review sheet, hoop editor, line chart, Bounce mascot
 src/lib/                formatting, dialogs/share, video picking, polling hooks, day/streak helpers
 scripts/mock-api.mjs    dependency-free mock of the API for UI work

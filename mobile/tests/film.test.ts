@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addMark, closeUp, fit, type Mark, neighbour, newMeta, parseMeta, recordLimit, setCall, shotWindow, speedsFor, tally } from '../src/film/model.ts';
+import { addMark, closeUp, fit, type Mark, neighbour, nextWaiting, tallyLine, newMeta, parseMeta, recordLimit, setCall, shotWindow, speedsFor, tally } from '../src/film/model.ts';
 
 const NOW = '2026-12-22T20:00:00.000Z';
 
 test('details survive a save, and damaged ones never lose the video', () => {
-  const m = { ...newMeta(NOW, 'library'), width: 270, height: 480, durationS: 12.5, fps: 59.9, rim: { x: 0.7, y: 0.3, r: 0.04 }, marks: [{ id: 1, t: 3, call: 'made' as const }] };
+  const m = { ...newMeta(NOW, 'library'), width: 270, height: 480, durationS: 12.5, fps: 59.9, rim: { x: 0.7, y: 0.3, r: 0.04 }, searched: true, marks: [{ id: 1, t: 3, call: 'made' as const }, { id: 2, t: 8, call: null }] };
   assert.deepEqual(parseMeta(JSON.stringify(m), 'x'), m);
   for (const bad of [null, '', '{', '[]', '7', 'null']) assert.deepEqual(parseMeta(bad, NOW), newMeta(NOW, 'camera'));
   const odd = parseMeta(JSON.stringify({ createdAt: 'soon', width: -1, rim: { x: 9, y: 0.5, r: 5 }, marks: [{ id: 2, t: 9, call: 'made' }, { id: 1, t: 4, call: 'missed' }, { id: 1, t: 5, call: 'made' }, { id: 3, t: -1, call: 'made' }, { id: 4, t: 1, call: 'dunk' }, null] }), NOW);
@@ -22,8 +22,8 @@ test('marking keeps time order, and a second tap changes the call instead of add
   assert.deepEqual(marks.map((m) => [m.id, m.t]), [[2, 8], [1, 20]]);
   const again = addMark(marks, 20.6, 'missed');
   assert.equal(again.id, 1);
-  assert.deepEqual(tally(again.marks), { made: 0, shots: 2 });
-  assert.deepEqual(tally(setCall(again.marks, 2, 'made')), { made: 1, shots: 2 });
+  assert.deepEqual(tally(again.marks), { made: 0, called: 2, waiting: 0, shots: 2 });
+  assert.deepEqual(tally(setCall(again.marks, 2, 'made')), { made: 1, called: 2, waiting: 0, shots: 2 });
 });
 
 test('previous and next work from a shot and from any moment', () => {
@@ -72,4 +72,18 @@ test('recording leaves the phone some space, and does not start for less than a 
   assert.equal(recordLimit(600_000_000), null);
   assert.equal(recordLimit(1_100_000_000)?.seconds, 240);
   assert.equal(recordLimit(64_000_000_000)?.seconds, 1200);
+});
+
+test('review goes forward, then back to any shot left without a call', () => {
+  const m = (id: number, call: Mark['call']): Mark => ({ id, t: id * 10, call });
+  assert.equal(nextWaiting([m(1, null), m(2, null), m(3, null)], 20)?.id, 3);
+  assert.equal(nextWaiting([m(1, null), m(2, 'made')], 20)?.id, 1);
+  assert.equal(nextWaiting([m(1, 'made')], 0), null);
+});
+
+test('shots without a call are never counted as misses', () => {
+  const m = (id: number, call: Mark['call']): Mark => ({ id, t: id, call });
+  assert.equal(tallyLine([]), 'No shots marked yet');
+  assert.equal(tallyLine([m(1, null)]), '1 shot to call');
+  assert.equal(tallyLine([m(1, 'made'), m(2, null), m(3, 'missed'), m(4, null)]), '1 of 2 went in, 2 to call');
 });

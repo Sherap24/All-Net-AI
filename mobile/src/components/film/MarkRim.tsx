@@ -18,7 +18,7 @@ export function MarkRim({ film, change, error, onDone }: { film: Film; change: (
   const [rim, setRim] = useState<Rim | null>(film.rim);
   const picture = { w: film.width ?? 16, h: film.height ?? 9 };
   const save = async () => {
-    if (rim && (await change({ rim }))) onDone(true);
+    if (rim && (await change({ rim, searched: false }))) onDone(true);
   };
   const size = (k: number) => setRim((r) => (r ? clampRim({ ...r, r: r.r * k }) : r));
 

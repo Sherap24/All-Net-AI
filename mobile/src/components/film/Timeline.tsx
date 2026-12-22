@@ -88,12 +88,12 @@ export function Timeline({ player, durationS, marks = [], onSeek }: { player: Vi
         <View style={styles.track} pointerEvents="none">
           <View style={[styles.done, { width: line * frac(t) }]} />
         </View>
-        {/* Makes stand up from the line and misses hang below it, so colour is not the only cue. */}
+        {/* Makes stand up from the line and misses hang below it, so colour is not the only cue. Shots without a call sit on the line. */}
         {marks.map((m) => (
           <View
             key={m.id}
             pointerEvents="none"
-            style={[styles.tick, { left: PAD + line * frac(m.t) - 2, backgroundColor: m.call === 'made' ? colors.made : colors.missed }, m.call === 'made' ? { top: 7 } : { bottom: 7 }]}
+            style={[styles.tick, { left: PAD + line * frac(m.t) - 2, backgroundColor: m.call === 'made' ? colors.made : m.call === 'missed' ? colors.missed : colors.uncertain }, m.call === 'made' ? { top: 7 } : m.call === 'missed' ? { bottom: 7 } : { top: 16 }]}
           />
         ))}
         <View pointerEvents="none" style={[styles.head, { left: PAD + line * frac(t) - 8 }]} />
