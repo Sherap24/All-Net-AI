@@ -1,0 +1,15 @@
+appId: ai.allnet.app
+---
+- tapOn:
+    id: "film-speed-1-4"
+- tapOn:
+    id: "film-play"
+- tapOn:
+    id: "film-made"
+- extendedWaitUntil:
+    visible:
+      id: "film-tally"
+      text: "1 of 1 went in"
+    timeout: 15000
+- tapOn:
+    id: "film-step"

@@ -119,6 +119,8 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: false
+          # The runner's own defaults, except for the camera: they turn it off, and we record with it.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
           script: REQUIRE_SAMPLE=1 bash mobile/e2e/android/run.sh apk/allnet-ci.apk shots
       - uses: actions/upload-artifact@v4
         if: always()

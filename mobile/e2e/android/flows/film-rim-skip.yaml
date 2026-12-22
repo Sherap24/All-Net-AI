@@ -1,0 +1,8 @@
+appId: ai.allnet.app
+---
+- tapOn:
+    id: "rim-skip"
+- extendedWaitUntil:
+    visible:
+      id: "screen-film"
+    timeout: 15000

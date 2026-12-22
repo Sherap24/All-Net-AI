@@ -41,6 +41,11 @@ const ITEMS: Array<[string, string[]]> = [
     'Delete your account in Profile to remove your account, all your sessions, corrections, notes, usage events and stored files.',
     'Three things can remain after that: training files we already exported, server backups made earlier, and server logs with IP addresses and account numbers. The app does not remove these automatically.',
   ]],
+  ['Videos you film under "Your shots"', [
+    'These videos are recorded without sound and saved in the app\'s own storage on your phone. Videos you choose from your library are copied there as they are.',
+    'We do not receive them. The rim you mark and the shots you call stay on your phone too.',
+    'Delete a video in the app to remove it. Removing the app removes all of them, and we cannot get them back.',
+  ]],
   ['What stays on your phone', [
     'In the phone app, a video you record or pick can be copied into the app\'s temporary storage. We do not delete that copy for you. Your phone may clear it when space runs low. Removing the app clears it too.',
     'Pictures of your shots can stay in the app\'s temporary storage after you sign out or delete a session. Removing the app clears them.',

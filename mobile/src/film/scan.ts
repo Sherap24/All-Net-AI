@@ -1,0 +1,115 @@
+import { clampRim, type Mark, type Rim } from './model.ts';
+
+/**
+ * Finds the moments a ball comes to the rim, from a small grey picture of the area around it.
+ * The rim and the wall behind it stand still, so what changes there is a ball, or a person.
+ * It says when to look, never whether the shot went in. Pure; tested in tests/film-scan.test.ts.
+ */
+
+/** Cells per rim width. A ball is about half a rim wide, so it covers around eight cells. */
+const PER_RIM = 6;
+export const COLS = 23;
+export const ROWS = 27;
+/** The row the rim is in: more room above it, where the ball comes from. */
+export const RIM_ROW = 17;
+/** Pictures looked at per second. A ball is near the rim for a third of a second or more. */
+export const SCAN_FPS = 30;
+
+/** The area to look at, in fractions of the picture. It may reach past the edges. `aspect` is width / height. */
+export function scanArea(rim: Rim, aspect: number): { x: number; y: number; w: number; h: number } {
+  const r = clampRim(rim);
+  const cell = (2 * r.r) / PER_RIM;
+  const cellH = cell * aspect;
+  return { x: r.x - (cell * COLS) / 2, y: r.y - cellH * (RIM_ROW + 0.5), w: cell * COLS, h: cellH * ROWS };
+}
+
+/** How different a cell must be from what is usually there (0 to 255). */
+const CHANGED = 14;
+/** The usual picture follows slow changes, such as clouds, over about this long. */
+const SETTLE_S = 1.5;
+/** More than this much changing at once is the camera or the light, not a ball. */
+const TOO_MUCH = 0.5;
+const BALL_CELLS = 3;
+/** Quieter for this long, and the next one is another shot. A ball bouncing on the rim stays one. */
+const APART_S = 1.2;
+/** People tap a moment after the ball arrives. Marks made here use the same convention. */
+const LAG_S = 0.4;
+
+interface Visit {
+  first: number;
+  last: number;
+  /** Pictures with something at the rim, and with something above it. */
+  near: number;
+  above: number;
+  nearAt: number | null;
+}
+
+export class RimScan {
+  private usual: Float32Array | null = null;
+  private lastT = 0;
+  private visit: Visit | null = null;
+  /** Times to use for marks, in order. */
+  readonly found: number[] = [];
+
+  /** One picture: ROWS x COLS grey values, top row first. */
+  push(t: number, grid: ArrayLike<number>): void {
+    if (!this.usual) {
+      this.usual = Float32Array.from(grid);
+      this.lastT = t;
+      return;
+    }
+    const k = Math.min(1, Math.max(0, t - this.lastT) / SETTLE_S);
+    this.lastT = t;
+    let all = 0;
+    let near = 0;
+    let above = 0;
+    const mid = (COLS - 1) / 2;
+    for (let i = 0; i < ROWS * COLS; i++) {
+      const d = grid[i] - this.usual[i];
+      this.usual[i] += d * k;
+      if (Math.abs(d) < CHANGED) continue;
+      all++;
+      const dy = Math.floor(i / COLS) - RIM_ROW;
+      const dx = Math.abs((i % COLS) - mid);
+      if (dx <= PER_RIM && Math.abs(dy) <= PER_RIM) near++;
+      if (dy <= -2) above++;
+    }
+    if (all > TOO_MUCH * ROWS * COLS) {
+      // Start again from what is there now, so the change itself is not mistaken for a ball.
+      this.usual = Float32Array.from(grid);
+      return;
+    }
+    if (this.visit && t - this.visit.last > APART_S) this.close();
+    if (near < BALL_CELLS && above < BALL_CELLS) return;
+    const v = (this.visit ??= { first: t, last: t, near: 0, above: 0, nearAt: null });
+    if (near >= BALL_CELLS) {
+      v.near++;
+      v.nearAt ??= t;
+      v.last = t;
+    }
+    if (above >= BALL_CELLS) {
+      v.above++;
+      if (v.nearAt === null) v.last = t;
+    }
+  }
+
+  private close() {
+    const v = this.visit;
+    this.visit = null;
+    // Something at the rim that was also above it: a player walking past under it is not a shot.
+    if (v && v.nearAt !== null && v.near >= 2 && v.above >= 2) this.found.push(v.nearAt + LAG_S);
+  }
+
+  end(): number[] {
+    this.close();
+    return this.found;
+  }
+}
+
+/** Adds found shots, without a call, to the ones the player marked. A shot already marked is not added again. */
+export function withFound(marks: Mark[], times: number[]): Mark[] {
+  const out = [...marks];
+  let id = marks.reduce((n, m) => Math.max(n, m.id), 0);
+  for (const t of times) if (!out.some((m) => Math.abs(m.t - t) < 1.5)) out.push({ id: ++id, t, call: null });
+  return out.sort((a, b) => a.t - b.t);
+}

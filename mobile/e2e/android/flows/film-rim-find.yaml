@@ -1,0 +1,13 @@
+appId: ai.allnet.app
+---
+# Taps where the rim is in the sample clip. The app must then find the one shot in it.
+- tapOn:
+    id: "rim-canvas"
+    point: "81%,24%"
+- tapOn:
+    id: "rim-save"
+- extendedWaitUntil:
+    visible: "Shot 1 of 1"
+    timeout: 90000
+- assertVisible: "Did it go in?"
+- assertVisible: "Full court"

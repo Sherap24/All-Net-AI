@@ -1,0 +1,9 @@
+appId: ai.allnet.app
+---
+- tapOn:
+    id: "film-made"
+- extendedWaitUntil:
+    visible:
+      id: "film-tally"
+      text: "1 of 1 went in"
+    timeout: 15000
