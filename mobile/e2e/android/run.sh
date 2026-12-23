@@ -155,6 +155,18 @@ shot 28-film-recap
 flow film-recap-shot
 shot 29-film-home-two
 check_logs
+
+step "A recording survives the app being killed halfway"
+flow film-record-again
+sleep 25
+adb shell am force-stop "$PKG"
+start
+flow film-open
+shot 30-film-after-kill
+flow film-killed-kept
+sleep 2
+shot 31-film-killed-video
+check_logs
 adb shell am force-stop "$PKG"
 start
 

@@ -1,0 +1,16 @@
+appId: com.airballhoops.app
+---
+# The newest video was being filmed when the app was killed. It must open, with most of its length.
+- tapOn:
+    id: "film-row-0"
+- extendedWaitUntil:
+    visible:
+      id: "screen-film"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "0:(1[5-9]|[2-5][0-9])"
+    timeout: 30000
+- assertNotVisible:
+    id: "film-error"
+- tapOn:
+    id: "film-play"
