@@ -1,0 +1,8 @@
+appId: com.airballhoops.app
+---
+- tapOn:
+    id: "recap-close"
+- extendedWaitUntil:
+    visible:
+      id: "film-row-0"
+    timeout: 15000

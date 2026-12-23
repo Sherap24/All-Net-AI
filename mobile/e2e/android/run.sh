@@ -171,6 +171,7 @@ if [ "${CALLS:-0}" = 1 ]; then
   flow film-calls-recap
   sleep 1
   shot 31-film-calls-recap
+  flow film-recap-close
 fi
 check_logs
 
@@ -180,10 +181,10 @@ sleep 25
 adb shell am force-stop "$PKG"
 start
 flow film-open
-shot 30-film-after-kill
+shot 32-film-after-kill
 flow film-killed-kept
 sleep 2
-shot 31-film-killed-video
+shot 33-film-killed-video
 check_logs
 adb shell am force-stop "$PKG"
 start
