@@ -20,7 +20,7 @@ src/auth/               auth context, token storage (SecureStore on native, loca
 src/sample/             the sample's shots, clips and calls, kept only on this phone
 src/film/               the player's own videos: rules (model.ts), finding shots (scan.ts), make or miss (look.ts, judge.ts), private storage (store.ts)
 modules/rim-scan/       Android module that reads the area around the rim from a video and runs the ball detector on it
-src/components/         UI kit, court/ (Today), review/ (film review), recap/, capture/, session card, shot row/review sheet, hoop editor, line chart, Bounce mascot
+src/components/         UI kit, court/ (Today), review/ (film review), recap/, capture/, session card, shot row/review sheet, hoop editor, line chart, Swish mascot
 src/lib/                formatting, dialogs/share, video picking, polling hooks, day/streak helpers
 scripts/mock-api.mjs    dependency-free mock of the API for UI work
 scripts/serve-dist.mjs  static server with SPA fallback for the web export

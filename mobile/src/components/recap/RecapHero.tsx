@@ -5,7 +5,7 @@ import { fmtPct } from '../../lib/format';
 import { halves, judgedLine } from '../../lib/recap';
 import { sessionStats } from '../../lib/stats';
 import { colors, display, font, space } from '../../theme';
-import { Bounce } from '../Bounce';
+import { Swish } from '../Swish';
 import { PaintNumber } from '../PaintNumber';
 import { ActionDock, type DockAction } from '../court/ActionDock';
 import { SeamPatch } from './SeamPatch';
@@ -77,7 +77,7 @@ export function RecapHero({
             <Text style={font.h2}>Film's done</Text>
             <Text style={[font.small, { marginTop: 2 }]}>You closed the seam on this session's patch.</Text>
           </View>
-          <Bounce pose="cheer" size={84} />
+          <Swish pose="cheer" size={84} />
         </View>
       ) : null}
 

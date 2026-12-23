@@ -37,13 +37,15 @@ Design for a teenager or adult shooting alone at the park or in a gym, phone pro
 4. Be honest about beta numbers: make % counts judged shots only, and say so near the chart.
 5. Friends and leaderboards are not in v1. When they come: friends only, ranked by makes, most improved or streak (not raw make %), and private by default.
 
-## Bounce, the mascot
+## Swish, the mascot
 
-`mobile/src/components/Bounce.tsx`: a stitched plush basketball with mismatched button eyes, felt seams and a patch. Poses: `idle`, `cheer`, `think`, `sad`.
+`mobile/src/components/Swish.tsx`: the chain net from the app icon, come to life. Red rim, chalk net with a face, strand arms, yellow sneakers, ink outlines, flat colour, like the scenes. Poses: `idle`, `cheer` (a ball drops through), `think` (a ball rests on the rim), `sad` (an airball on the floor beside it).
 
-- Use him in small moments only: empty states, a finished review, a missed streak. Never on every screen, never in the tab bar.
-- One Bounce per screen, at most 170 px.
-- His sway stops when the system asks for reduced motion. Keep it that way for any new motion.
+- Use Swish in small moments only: a finished review, an empty state, a missed streak. Never on every screen, never in the tab bar.
+- One Swish per screen, at most 170 px. Below 56 px the face stops reading; use the icon instead.
+- The drawing is fixed strings in the component. Never put user or server text into it.
+- The sway stops when the system asks for reduced motion. Keep it that way for any new motion.
+- Swish is "it", a net, not a person. Keep its lines short and kind; it never shames a miss.
 
 ## Before you ship a screen
 
