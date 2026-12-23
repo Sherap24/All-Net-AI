@@ -130,7 +130,8 @@ jobs:
           if-no-files-found: ignore
 
   # Attaches the results to a draft release, which only people with write access can see. The private
-  # signing machine downloads them from there. Drafts are never published, and only the newest stays.
+  # signing machine downloads them from there. Drafts are never published, and only the newest of each
+  # branch stays, because someone may still be downloading another branch's.
   draft:
     needs: [build, emulator]
     if: ${{ always() && needs.build.result == 'success' }}
@@ -143,6 +144,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ci-android-${{ github.run_id }}
       EMULATOR: ${{ needs.emulator.result }}
+      BRANCH: ${{ github.ref_name }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -151,10 +153,10 @@ jobs:
           mkdir -p results/android-emulator
           (cd results/android-emulator && zip -qr ../emulator.zip .)
           echo "emulator $EMULATOR" >> results/android-build/build-info.txt
-          # Only drafts whose name starts with ci-android- are ever deleted.
+          # Only drafts whose tag starts with ci-android- and whose title names this branch are ever deleted.
           old=$(gh api --paginate "repos/$GH_REPO/releases" \
-            --jq '.[] | select(.draft and (.tag_name | startswith("ci-android-"))) | .id')
-          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG (CI test build, do not publish)" \
+            --jq '.[] | select(.draft and (.tag_name | startswith("ci-android-")) and ((.name // "") | endswith(" from " + env.BRANCH))) | .id')
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG (CI test build, do not publish) from $BRANCH" \
             --notes "Debug-signed test build. Emulator: $EMULATOR." \
             results/android-build/* results/emulator.zip
           for id in $old; do gh api -X DELETE "repos/$GH_REPO/releases/$id"; done
