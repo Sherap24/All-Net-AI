@@ -32,6 +32,21 @@ test('a ball bouncing on the rim is one shot', () => {
   assert.equal(run(8, [bounce]).length, 1);
 });
 
+test('a ball that rises past the rim first is marked when it comes down', () => {
+  // Up past the rim at `up`, out of sight above it, and down to the rim `flight` seconds later.
+  const over = (up: number, flight: number): Thing => (t) => {
+    if (t < up - 0.5 || t > up + flight + 0.5) return null;
+    const rise = RIM_ROW - (t - up) * 40;
+    const fall = RIM_ROW + (t - up - flight) * 28;
+    return { x: 11, y: t < up + flight / 2 ? rise : fall, r: 1.7 };
+  };
+  for (const flight of [1.1, 1.8]) {
+    const found = run(16, [over(3, flight), over(10, flight)]);
+    assert.equal(found.length, 2);
+    [3, 10].forEach((up, i) => assert.ok(Math.abs(found[i] - 0.4 - (up + flight)) < 0.4, `${found[i]} for ${up + flight}`));
+  }
+});
+
 test('people under the rim, balls that stay away, light and bumps are not shots', () => {
   const walk: Thing = (t) => ({ x: (t - 3) * 8, y: ROWS + 1, r: 8 });
   const wide: Thing = (t) => (t > 3 && t < 4 ? { x: 1, y: (t - 3) * 20, r: 1.7 } : null);
