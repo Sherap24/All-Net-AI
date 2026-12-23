@@ -42,8 +42,8 @@ export default function Welcome() {
   // Sideways there is little sky, so the skyline repeats at a smaller size.
   const tiles = wide ? 3 : 1;
   const cityW = width / tiles;
-  const trySample = { testID: 'welcome-sample', title: started ? (left ? `Sample workout, ${left} left` : 'Open the sample workout') : 'Try a sample workout', onPress: () => router.push('/sample') };
-  const signup = { testID: 'welcome-signup', title: online ? 'Create account' : 'Record your own workout', onPress: () => router.push(online ? '/signup' : '/film') };
+  const trySample = { testID: 'welcome-sample', title: started ? (left ? `Sample workout, ${left} left` : 'Open the sample workout') : 'Try a sample workout', onPress: () => router.navigate('/sample') };
+  const signup = { testID: 'welcome-signup', title: online ? 'Create account' : 'Record your own workout', onPress: () => router.navigate(online ? '/signup' : '/film') };
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ alignItems: 'center' }} testID="screen-welcome">
@@ -63,15 +63,15 @@ export default function Welcome() {
           <ActionDock primary={online ? signup : trySample} secondary={online ? trySample : signup} />
           <View style={styles.links}>
             {online ? (
-              <Pressable testID="welcome-login" accessibilityRole="button" onPress={() => router.push('/login')} style={styles.link}>
+              <Pressable testID="welcome-login" accessibilityRole="button" onPress={() => router.navigate('/login')} style={styles.link}>
                 <Text style={styles.linkText}>Log in</Text>
               </Pressable>
             ) : (
-              <Pressable testID="welcome-server" accessibilityRole="button" onPress={() => router.push('/server')} style={styles.link}>
+              <Pressable testID="welcome-server" accessibilityRole="button" onPress={() => router.navigate('/server')} style={styles.link}>
                 <Text style={styles.linkText}>Connect to a server</Text>
               </Pressable>
             )}
-            <Pressable testID="welcome-privacy" accessibilityRole="link" onPress={() => router.push('/privacy')} style={styles.link}>
+            <Pressable testID="welcome-privacy" accessibilityRole="link" onPress={() => router.navigate('/privacy')} style={styles.link}>
               <Text style={styles.linkText}>Privacy and beta terms</Text>
             </Pressable>
           </View>

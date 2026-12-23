@@ -12,6 +12,8 @@ export async function openArea(uri: string, area: Area, cols: number, rows: numb
     v.onloadeddata = () => resolve();
     v.onerror = () => reject(new Error('unreadable'));
   });
+  // Some browser recordings don't say how long they are, and stepping through one would never end.
+  if (!Number.isFinite(v.duration)) throw new Error('no length');
   const c = document.createElement('canvas');
   c.width = cols * 4;
   c.height = rows * 4;

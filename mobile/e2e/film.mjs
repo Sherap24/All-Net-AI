@@ -6,7 +6,7 @@
 //   VIDEO=/path/to/clip.webm APP_URL=http://localhost:8081 node e2e/film.mjs
 //
 // VIDEO must be something Chromium can play (WebM) and at least 8 seconds long.
-// SHOTS is how many shots it must find at least.
+// SHOTS is how many shots it must find at least; the walk needs two.
 // RIM=x,y is where to tap, as fractions of the picture. WIDTH, HEIGHT and SHOTS_DIR as in smoke.mjs.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -155,10 +155,12 @@ try {
   await pic('08-rim-close');
   await id('rim-save').click();
   await id('screen-film').waitFor({ timeout: 60000 });
-  for (let i = 0; i < found; i++) {
+  // The ring is a little smaller than the first time, so the count can differ.
+  const total = Number(/of (\d+)/i.exec(await text('film-title'))[1]);
+  for (let i = 0; i < total; i++) {
     await page.waitForTimeout(300);
     await id(i % 3 ? 'film-made' : 'film-missed').click();
-    if (i === 1 && found > 2) {
+    if (i === 1 && total > 2) {
       await page.waitForTimeout(1200);
       await pic('09-asking');
       await page.setViewportSize({ width: HEIGHT, height: WIDTH });
@@ -172,7 +174,7 @@ try {
   await pic('10-recap');
   await id('recap-watch-missed').click();
   await page.waitForTimeout(1500);
-  const misses = Math.ceil(found / 3);
+  const misses = Math.ceil(total / 3);
   assert.equal(await page.locator('[data-testid^="film-shot-"]').count(), misses);
   await pic('11-misses');
   await id('film-back').click();

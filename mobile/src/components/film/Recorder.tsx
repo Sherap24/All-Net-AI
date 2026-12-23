@@ -65,6 +65,9 @@ function Viewfinder({ device, onDone, onClose }: { device: NonNullable<ReturnTyp
   // Held here because the camera stops writing when this object is cleaned up.
   const recorder = useRef<VideoRecorder | null>(null);
   const mounted = useRef(true);
+  const starting = useRef(false);
+  /** Asked to stop while the camera was still starting, so there is nothing worth keeping. Never set later than that. */
+  const quit = useRef(false);
   const [limit] = useState(() => recordLimit(films.freeBytes()));
 
   const output = useVideoOutput({ targetResolution: CommonResolutions.FHD_16_9, targetBitRate: RECORD_BITS_PER_S, enableAudio: false });
@@ -72,6 +75,7 @@ function Viewfinder({ device, onDone, onClose }: { device: NonNullable<ReturnTyp
   const constraints = useMemo(() => [{ fps: FPS }], []);
 
   const stop = useCallback(() => {
+    if (starting.current) quit.current = true;
     if (!recorder.current?.isRecording) return;
     setPhase('saving');
     recorder.current.stopRecording().catch(() => {
@@ -114,17 +118,22 @@ function Viewfinder({ device, onDone, onClose }: { device: NonNullable<ReturnTyp
     if (phase !== 'ready' || !limit) return;
     setPhase('starting');
     setError(null);
+    quit.current = false;
+    starting.current = true;
     const { id, path } = films.begin();
     const end = (problem: string | null) => {
       recorder.current = null;
+      starting.current = false;
       let kept = false;
       try {
         kept = films.finish(id);
       } catch {
-        // The video is there without its details; the list still finds it.
+        // It could not even be looked at. If there is a video, the list finds it later.
       }
+      if (quit.current && kept) void films.remove(id).catch(() => {});
       if (!mounted.current) return;
       setPhase('ready');
+      if (quit.current) return;
       if (kept) onDone(id);
       else setError(problem ?? 'Nothing was recorded. Try again.');
     };
@@ -134,8 +143,9 @@ function Viewfinder({ device, onDone, onClose }: { device: NonNullable<ReturnTyp
         () => end(null),
         () => end('The camera stopped by itself. Try again.'),
       );
+      starting.current = false;
       // The screen may have gone, or the app been left, while the camera was starting.
-      if (!mounted.current || AppState.currentState === 'background') stop();
+      if (quit.current || !mounted.current || AppState.currentState === 'background') stop();
       else setPhase('recording');
     } catch {
       end('The camera could not start. Close other camera apps and try again.');
