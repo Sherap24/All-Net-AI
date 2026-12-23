@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import subprocess
+import tempfile
 import time
 
 import pytest
@@ -28,7 +29,10 @@ def _wait(c, h, sid, statuses, timeout):
 
 @pytest.mark.slow
 @pytest.mark.skipif(not DEMO.exists(), reason="demo clip missing")
-def test_demo_clip_end_to_end(make_client):
+def test_demo_clip_end_to_end(make_client, tmp_path, monkeypatch):
+    system_tmp = tmp_path / "system-tmp"
+    system_tmp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(system_tmp))
     c = make_client(worker_inline=True, worker_poll_s=0.2, max_frames=150, beta_all_pro=True,
                     max_upload_mb=50)
     h = auth(c)
@@ -50,6 +54,9 @@ def test_demo_clip_end_to_end(make_client):
     t2 = time.time()
     assert s["status"] == "done", s["error"]
     print(f"\npreview {t1 - t0:.1f}s, analysis {t2 - t1:.1f}s, total {t2 - t0:.1f}s")
+    # No copy of the footage may outlive the job, wherever the pipeline puts its own.
+    assert [p for p in system_tmp.rglob("*") if p.suffix == ".mp4"] == []
+    assert list((c.app.state.storage.root / "tmp").rglob("*.mp4")) == []
     assert s["hoop_confirmed"] is True
     assert s["analysis"]["hoop_calibration_status"] in ("manual_confirmed", "auto_confirmed")
     assert s["analysis"]["truncated"] is True and s["analysis"]["frames_analyzed"] == 150

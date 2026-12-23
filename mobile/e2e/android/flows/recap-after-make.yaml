@@ -1,0 +1,18 @@
+# 12 of 20 judged plus one Make is 13 of 21, which is 62%.
+appId: ai.allnet.app
+---
+- tapOn:
+    id: "review-close"
+- extendedWaitUntil:
+    visible:
+      id: "screen-recap"
+    timeout: 15000
+- assertVisible:
+    id: "recap-pct"
+    text: ".*62.*"
+- assertVisible:
+    id: "recap-judged"
+    text: "(?s).*13.*21.*"
+- assertVisible:
+    id: "recap-pending"
+    text: "(?s).*11.*"

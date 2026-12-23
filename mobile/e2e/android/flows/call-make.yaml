@@ -1,0 +1,4 @@
+appId: ai.allnet.app
+---
+- tapOn:
+    id: "review-made"

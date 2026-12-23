@@ -88,6 +88,7 @@ let users = new Map(); // id -> user
 let tokens = new Map(); // token -> user id
 let sessions = new Map(); // id -> session (internal)
 let events = [];
+let reportId = 0;
 
 const now = () => new Date().toISOString();
 const uid = () => crypto.randomUUID();
@@ -139,19 +140,49 @@ function finalShot(s, shot) {
 function stats(s) {
   if (s.status !== 'done') return null;
   const shots = s.shots.map((x) => finalShot(s, x));
-  let made = 0, missed = 0, uncertain = 0;
+  let made = 0, missed = 0, uncertain = 0, toReview = 0;
   for (const x of shots) {
     if (x.final_outcome === 'made') made++;
     else if (x.final_outcome === 'missed') missed++;
-    else if (x.final_outcome === 'uncertain') uncertain++;
+    else if (x.final_outcome === 'uncertain') {
+      uncertain++;
+      if (!x.correction) toReview++;
+    }
   }
   for (const m of s.missedReports) m.label === 'made' ? made++ : missed++;
   const judged = made + missed;
   return {
     attempts: made + missed + uncertain, made, missed, uncertain,
     make_pct: judged ? Math.round((made / judged) * 1000) / 10 : null,
-    judged, corrected: s.corrections.size,
+    judged, corrected: s.corrections.size, to_review: toReview,
   };
+}
+
+/** Calendar day (YYYY-MM-DD) in an IANA zone; an unknown or missing zone means UTC. */
+function dayIn(tz, date) {
+  const opts = { year: 'numeric', month: '2-digit', day: '2-digit' };
+  try {
+    return new Intl.DateTimeFormat('en-CA', { ...opts, timeZone: tz && tz.length <= 64 ? tz : 'UTC' }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+/** Days in a row with a shot attempt, ending today (or yesterday if none today yet). */
+function streakDays(done, tz) {
+  const days = new Set(done.filter((s) => stats(s).attempts > 0).map((s) => dayIn(tz, new Date(s.created_at))));
+  const before = (day) => new Date(Date.parse(day) - 864e5).toISOString().slice(0, 10);
+  let day = dayIn(tz, new Date());
+  if (!days.has(day)) day = before(day);
+  let n = 0;
+  for (; days.has(day); day = before(day)) n++;
+  return n;
+}
+
+/** The reported shot nearest to `t`, if it is close enough to be the same shot. */
+function reportAt(s, t) {
+  const off = (m) => Math.round(Math.abs(m.time_s - t) * 1000) / 1000;
+  const [near] = [...s.missedReports].sort((a, b) => off(a) - off(b));
+  return near && off(near) <= 0.5 ? near : undefined;
 }
 
 function tick(s) {
@@ -191,6 +222,7 @@ function detail(s) {
     shots: s.status === 'done' ? s.shots.map((x) => finalShot(s, x)) : [],
     annotated_video_url: null,
     locked_features: locked,
+    reported_shots: [...s.missedReports].sort((a, b) => a.time_s - b.time_s),
   };
 }
 
@@ -250,7 +282,14 @@ const server = http.createServer(async (req, res) => {
   const path = url.pathname;
   const method = req.method;
   if (method === 'OPTIONS') return send(res, 204);
-  const raw = await readBody(req);
+  let raw;
+  try {
+    raw = await readBody(req);
+  } catch {
+    // The app cancelled the request (an aborted upload): there is nobody to answer.
+    console.log(method, path, 'aborted');
+    return res.destroy();
+  }
   let json = null;
   if ((req.headers['content-type'] || '').includes('application/json') && raw.length) {
     try { json = JSON.parse(raw.toString('utf8')); } catch { return err(res, 400, 'Invalid JSON'); }
@@ -329,7 +368,7 @@ const server = http.createServer(async (req, res) => {
     const done = mine().map((s) => (tick(s), s)).filter((s) => s.status === 'done');
     const t = done.reduce((a, s) => { const st = stats(s); a.attempts += st.attempts; a.made += st.made; a.missed += st.missed; return a; }, { attempts: 0, made: 0, missed: 0 });
     const j = t.made + t.missed;
-    return send(res, 200, { sessions: done.length, ...t, make_pct: j ? Math.round((t.made / j) * 1000) / 10 : null, streak_days: done.length ? 1 : 0 });
+    return send(res, 200, { sessions: done.length, ...t, make_pct: j ? Math.round((t.made / j) * 1000) / 10 : null, streak_days: streakDays(done, url.searchParams.get('tz')) });
   }
   if (path === `${P}/events` && method === 'POST') {
     events.push({ user_id: user.id, ...(json || {}), at: now() });
@@ -402,8 +441,18 @@ const server = http.createServer(async (req, res) => {
     if (sub === '/missed-shot' && method === 'POST') {
       const t = Number(json?.time_s);
       if (!isFinite(t) || t < 0 || !['made', 'missed'].includes(json?.label)) return err(res, 422, 'time_s and label (made|missed) are required.');
-      s.missedReports.push({ time_s: t, label: json.label });
-      return send(res, 201, { ok: true });
+      if (s.status !== 'done') return err(res, 409, 'The analysis is not finished yet.');
+      let r = reportAt(s, t);
+      if (r) r.label = json.label;
+      else s.missedReports.push((r = { id: ++reportId, time_s: t, label: json.label, created_at: now() }));
+      return send(res, 201, { id: r.id, time_s: r.time_s, label: r.label, is_attempt: 1 });
+    }
+    if (sub === '/missed-shot' && method === 'DELETE') {
+      const q = url.searchParams.get('time_s');
+      if (!q || !isFinite(Number(q))) return err(res, 422, 'time_s must be a number.');
+      const r = reportAt(s, Number(q));
+      s.missedReports = s.missedReports.filter((x) => x !== r);
+      return send(res, 204);
     }
   }
   return err(res, 404, 'Not found');

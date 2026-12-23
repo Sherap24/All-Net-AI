@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Installs the release APK on a running emulator or phone, turns the network off, and checks that
+# it starts on its own (no Metro, no server). If the welcome screen offers the sample workout it
+# also walks through it with Maestro. Usage: run.sh <apk> <output folder>
+#
+# REQUIRE_SAMPLE=1 fails when the sample button is missing instead of stopping after the cold start.
+set -euo pipefail
+APK=$1
+OUT=$2
+PKG=ai.allnet.app
+FLOWS=$(cd "$(dirname "$0")/flows" && pwd)
+export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
+mkdir -p "$OUT"
+
+step() { echo "== $*"; }
+shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
+start() { adb shell am start -W -n "$PKG/.MainActivity" | tee -a "$OUT/launch.txt"; }
+flow() { maestro test --debug-output "$OUT/maestro" "$FLOWS/$1.yaml"; }
+check_logs() {
+  adb logcat -d > "$OUT/logcat.txt"
+  if grep -E "FATAL EXCEPTION|Fatal signal|ANR in $PKG|ReactNativeJS: .*(Error|Invariant)" "$OUT/logcat.txt"; then
+    echo "The app crashed or reported an error" >&2
+    return 1
+  fi
+}
+finish() {
+  code=$?
+  trap - EXIT
+  shot 99-last || true
+  adb logcat -d > "$OUT/logcat.txt" || true
+  adb shell settings put system font_scale 1.0 || true
+  adb shell settings put system user_rotation 0 || true
+  adb shell svc wifi enable || true
+  adb shell svc data enable || true
+  exit "$code"
+}
+trap finish EXIT
+
+step "Install"
+adb install -r "$APK"
+adb shell svc wifi disable
+adb shell svc data disable
+sleep 3
+if adb shell ping -c 1 -W 2 8.8.8.8 > /dev/null 2>&1; then
+  echo "The device is still online, so this would not be an offline test" >&2
+  exit 1
+fi
+
+step "Cold start, offline"
+adb logcat -c
+start
+sleep 12
+shot 01-cold-start
+check_logs
+adb shell pidof "$PKG"
+
+maestro hierarchy > "$OUT/hierarchy.json"
+if ! grep -q 'welcome-sample' "$OUT/hierarchy.json"; then
+  grep -q 'screen-welcome' "$OUT/hierarchy.json" || { echo "Neither welcome screen nor sample button on screen" >&2; exit 1; }
+  if [ "${REQUIRE_SAMPLE:-0}" = 1 ]; then echo "The sample button is missing" >&2; exit 1; fi
+  echo "This build has no sample workout yet: only the cold start was checked."
+  exit 0
+fi
+
+step "Open the sample: 32 attempts, 60% of 20 judged"
+flow open-sample
+shot 02-today
+flow today-start
+
+step "Review: 12 pending"
+flow open-review
+flow pending-12
+shot 03-review
+
+step "Android Back leaves the review, not the app"
+adb shell input keyevent KEYCODE_BACK
+flow on-today
+shot 04-back
+
+step "Undo restores 12"
+flow open-review
+flow call-make
+flow pending-11
+shot 05-make
+flow undo
+flow pending-12
+shot 06-undo
+
+step "One Make: 13 of 21, 62%, 11 pending"
+flow call-make
+flow pending-11
+flow recap-after-make
+shot 07-recap
+
+step "The call survives a force stop"
+adb shell am force-stop "$PKG"
+start
+flow open-sample
+shot 08-relaunch
+flow open-review
+flow pending-11
+shot 09-relaunch-review
+
+step "Rotate"
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1
+sleep 3
+flow on-review
+shot 10-landscape
+adb shell settings put system user_rotation 0
+sleep 3
+flow pending-11
+
+step "Background and resume"
+adb shell input keyevent KEYCODE_HOME
+sleep 3
+start
+flow pending-11
+shot 11-resumed
+
+step "Large text"
+adb shell settings put system font_scale 1.3
+sleep 4
+start
+shot 12-large-text-restart
+adb shell am force-stop "$PKG"
+start
+flow open-sample
+shot 13-large-text-today
+flow open-review
+flow pending-11
+shot 14-large-text-review
+
+check_logs
+adb shell pidof "$PKG"
+step "Full walk passed"

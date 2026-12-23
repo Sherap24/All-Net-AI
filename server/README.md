@@ -55,7 +55,7 @@ OpenAPI docs: <http://localhost:8000/docs>.
 | `MAX_FRAMES` | unset (all) | extra cap on frames analysed per video (the plan's duration limit also caps it) |
 | `WORKER_INLINE` | `true` | run the job thread inside the API process |
 | `ALLOWED_ORIGINS` | `*` in development, none in production | comma-separated web origins (`CORS_ORIGINS` is the old name) |
-| `PUBLIC_BASE_URL` | request URL | base for media URLs (set when behind a proxy that rewrites hosts) |
+| `PUBLIC_BASE_URL` | request URL | base for media URLs; set it behind any HTTPS proxy or tunnel, or the links are `http://` |
 | `AUTH_TOKEN_TTL_S` | 30 days | bearer token lifetime |
 | `MEDIA_TOKEN_TTL_S` | 2 hours | `?t=` media token lifetime (scoped to one session) |
 | `WORKER_POLL_S` | `1.0` | idle poll interval |
@@ -77,7 +77,8 @@ OpenAPI docs: <http://localhost:8000/docs>.
    (NaN → `null`), per-shot thumbnails are cut at the release frame, the
    per-shot review clips and annotated video are transcoded to H.264.
 5. Retention: the raw video is deleted unless the user has `consent_training=true`
-   (then moved to `training/<id>/`). Withdrawing consent (`PATCH /me`) deletes those copies.
+   (then moved to `training/<id>/`). A failed job deletes it at once (with the
+   consent it stays up to 24 h for a re-run). Withdrawing consent (`PATCH /me`) deletes those copies.
 
 Stats, insights and Pro gating are computed on read, so corrections apply immediately.
 
@@ -175,7 +176,7 @@ characters. `/docs`, `/redoc` and `/openapi.json` are off unless `ENABLE_DOCS=tr
 | `MAX_QUEUE` | `10` | global cap on sessions `uploaded` + `queued` + `processing`; beyond it uploads and analyze calls get `503 server_busy` |
 | `JOB_TIMEOUT_MIN` | `30` | wall-clock limit per analysis job; the session is marked failed |
 | `MAX_JOB_ATTEMPTS` | `2` | a job that was interrupted (restart, OOM kill) this many times is failed instead of retried |
-| `ABANDONED_UPLOAD_HOURS` | `24` | raw videos of sessions left `uploaded`/`preview_ready` (or `failed`) this long are deleted |
+| `ABANDONED_UPLOAD_HOURS` | `24` | raw videos of sessions left `uploaded`/`preview_ready` (or `failed`, with training consent) this long are deleted |
 | `MAX_VIDEO_PIXELS` | `8294400` (4K) | larger frames are rejected (422 `video_resolution`) |
 | `BETA_QUOTA_PLAN` | `free` | quota tier for users who are Pro only because of `BETA_ALL_PRO` |
 | `QUOTA_<PLAN>_UPLOADS_PER_DAY` | free `5`, pro `10` | accepted uploads per rolling 24 h (deleting a session does not give it back) |
@@ -207,7 +208,9 @@ characters. `/docs`, `/redoc` and `/openapi.json` are off unless `ENABLE_DOCS=tr
   and the session marked failed; ffmpeg runs from an argument list with
   timeouts. At start-up the inline worker re-queues jobs left by a dead process
   (failing them after `MAX_JOB_ATTEMPTS`). Every 10 minutes it deletes raw
-  videos of abandoned sessions and stale temp files.
+  videos of abandoned sessions, stale temp files, and session folders older than an
+  hour that have no row in the database (skipped when the database has no users,
+  which usually means a wrong `DATABASE_URL`). Restore database and storage backups together.
 * **Auth**: scrypt passwords (8 to 128 characters), NFKC + lower-case emails, one
   generic login error, constant-time comparisons, tokens carry a `token_version`
   (bumped by `POST /me/password`), deleted accounts' tokens stop working.
@@ -239,6 +242,7 @@ time, event counts by name over the last 7 days (including the server's own
   `CF-Connecting-IP` (`request_header -Cf-Connecting-Ip`) when you are not behind Cloudflare.
 * **Cloudflare tunnel**: Cloudflare sets `CF-Connecting-IP`; the free plan caps
   request bodies at 100 MB, so set `MAX_UPLOAD_MB=100`.
+  Set `PUBLIC_BASE_URL` to the tunnel address; see `deploy/cloudflared.md`.
 
 ## Not done yet (TODO)
 

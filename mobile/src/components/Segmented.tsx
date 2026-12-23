@@ -46,6 +46,8 @@ const styles = StyleSheet.create({
   opt: {
     paddingHorizontal: space.md,
     paddingVertical: 8,
+    minHeight: 48,
+    justifyContent: 'center',
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.border,

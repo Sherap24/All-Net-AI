@@ -21,12 +21,14 @@ import hashlib
 import os
 import tempfile
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
 import pandas as pd
 
+from src.input.video_capture import VideoCapture
 from src.vision.ball_hoop_detector import detect_frame_all
 from src.vision.hoop_selection import HoopSelection, evaluate_auto_hoop_selection
 from src.vision.hoop_zones import resolve_rim_scoring_zone
@@ -90,31 +92,36 @@ def _plain_box(box: Dict[str, float]) -> Dict[str, float]:
 
 
 def read_sample_frames(
-    video_bytes: bytes, n: int = DEFAULT_SAMPLE_COUNT
+    video_bytes: bytes, n: int = DEFAULT_SAMPLE_COUNT, tmp_dir: Optional[Path] = None
 ) -> Tuple[Dict[str, Any], List[Tuple[int, np.ndarray]]]:
-    """Read ``n`` evenly spaced frames. Returns (metadata dict, [(index, BGR)])."""
-    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".mp4")
+    """Read ``n`` evenly spaced frames. Returns (metadata dict, [(index, BGR)]).
+
+    Frames come from the same ``VideoCapture`` the analysis uses, so a phone
+    video with a rotation flag has one orientation in both: the hoop box is
+    confirmed in the coordinates it is later applied in.
+    """
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".mp4", dir=tmp_dir)
     try:
         tmp.write(video_bytes)
         tmp.close()
-        cap = cv2.VideoCapture(tmp.name)
-        if not cap.isOpened():
-            raise ValueError("Could not open the video for the setup preview")
-        meta = {
-            "width": int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
-            "height": int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
-            "fps": float(cap.get(cv2.CAP_PROP_FPS)) or 30.0,
-            "frame_count": int(cap.get(cv2.CAP_PROP_FRAME_COUNT)),
-        }
-        if meta["frame_count"] <= 0:
-            raise ValueError("The video does not report a frame count; cannot sample it")
-        frames: List[Tuple[int, np.ndarray]] = []
-        for idx in sample_frame_indices(meta["frame_count"], n):
-            cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
-            ok, frame = cap.read()
-            if ok and frame is not None:
-                frames.append((idx, frame))
-        cap.release()
+        try:
+            cap = VideoCapture(tmp.name)
+        except ValueError:
+            raise ValueError("Could not open the video for the setup preview") from None
+        with cap:
+            meta = {
+                "width": cap.metadata.width,
+                "height": cap.metadata.height,
+                "fps": cap.metadata.fps,
+                "frame_count": cap.metadata.frame_count,
+            }
+            if meta["frame_count"] <= 0:
+                raise ValueError("The video does not report a frame count; cannot sample it")
+            frames: List[Tuple[int, np.ndarray]] = []
+            for idx in sample_frame_indices(meta["frame_count"], n):
+                frame = cap.read_at(idx)
+                if frame is not None:
+                    frames.append((idx, frame))
         if frames:
             # Use the decoded size: it is the coordinate space of every later stage.
             meta["height"], meta["width"] = frames[0][1].shape[:2]
@@ -152,9 +159,10 @@ def build_setup_preview(
     n_samples: int = DEFAULT_SAMPLE_COUNT,
     n_display: int = 3,
     detect_fn: Optional[Callable[..., Any]] = None,
+    tmp_dir: Optional[Path] = None,
 ) -> SetupPreview:
     """Sample frames and propose a hoop. Needs only the video, no prior analysis."""
-    meta, frames = read_sample_frames(video_bytes, n_samples)
+    meta, frames = read_sample_frames(video_bytes, n_samples, tmp_dir)
     if not frames:
         raise ValueError("No frames could be read for the setup preview")
     detections = detect_hoops_in_frames(frames, meta["fps"], detect_fn)

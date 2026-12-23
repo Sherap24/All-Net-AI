@@ -1,4 +1,5 @@
-import { API_ROOT } from './config';
+import { apiRoot } from './config';
+import type { UploadAllowance } from '../components/capture/uploadRules';
 import type {
   AuthResponse,
   CorrectionLabel,
@@ -33,6 +34,10 @@ export class ApiError extends Error {
   get isRateLimited(): boolean {
     return this.status === 429;
   }
+  /** The app has no server to talk to (see app/server.tsx). */
+  get isNoServer(): boolean {
+    return this.code === 'no_server';
+  }
   /** The analysis queue is full or the server is restarting; retry later. */
   get isServerBusy(): boolean {
     return this.status === 503;
@@ -62,6 +67,9 @@ export function friendlyMessage(status: number, code: string | null, detail: str
 let authToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 
+export const NO_SERVER_MESSAGE = 'No server is connected yet. Recording and accounts need one.';
+export const noServerError = () => new ApiError(0, NO_SERVER_MESSAGE, 'no_server');
+
 export function setAuthToken(token: string | null) {
   authToken = token;
 }
@@ -70,6 +78,10 @@ export function getAuthToken() {
 }
 export function setUnauthorizedHandler(fn: (() => void) | null) {
   onUnauthorized = fn;
+}
+/** Signs out after a 401, but only if the rejected token is still the one in use. */
+export function reportUnauthorized(usedToken: string | null) {
+  if (usedToken && usedToken === authToken) onUnauthorized?.();
 }
 
 /** Turn FastAPI-ish error bodies into a readable string. */
@@ -105,27 +117,42 @@ export async function parseError(status: number, text: string): Promise<ApiError
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export async function request<T>(method: Method, path: string, body?: unknown, opts: { auth?: boolean } = {}): Promise<T> {
+  // Address and token are read together, so a token never travels to a server it was not issued by.
+  const root = apiRoot();
+  const token = opts.auth === false ? null : authToken;
+  if (root === null) throw noServerError();
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (opts.auth !== false && authToken) headers.Authorization = `Bearer ${authToken}`;
+  if (token) headers.Authorization = `Bearer ${token}`;
+  // Without this a dead connection hangs forever on Android.
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), method === 'GET' ? 20000 : 60000);
   let res: Response;
+  let text: string;
   try {
-    res = await fetch(`${API_ROOT}${path}`, {
+    res = await fetch(`${root}${path}`, {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: ctl.signal,
     });
+    text = await res.text();
   } catch {
     throw new ApiError(0, "Can't reach the server. Check your connection and try again.");
+  } finally {
+    clearTimeout(timer);
   }
-  const text = await res.text();
   if (!res.ok) {
     const err = await parseError(res.status, text);
-    if (res.status === 401 && opts.auth !== false && onUnauthorized) onUnauthorized();
+    if (res.status === 401) reportUnauthorized(token);
     throw err;
   }
   if (res.status === 204 || !text) return undefined as T;
-  return JSON.parse(text) as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new ApiError(res.status, 'Unexpected server response.');
+  }
 }
 
 export const api = {
@@ -136,11 +163,12 @@ export const api = {
   updateMe: (b: { display_name?: string; consent_training?: boolean }) => request<User>('PATCH', '/me', b),
   deleteMe: () => request<void>('DELETE', '/me'),
   plans: () => request<PlansResponse>('GET', '/meta/plans', undefined, { auth: false }),
-  summary: () => request<MeSummary>('GET', '/me/summary'),
+  /** The time zone decides which day a workout belongs to, so late sessions count for the right streak day. */
+  summary: () => request<MeSummary>('GET', `/me/summary?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')}`),
 
   sessions: () => request<{ sessions: SessionSummary[] }>('GET', '/sessions'),
   /** Same quota / busy checks as the upload, without sending the video. Throws ApiError (409/413/429/503). */
-  uploadCheck: () => request<{ ok: true }>('GET', '/sessions/upload-check'),
+  uploadCheck: () => request<UploadAllowance>('GET', '/sessions/upload-check'),
   session: (id: string) => request<SessionDetail>('GET', `/sessions/${encodeURIComponent(id)}`),
   preview: (id: string) => request<Preview>('GET', `/sessions/${encodeURIComponent(id)}/preview`),
   analyze: (id: string, hoop: HoopBox | null) =>

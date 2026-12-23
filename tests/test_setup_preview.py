@@ -165,3 +165,50 @@ def test_run_uses_a_valid_lock_and_ignores_a_stale_one_with_a_reason():
     assert stale.status_override(CALIBRATION_AUTO_UNCONFIRMED, CALIBRATION_AUTO_CONFIRMED) == CALIBRATION_AUTO_UNCONFIRMED
     none_res = resolve_locked_calibration(None, None, "v", W, H)
     assert not none_res.applied and none_res.stale_reason is None
+
+
+def _rotated_copy(path, degrees):
+    """Same frames, with a rotation flag written by ffmpeg (as a phone stores portrait video)."""
+    import shutil
+    import subprocess
+
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("ffmpeg is not installed")
+    out = path.with_name(f"r{degrees}.mp4")
+    cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(path), "-c", "copy"]
+    if "display_rotation" in subprocess.run(["ffmpeg", "-h", "full"], capture_output=True, text=True).stdout:
+        cmd = cmd[:4] + ["-display_rotation", str(degrees)] + cmd[4:]
+    else:  # ffmpeg before 6.0 (Debian 12): the older tag, clockwise
+        cmd += ["-metadata:s:v:0", f"rotate={(360 - degrees) % 360}"]
+    subprocess.run(cmd + [str(out)], check=True, stdin=subprocess.DEVNULL)
+    return out
+
+
+@pytest.mark.parametrize("degrees", [0, 90, 180, 270])
+def test_preview_frames_match_the_analysis_frames_of_a_rotated_phone_video(tmp_path, degrees):
+    from src.input.video_capture import frames_from_bytes
+
+    # Red top-left corner, so every orientation looks different.
+    vw = cv2.VideoWriter(str(tmp_path / "v.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 30, (W, H))
+    for _ in range(60):
+        f = np.full((H, W, 3), 60, np.uint8)
+        f[: H // 4, : W // 3] = (0, 0, 255)
+        vw.write(f)
+    vw.release()
+    data = _rotated_copy(tmp_path / "v.mp4", degrees).read_bytes()
+    meta, it = frames_from_bytes(data)
+    analysis = dict(it)
+    assert meta.rotation_deg in ({degrees, 360 - degrees} if degrees else {0})
+
+    pv = build_setup_preview(data, n_samples=5, detect_fn=_fake_detect(BOX))
+    assert (pv.frame_w, pv.frame_h) == (meta.width, meta.height)
+    assert (pv.frame_w, pv.frame_h) == ((H, W) if degrees in (90, 270) else (W, H))
+    assert len(pv.display_frames) == 3
+    for idx, frame in pv.display_frames:
+        assert frame.shape == analysis[idx].shape
+        assert np.abs(frame.astype(int) - analysis[idx].astype(int)).mean() < 2
+
+    # The confirmed box is accepted by the analysis instead of being dropped as stale.
+    box = {"x1": 60.0, "y1": 40.0, "x2": 120.0, "y2": 90.0}
+    lock = make_locked_calibration(pv.video_id, pv.frame_w, pv.frame_h, box, None)
+    assert locked_calibration_applies(lock, video_fingerprint(data), meta.width, meta.height) == (True, None)

@@ -6,8 +6,9 @@ import hashlib
 import logging
 import math
 import unicodedata
-from datetime import timedelta
+from datetime import timedelta, timezone, tzinfo
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -18,7 +19,7 @@ from sqlalchemy.orm import Session as DBSession
 from server.app.config import Settings, parse_rate
 from server.app.db import as_utc, utcnow
 from server.app.deps import ApiError, current_user, get_db, get_settings, get_signer, get_storage
-from server.app.models import STATUS_DONE, AnalysisSession, Event, Label, User
+from server.app.models import STATUS_DONE, STATUS_FAILED, AnalysisSession, Event, Label, User
 from server.app.ratelimit import client_ip, retry_after_header
 from server.app.security import (
     DUMMY_HASH,
@@ -232,6 +233,10 @@ def patch_me(
         if not body.consent_training:
             # Withdrawn consent: drop raw videos that were kept for training.
             for sess in user.sessions:
+                if sess.status == STATUS_FAILED and sess.raw_key:
+                    # Kept only because of the consent (see Worker._drop_failed_raw).
+                    storage.delete_prefix(f"{session_prefix(sess.id)}/raw")
+                    sess.raw_key = None
                 if sess.raw_retained:
                     storage.delete_prefix(training_prefix(sess.id))
                     sess.raw_retained = False
@@ -273,7 +278,7 @@ def done_sessions(db: DBSession, user: User):
 
 
 def streak_days(dates, today) -> int:
-    """Consecutive days with a session, ending today (or yesterday if none today yet)."""
+    """Consecutive days with a shot attempt, ending today (or yesterday if none today yet)."""
     days = set(dates)
     if not days:
         return 0
@@ -285,8 +290,24 @@ def streak_days(dates, today) -> int:
     return n
 
 
+def parse_tz(name: Optional[str]) -> tzinfo:
+    """An IANA zone such as ``America/New_York``; anything else means UTC."""
+    if not name or len(name) > 64:
+        return timezone.utc
+    try:
+        return ZoneInfo(name)
+    except (KeyError, ValueError, OSError):  # unknown, malformed (e.g. ``../x``), a folder
+        return timezone.utc
+
+
 @router.get("/me/summary")
-def me_summary(user: User = Depends(current_user), db: DBSession = Depends(get_db)):
+def me_summary(
+    tz: Optional[str] = None,
+    user: User = Depends(current_user),
+    db: DBSession = Depends(get_db),
+):
+    zone = parse_tz(tz)
+    days = []  # the player's calendar days with at least one attempt
     sessions = done_sessions(db, user)
     attempts = made = missed = 0
     for sess in sessions:
@@ -294,6 +315,8 @@ def me_summary(user: User = Depends(current_user), db: DBSession = Depends(get_d
         attempts += st.get("attempts", 0)
         made += st.get("made", 0)
         missed += st.get("missed", 0)
+        if st.get("attempts"):
+            days.append(as_utc(sess.created_at).astimezone(zone).date())
     judged = made + missed
     return {
         "sessions": len(sessions),
@@ -301,7 +324,5 @@ def me_summary(user: User = Depends(current_user), db: DBSession = Depends(get_d
         "made": made,
         "missed": missed,
         "make_pct": round(100.0 * made / judged, 1) if judged else None,
-        "streak_days": streak_days(
-            [as_utc(s.created_at).date() for s in sessions], utcnow().date()
-        ),
+        "streak_days": streak_days(days, utcnow().astimezone(zone).date()),
     }

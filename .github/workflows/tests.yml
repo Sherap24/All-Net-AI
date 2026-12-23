@@ -26,6 +26,7 @@ jobs:
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
       - run: npx tsc --noEmit
+      - run: npm test
       - run: EXPO_OFFLINE=1 EXPO_PUBLIC_API_URL=same-origin npx expo export -p web
   # Browser walk-through of the web build against the mock API (no Python, no model).
   mobile-smoke:

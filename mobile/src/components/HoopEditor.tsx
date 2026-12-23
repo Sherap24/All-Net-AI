@@ -1,7 +1,22 @@
 import React, { useRef, useState } from 'react';
-import { GestureResponderEvent, Image, LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
+import { GestureResponderEvent, Image, LayoutChangeEvent, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Svg, { Circle, Line } from 'react-native-svg';
 import type { HoopBox } from '../api/types';
 import { colors, radius } from '../theme';
+import {
+  boxFrom,
+  Corner,
+  cornerOf,
+  CORNERS,
+  finishBox,
+  fitFrame,
+  handleCenter,
+  hitHandle,
+  opposite,
+  Point,
+  toDisplay,
+  toFrame,
+} from './capture/box';
 
 interface Props {
   frameUrl: string;
@@ -9,107 +24,136 @@ interface Props {
   frameH: number;
   box: HoopBox | null; // full-frame pixel coords
   onChange: (b: HoopBox) => void;
+  /** The box while a finger is moving it, then null. */
+  onDraft?: (b: HoopBox | null) => void;
+  onFrameError?: () => void;
   maxHeight?: number;
 }
 
+/** Less than this is a tap, not a new box. Handles follow the finger almost at once. */
+const MIN_DRAG = 6;
+const MIN_NUDGE = 1;
+
+interface Gesture {
+  corner: Corner | null; // null: drawing a new box
+  touch: string | number;
+  page: Point;
+  origin: Point; // display coords of the point being moved
+  anchor: Point; // frame coords of the corner that stays put
+}
+
 /**
- * Shows the preview frame scaled to fit and the hoop box on top.
- * Drag anywhere on the image to draw a new box. Coordinates are converted
- * between display pixels and full-frame pixels with frame_w / frame_h.
+ * The preview frame, scaled to fit, with the rim box on top. Drag on the picture to draw a new box,
+ * or drag a corner handle to adjust it. Everything is kept in full-frame pixels, so rotating the
+ * phone or resizing the window never moves the box on the picture.
  */
-export function HoopEditor({ frameUrl, frameW, frameH, box, onChange, maxHeight = 460 }: Props) {
+export function HoopEditor({ frameUrl, frameW, frameH, box, onChange, onDraft, onFrameError, maxHeight = 460 }: Props) {
   const [containerW, setContainerW] = useState(0);
-  const [draft, setDraft] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
-  const start = useRef<{ x: number; y: number } | null>(null);
+  const [draft, setDraftState] = useState<HoopBox | null>(null);
+  const draftRef = useRef<HoopBox | null>(null);
+  const gesture = useRef<Gesture | null>(null);
+  const { height: windowH } = useWindowDimensions();
 
-  const aspect = frameW > 0 && frameH > 0 ? frameW / frameH : 16 / 9;
-  let dispW = containerW;
-  let dispH = dispW / aspect;
-  if (dispH > maxHeight) {
-    dispH = maxHeight;
-    dispW = dispH * aspect;
-  }
-  const scale = dispW > 0 ? frameW / dispW : 1; // frame px per display px
+  const frame = { w: frameW, h: frameH };
+  const disp = fitFrame(frame, containerW, Math.max(200, Math.min(maxHeight, windowH * 0.6)));
 
-  const clampX = (x: number) => Math.max(0, Math.min(dispW, x));
-  const clampY = (y: number) => Math.max(0, Math.min(dispH, y));
-
-  const onLayout = (e: LayoutChangeEvent) => setContainerW(e.nativeEvent.layout.width);
+  const setDraft = (b: HoopBox | null) => {
+    draftRef.current = b;
+    setDraftState(b);
+    onDraft?.(b);
+  };
 
   const grant = (e: GestureResponderEvent) => {
-    const { locationX, locationY } = e.nativeEvent;
-    start.current = { x: clampX(locationX), y: clampY(locationY) };
-    setDraft({ x0: start.current.x, y0: start.current.y, x1: start.current.x, y1: start.current.y });
-  };
-  const move = (e: GestureResponderEvent) => {
-    if (!start.current) return;
-    const { locationX, locationY } = e.nativeEvent;
-    setDraft({ x0: start.current.x, y0: start.current.y, x1: clampX(locationX), y1: clampY(locationY) });
-  };
-  const release = () => {
-    const d = draft;
-    start.current = null;
-    setDraft(null);
-    if (!d) return;
-    const x1 = Math.min(d.x0, d.x1);
-    const x2 = Math.max(d.x0, d.x1);
-    const y1 = Math.min(d.y0, d.y1);
-    const y2 = Math.max(d.y0, d.y1);
-    if (x2 - x1 < 6 || y2 - y1 < 6) return; // a tap, not a drag
-    onChange({
-      x1: Math.round(x1 * scale),
-      y1: Math.round(y1 * scale),
-      x2: Math.round(x2 * scale),
-      y2: Math.round(y2 * scale),
-    });
+    const { locationX, locationY, pageX, pageY, identifier } = e.nativeEvent;
+    const at = { x: locationX, y: locationY };
+    const corner = hitHandle(at, box, frame, disp);
+    gesture.current = {
+      corner,
+      touch: identifier,
+      page: { x: pageX, y: pageY },
+      // A handle moves by as much as the finger does; the corner never jumps under the thumb.
+      origin: corner && box ? toDisplay(cornerOf(box, corner), frame, disp) : at,
+      anchor: corner && box ? cornerOf(box, opposite(corner)) : toFrame(at, frame, disp),
+    };
+    // `true` stops the ScrollView around us from taking the touch over on Android.
+    return true;
   };
 
-  let shown: { left: number; top: number; width: number; height: number } | null = null;
-  if (draft) {
-    shown = {
-      left: Math.min(draft.x0, draft.x1),
-      top: Math.min(draft.y0, draft.y1),
-      width: Math.abs(draft.x1 - draft.x0),
-      height: Math.abs(draft.y1 - draft.y0),
-    };
-  } else if (box && dispW > 0) {
-    shown = {
-      left: box.x1 / scale,
-      top: box.y1 / scale,
-      width: (box.x2 - box.x1) / scale,
-      height: (box.y2 - box.y1) / scale,
-    };
-  }
+  const move = (e: GestureResponderEvent) => {
+    const g = gesture.current;
+    const n = e.nativeEvent;
+    if (!g || n.identifier !== g.touch) return;
+    // Page distance, not locationX: that one is relative to whatever view is under the finger.
+    const dx = n.pageX - g.page.x;
+    const dy = n.pageY - g.page.y;
+    if (!draftRef.current && Math.hypot(dx, dy) < (g.corner ? MIN_NUDGE : MIN_DRAG)) return;
+    setDraft(boxFrom(g.anchor, toFrame({ x: g.origin.x + dx, y: g.origin.y + dy }, frame, disp)));
+  };
+
+  const release = () => {
+    const d = draftRef.current;
+    gesture.current = null;
+    setDraft(null);
+    const done = d && finishBox(d, frame);
+    if (done) onChange(done);
+  };
+
+  const cancel = () => {
+    gesture.current = null;
+    setDraft(null);
+  };
+
+  const shown = draft ?? box;
+  const tl = shown ? toDisplay({ x: shown.x1, y: shown.y1 }, frame, disp) : null;
+  const br = shown ? toDisplay({ x: shown.x2, y: shown.y2 }, frame, disp) : null;
 
   return (
-    <View onLayout={onLayout} style={{ width: '100%', alignItems: 'center' }}>
+    <View onLayout={(e: LayoutChangeEvent) => setContainerW(e.nativeEvent.layout.width)} style={{ width: '100%', alignItems: 'center' }}>
       {containerW > 0 ? (
         <View
           testID="hoop-canvas"
-          accessibilityLabel="Preview frame. Drag to draw a box around the rim."
-          style={[styles.canvas, { width: dispW, height: dispH }]}
+          accessibilityLabel="Frame from your video. Drag to draw a box around the rim, or drag a corner handle to adjust it."
+          style={[styles.canvas, Platform.OS === 'web' ? webCanvas : null, { width: disp.w, height: disp.h }]}
           onStartShouldSetResponder={() => true}
           onMoveShouldSetResponder={() => true}
           onResponderTerminationRequest={() => false}
           onResponderGrant={grant}
           onResponderMove={move}
           onResponderRelease={release}
+          onResponderTerminate={cancel}
         >
           <Image
             source={{ uri: frameUrl }}
-            style={{ width: dispW, height: dispH }}
-            resizeMode="contain"
+            style={{ width: disp.w, height: disp.h }}
+            resizeMode="stretch"
             pointerEvents="none"
+            onError={onFrameError}
             testID="hoop-frame"
           />
-          {shown ? (
-            <View
-              pointerEvents="none"
-              testID="hoop-box"
-              style={[styles.box, { left: shown.left, top: shown.top, width: shown.width, height: shown.height }]}
-            >
-              {!draft ? <Text style={styles.boxLabel}>RIM</Text> : null}
-            </View>
+          {shown && tl && br ? (
+            <>
+              <View
+                pointerEvents="none"
+                testID="hoop-box"
+                // The outline sits just outside the box, so it never covers the rim's edges.
+                style={[styles.box, { left: tl.x - 2, top: tl.y - 2, width: br.x - tl.x + 4, height: br.y - tl.y + 4 }]}
+              />
+              {/* Handles are drawn here and hit-tested in grant(): 48dp circles outside each corner. */}
+              <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="hoop-handles">
+                <Svg width={disp.w} height={disp.h}>
+                  {CORNERS.map((c) => {
+                    const p = toDisplay(cornerOf(shown, c), frame, disp);
+                    const h = handleCenter(shown, c, frame, disp);
+                    return (
+                      <React.Fragment key={c}>
+                        <Line x1={p.x} y1={p.y} x2={h.x} y2={h.y} stroke={colors.accent} strokeWidth={2} />
+                        <Circle cx={h.x} cy={h.y} r={9} fill={colors.accent} stroke={colors.onAccent} strokeWidth={2} />
+                      </React.Fragment>
+                    );
+                  })}
+                </Svg>
+              </View>
+            </>
           ) : null}
         </View>
       ) : (
@@ -119,26 +163,10 @@ export function HoopEditor({ frameUrl, frameW, frameH, box, onChange, maxHeight 
   );
 }
 
+// Keeps a finger drag on the picture from scrolling the page in mobile browsers.
+const webCanvas = { cursor: 'crosshair', touchAction: 'none', userSelect: 'none' } as object;
+
 const styles = StyleSheet.create({
-  canvas: { position: 'relative', backgroundColor: '#000', borderRadius: radius.md, overflow: 'hidden', cursor: 'crosshair' } as never,
-  box: {
-    position: 'absolute',
-    borderWidth: 3,
-    borderColor: colors.accent,
-    backgroundColor: 'rgba(255,122,26,0.15)',
-    borderRadius: 4,
-  },
-  boxLabel: {
-    position: 'absolute',
-    top: -20,
-    left: -3,
-    backgroundColor: colors.accent,
-    color: colors.onAccent,
-    fontSize: 11,
-    fontWeight: '800',
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
+  canvas: { position: 'relative', backgroundColor: colors.surface, borderRadius: radius.md, overflow: 'hidden' },
+  box: { position: 'absolute', borderWidth: 2, borderColor: colors.accent, borderRadius: 2 },
 });

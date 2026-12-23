@@ -49,6 +49,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     install_log_redaction()
     if settings.is_production and not settings.admin_token:
         log.info("ADMIN_TOKEN is not set: /api/v1/admin/stats is disabled")
+    if settings.is_production and not settings.public_base_url:
+        log.warning("PUBLIC_BASE_URL is not set: behind an HTTPS proxy or tunnel, media links will be http://")
     entitlements.configure(settings.beta_all_pro)
 
     engine = make_engine(settings.database_url)
@@ -64,6 +66,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             # a process that died (restart, OOM). Re-queue them now; a job that
             # keeps killing the worker is failed after MAX_JOB_ATTEMPTS.
             worker.release_stale_claims(all_claims=True)
+            worker.remove_dead_jobs(all_jobs=True)
             worker.start_thread()
         try:
             yield

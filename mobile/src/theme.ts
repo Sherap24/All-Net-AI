@@ -26,6 +26,8 @@ export const colors = {
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 export const radius = { sm: 8, md: 12, lg: 20, xl: 24, pill: 999 };
 export const maxContentWidth = 720;
+/** Tab bar height without the phone's own bottom inset. */
+export const TAB_BAR_HEIGHT = 60;
 
 /** Condensed display face, loaded in app/_layout.tsx. Always uppercase. */
 export const display = {

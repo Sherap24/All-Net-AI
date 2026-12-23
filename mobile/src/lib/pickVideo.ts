@@ -96,24 +96,90 @@ function pickOnWeb(capture: boolean): Promise<PickedVideo | null> {
   });
 }
 
+/** A capture problem with something the player can do about it. */
+export class CaptureError extends Error {
+  /** Permission is off for good: only the system settings can turn it back on. */
+  openSettings: boolean;
+  constructor(message: string, openSettings = false) {
+    super(message);
+    this.name = 'CaptureError';
+    this.openSettings = openSettings;
+  }
+}
+
+/** Runs a native picker and turns its errors into something readable. */
+async function launch(open: () => Promise<ImagePicker.ImagePickerResult>): Promise<PickedVideo | null> {
+  let r: ImagePicker.ImagePickerResult;
+  try {
+    r = await open();
+  } catch (e) {
+    const code = String((e as { code?: unknown }).code ?? '');
+    if (/MISSING_ACTIVITY/i.test(code)) {
+      throw new CaptureError('No camera app was found. Film with another camera, then choose the video from your library.');
+    }
+    if (/PERMISSION/i.test(code)) throw new CaptureError('Camera access is off. Turn it on in Settings to record.', true);
+    throw new CaptureError('That video could not be opened. Try again, or choose another one.');
+  }
+  return r.canceled || !r.assets?.length ? null : toPicked(r.assets[0]);
+}
+
 export async function pickFromLibrary(): Promise<PickedVideo | null> {
   if (Platform.OS === 'web') return pickOnWeb(false);
-  const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!perm.granted) throw new Error('Allow photo library access in Settings to choose a video.');
-  const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], allowsEditing: false, quality: 1 });
-  if (r.canceled || !r.assets?.length) return null;
-  return toPicked(r.assets[0]);
+  // Android's photo picker hands over just the chosen video and needs no permission.
+  if (Platform.OS !== 'android') {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      throw new CaptureError('Photo access is off. Turn it on in Settings to choose a video.', !perm.canAskAgain);
+    }
+  }
+  return launch(() => ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], allowsEditing: false, quality: 1 }));
 }
+
+/** The server takes up to 10 minutes per video. */
+const MAX_RECORD_S = 10 * 60;
 
 export async function recordVideo(): Promise<PickedVideo | null> {
   if (Platform.OS === 'web') return pickOnWeb(true);
+  if (Platform.OS === 'android' && Number(Platform.Version) < 29) {
+    // The picker needs the storage permission there, which this app does not ask for.
+    throw new CaptureError('On this Android version, film with your camera app, then choose the video from your library.');
+  }
   const perm = await ImagePicker.requestCameraPermissionsAsync();
-  if (!perm.granted) throw new Error('Allow camera access in Settings to record a session.');
-  const r = await ImagePicker.launchCameraAsync({
-    mediaTypes: ['videos'],
-    videoMaxDuration: 20 * 60,
-    videoQuality: ImagePicker.UIImagePickerControllerQualityType.High,
-  });
-  if (r.canceled || !r.assets?.length) return null;
-  return toPicked(r.assets[0]);
+  if (!perm.granted) {
+    throw perm.canAskAgain
+      ? new CaptureError('Recording needs the camera. Tap Record video again to allow it.')
+      : new CaptureError('Camera access is off. Turn it on in Settings to record.', true);
+  }
+  return launch(() =>
+    ImagePicker.launchCameraAsync({
+      mediaTypes: ['videos'],
+      videoMaxDuration: MAX_RECORD_S,
+      videoQuality: ImagePicker.UIImagePickerControllerQualityType.High,
+    }),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Android may close the app while the camera is open. The video is not lost: the
+// picker keeps it until the app asks for it after restarting.
+
+let recovered: PickedVideo | null = null;
+
+/** Looks for a video from a picker that outlived the app. True if one is waiting for takeRecoveredVideo. */
+export async function recoverPendingVideo(): Promise<boolean> {
+  if (Platform.OS !== 'android') return false;
+  try {
+    const r = await ImagePicker.getPendingResultAsync();
+    if (r && 'assets' in r && !r.canceled && r.assets?.length) recovered = toPicked(r.assets[0]);
+  } catch {
+    // Nothing to recover.
+  }
+  return recovered !== null;
+}
+
+/** Hands over the recovered video, once. */
+export function takeRecoveredVideo(): PickedVideo | null {
+  const v = recovered;
+  recovered = null;
+  return v;
 }

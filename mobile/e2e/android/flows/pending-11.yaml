@@ -1,0 +1,7 @@
+appId: ai.allnet.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "review-pending"
+      text: "(?s).*11.*"
+    timeout: 8000

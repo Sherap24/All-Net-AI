@@ -256,6 +256,8 @@ def probe_video(path: Path) -> VideoProbe:
     try:
         if not cap.isOpened():
             raise ValueError("this file could not be opened as a video")
+        # Same orientation as the preview and the analysis (OpenCV's default varies by version).
+        cap.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)
         ok, frame = cap.read()
         if not ok or frame is None:
             raise ValueError("no video frames could be decoded")

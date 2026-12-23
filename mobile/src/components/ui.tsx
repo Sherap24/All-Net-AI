@@ -259,7 +259,7 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  btnSmall: { minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.md },
+  btnSmall: { minHeight: 48, paddingHorizontal: space.md, borderRadius: radius.md },
   btnRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   btnPrimary: { backgroundColor: colors.accent },
   btnSecondary: { backgroundColor: colors.surfaceAlt },

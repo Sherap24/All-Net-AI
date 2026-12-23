@@ -4,7 +4,8 @@ import { ApiError, api } from '../../src/api/client';
 import type { MeSummary, SessionSummary, TrendsResponse } from '../../src/api/types';
 import { LineChart } from '../../src/components/LineChart';
 import { Card, ErrorBanner, Loading, LockedCard, Screen, SectionTitle } from '../../src/components/ui';
-import { DAILY_SHOT_GOAL, dayKey, monthGrid, totalsByDay } from '../../src/lib/activity';
+import { dayKey, monthGrid, totalsByDay } from '../../src/lib/activity';
+import { useDailyGoal } from '../../src/lib/useDailyGoal';
 import { fmtPct } from '../../src/lib/format';
 import { useOnFocus } from '../../src/lib/useOnFocus';
 import { colors, display, font, radius, space } from '../../src/theme';
@@ -12,7 +13,7 @@ import { colors, display, font, radius, space } from '../../src/theme';
 const DOW = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 /** Month at a glance: brighter days had more shots, full volt means the daily goal was hit. */
-function MonthCalendar({ sessions }: { sessions: SessionSummary[] }) {
+function MonthCalendar({ sessions, goal }: { sessions: SessionSummary[]; goal: number }) {
   const now = new Date();
   const byDay = totalsByDay(sessions);
   const todayKey = dayKey(now);
@@ -31,7 +32,7 @@ function MonthCalendar({ sessions }: { sessions: SessionSummary[] }) {
           if (!d) return <View key={`b${i}`} style={styles.cell} />;
           const k = dayKey(d);
           const shots = byDay.get(k)?.attempts ?? 0;
-          const level = shots === 0 ? 0 : shots >= DAILY_SHOT_GOAL ? 3 : shots >= DAILY_SHOT_GOAL / 2 ? 2 : 1;
+          const level = shots === 0 ? 0 : shots >= goal ? 3 : shots >= goal / 2 ? 2 : 1;
           const bg = [colors.surfaceAlt, '#4A5A1A', '#8FB02A', colors.accent][level];
           const fg = level >= 2 ? colors.onAccent : d > now ? colors.textFaint : colors.text;
           return (
@@ -47,12 +48,15 @@ function MonthCalendar({ sessions }: { sessions: SessionSummary[] }) {
   );
 }
 
-function Record({ label, value }: { label: string; value: string }) {
+function RecordTile({ label, value, sub, accent, testID }: { label: string; value: string; sub?: string; accent?: boolean; testID?: string }) {
   return (
-    <View style={styles.record}>
-      <Text style={font.body}>{label}</Text>
-      <Text style={[font.body, { fontWeight: '700' }]}>{value}</Text>
-    </View>
+    <Card style={styles.tile} testID={testID}>
+      <Text style={font.small}>{label}</Text>
+      <Text style={[styles.tileValue, accent && { color: colors.accent }]} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Text>
+      {sub ? <Text style={font.tiny}>{sub}</Text> : null}
+    </Card>
   );
 }
 
@@ -64,6 +68,7 @@ export default function Trends() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [goal] = useDailyGoal();
 
   const load = useCallback(async () => {
     try {
@@ -90,6 +95,9 @@ export default function Trends() {
   const judged = sessions.filter((s) => s.stats && s.stats.made + s.stats.missed >= 5);
   const best = judged.reduce<SessionSummary | null>((m, s) => ((s.stats?.make_pct ?? -1) > (m?.stats?.make_pct ?? -1) ? s : m), null);
   const mostShots = sessions.reduce((m, s) => Math.max(m, s.stats?.attempts ?? 0), 0);
+  const totalMade = sessions.reduce((m, s) => m + (s.stats?.made ?? 0), 0);
+  const totalShots = sessions.reduce((m, s) => m + (s.stats?.attempts ?? 0), 0);
+  const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const first = points.find((p) => p.make_pct != null)?.make_pct;
   const last = [...points].reverse().find((p) => p.make_pct != null)?.make_pct;
   const delta = first != null && last != null && points.length > 1 ? Math.round(last - first) : null;
@@ -106,7 +114,7 @@ export default function Trends() {
       <ErrorBanner message={error} />
       {loading ? <Loading /> : null}
 
-      <MonthCalendar sessions={sessions} />
+      <MonthCalendar sessions={sessions} goal={goal} />
 
       {locked ? (
         <View style={{ marginTop: space.lg }}>
@@ -133,10 +141,11 @@ export default function Trends() {
       {sessions.length ? (
         <>
           <SectionTitle>Personal records</SectionTitle>
-          <View testID="progress-records">
-            <Record label="Best session" value={best ? `${fmtPct(best.stats?.make_pct)} · ${new Date(best.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : '–'} />
-            <Record label="Most shots in a session" value={mostShots ? String(mostShots) : '–'} />
-            <Record label="Current streak" value={`${summary?.streak_days ?? 0} ${(summary?.streak_days ?? 0) === 1 ? 'day' : 'days'}`} />
+          <View testID="progress-records" style={styles.tiles}>
+            <RecordTile label="Best session" value={best ? fmtPct(best.stats?.make_pct) : '–'} sub={best ? `${best.stats?.made}/${(best.stats?.made ?? 0) + (best.stats?.missed ?? 0)} · ${shortDate(best.created_at)}` : 'Needs 5 judged shots'} accent />
+            <RecordTile label="Most shots" value={mostShots ? String(mostShots) : '–'} sub="in one session" />
+            <RecordTile label="Current streak" value={`${summary?.streak_days ?? 0} ${(summary?.streak_days ?? 0) === 1 ? 'day' : 'days'}`} sub={`Goal: ${goal} shots a day`} />
+            <RecordTile label="Total makes" value={totalMade.toLocaleString()} sub={`${totalShots.toLocaleString()} shots taken`} testID="progress-total-makes" />
           </View>
         </>
       ) : null}
@@ -152,5 +161,7 @@ const styles = StyleSheet.create({
   today: { borderWidth: 2, borderStyle: 'dashed', borderColor: colors.accent },
   dayNum: { fontSize: 12, fontWeight: '700' },
   big: { fontFamily: display.heavy, fontSize: 26, lineHeight: 28, color: colors.accent },
-  record: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  tile: { flexBasis: '48%', flexGrow: 1, padding: space.md, gap: 2 },
+  tileValue: { fontFamily: display.heavy, fontSize: 30, lineHeight: 32, color: colors.text },
 });

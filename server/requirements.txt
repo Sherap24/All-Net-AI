@@ -7,6 +7,7 @@ uvicorn[standard]>=0.30
 sqlalchemy>=2.0
 python-multipart>=0.0.18  # streaming parser (python_multipart); older versions have DoS bugs
 itsdangerous>=2.1
+tzdata                    # time zones for GET /me/summary?tz= where the system has none (Windows)
 psycopg[binary]>=3.1     # Postgres driver (DATABASE_URL=postgresql://...)
 
 # Optional: bundled ffmpeg when the system has none (H.264 transcoding of clips).

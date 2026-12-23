@@ -150,7 +150,7 @@ class VideoCapture:
         if auto_rotate and rotation:
             self._cap.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)
             opencv_rotates = bool(self._cap.get(cv2.CAP_PROP_ORIENTATION_AUTO))
-        # Verified against the first frame in frames() for 90/270 rotations.
+        # Verified against the first frame in _upright() for 90/270 rotations.
         self._manual_rotation: Optional[int] = (
             rotation if rotation and not opencv_rotates else None
         )
@@ -192,19 +192,26 @@ class VideoCapture:
             ok, frame = self._cap.read()
             if not ok or frame is None:
                 break
-            if self._verify_rotation:
-                self._verify_rotation = False
-                meta = self.metadata
-                if frame.shape[:2] == (meta.coded_height, meta.coded_width) and (
-                    meta.coded_height != meta.coded_width
-                ):
-                    # OpenCV claimed to rotate but returned the stored orientation.
-                    self._manual_rotation = meta.rotation_deg
-                    meta.rotation_applied_by = ROTATION_APPLIED_MANUAL
-            if self._manual_rotation:
-                frame = rotate_frame(frame, self._manual_rotation)
-            yield self._frames_read, frame
+            yield self._frames_read, self._upright(frame)
             self._frames_read += 1
+
+    def read_at(self, index: int) -> Optional[np.ndarray]:
+        """Seek to ``index`` and return that upright frame, or None (setup preview sampling)."""
+        self._cap.set(cv2.CAP_PROP_POS_FRAMES, index)
+        ok, frame = self._cap.read()
+        return self._upright(frame) if ok and frame is not None else None
+
+    def _upright(self, frame: np.ndarray) -> np.ndarray:
+        if self._verify_rotation:
+            self._verify_rotation = False
+            meta = self.metadata
+            if frame.shape[:2] == (meta.coded_height, meta.coded_width) and (
+                meta.coded_height != meta.coded_width
+            ):
+                # OpenCV claimed to rotate but returned the stored orientation.
+                self._manual_rotation = meta.rotation_deg
+                meta.rotation_applied_by = ROTATION_APPLIED_MANUAL
+        return rotate_frame(frame, self._manual_rotation)
 
     def release(self) -> None:
         self._cap.release()
