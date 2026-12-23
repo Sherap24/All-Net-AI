@@ -69,7 +69,7 @@ def shots():
         for at, side in ((2, 0.0), (6, 1.0), (10, 0.0)):
             t = i / fps - at
             y = -4 + 2 * t + 10.5 * t * t
-            if at == 10 and -0.3 < y < 2.2:
+            if at == 10 and -0.3 < y < 6:
                 continue
             if t >= 0 and cy + y * rim < hh * 0.78:
                 cv2.circle(im, (int((cx + side * rim) * 16), int((cy + y * rim) * 16)), int(rim * 0.26 * 16), (230, 40, 250), -1, cv2.LINE_AA, 4)
