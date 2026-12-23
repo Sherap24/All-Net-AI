@@ -15,6 +15,8 @@ export interface Mark {
   call: Call | null;
   /** Kept when the player changes the call, so a changed one can always be told apart. Missing if the app never looked. */
   app?: AppCall;
+  /** Where the rim is during this shot, if the camera has moved since the player marked it. */
+  rim?: Rim;
 }
 
 /** The rim as a circle: centre and radius as fractions of the picture's width and height (radius: width). */
@@ -34,6 +36,8 @@ export interface FilmMeta {
   /** Frames per second in the file. */
   fps: number | null;
   rim: Rim | null;
+  /** The second of the video in which the rim was marked. It is somewhere else at other times if the camera moves. */
+  rimAt: number;
   /** The video was searched for shots with this rim. */
   searched: boolean;
   marks: Mark[];
@@ -54,6 +58,7 @@ export const newMeta = (createdAt: string, source: FilmMeta['source']): FilmMeta
   durationS: null,
   fps: null,
   rim: null,
+  rimAt: 0,
   searched: false,
   marks: [],
   removed: [],
@@ -69,6 +74,11 @@ export function clampRim(r: Rim): Rim {
   return { x: clamp(r.x, 0, 1), y: clamp(r.y, 0, 1), r: clamp(r.r, MIN_R, MAX_R) };
 }
 
+function parseRim(raw: unknown): Rim | null {
+  const r = raw as Rim | null | undefined;
+  return r && [r.x, r.y, r.r].every((v) => typeof v === 'number' && Number.isFinite(v)) ? clampRim({ x: r.x, y: r.y, r: r.r }) : null;
+}
+
 const isCall = (v: unknown): v is Call => v === 'made' || v === 'missed';
 
 function parseMarks(raw: unknown): Mark[] {
@@ -77,7 +87,8 @@ function parseMarks(raw: unknown): Mark[] {
   for (const m of Array.isArray(raw) ? (raw as Mark[]) : []) {
     if (!m || !Number.isInteger(m.id) || seen.has(m.id) || typeof m.t !== 'number' || !(m.t >= 0) || (m.call !== null && !isCall(m.call))) continue;
     seen.add(m.id);
-    out.push({ id: m.id, t: m.t, call: m.call, ...(isCall(m.app) || m.app === 'unsure' ? { app: m.app } : {}) });
+    const rim = parseRim(m.rim);
+    out.push({ id: m.id, t: m.t, call: m.call, ...(isCall(m.app) || m.app === 'unsure' ? { app: m.app } : {}), ...(rim ? { rim } : {}) });
   }
   return out.sort((a, b) => a.t - b.t);
 }
@@ -99,8 +110,8 @@ export function parseMeta(raw: string | null, fallbackDate: string): FilmMeta {
   out.height = positive(d.height);
   out.durationS = positive(d.durationS);
   out.fps = positive(d.fps);
-  const rim = d.rim as Rim | null | undefined;
-  if (rim && [rim.x, rim.y, rim.r].every((v) => typeof v === 'number' && Number.isFinite(v))) out.rim = clampRim({ x: rim.x, y: rim.y, r: rim.r });
+  out.rim = parseRim(d.rim);
+  out.rimAt = positive(d.rimAt) ?? 0;
   out.searched = d.searched === true;
   out.marks = parseMarks(d.marks);
   out.removed = parseMarks(d.removed);

@@ -1,6 +1,7 @@
 import { closeModel, openShot } from './balls';
 import { callShot, lookArea, lookWindow } from './look';
 import { type Mark, setAppCall, toCall } from './model';
+import { seenAt } from './scan';
 import type { Film } from './store';
 
 /**
@@ -10,7 +11,6 @@ import type { Film } from './store';
 export async function callShots(film: Film, marks: Mark[], save: (marks: Mark[], done: number, of: number) => Promise<boolean>, stopped: () => boolean): Promise<Mark[] | null> {
   const list = marks.filter(toCall);
   if (!film.rim) return marks;
-  const area = lookArea(film.rim, (film.width ?? 16) / (film.height ?? 9));
   let failed = false;
   try {
     for (const [i, m] of list.entries()) {
@@ -20,7 +20,9 @@ export async function callShots(film: Film, marks: Mark[], save: (marks: Mark[],
       }
       try {
         const { from, to } = lookWindow(m.t);
-        const shot = await openShot(film.uri, area, from, to);
+        // Without its own place, the camera has not moved and the rim is where the player marked it.
+        const [rim, at] = m.rim ? [m.rim, seenAt(m.t)] : [film.rim, film.rimAt];
+        const shot = await openShot(film.uri, lookArea(rim, (film.width ?? 16) / (film.height ?? 9)), from, to, rim, at);
         try {
           const v = await callShot(shot);
           marks = setAppCall(marks, m.id, v.call ?? 'unsure', v.t);

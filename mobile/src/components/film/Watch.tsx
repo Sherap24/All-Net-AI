@@ -239,7 +239,7 @@ export function Watch({
     <View style={{ flex: 1 }}>
       {/* Close on the rim there is nothing to miss under the title. The full picture starts below it. */}
       <View style={{ flex: 1, paddingTop: close ? 0 : insets.top + headH }}>
-        <FilmStage player={player} status={status} picture={{ w: film.width ?? 16, h: film.height ?? 9 }} rim={close ? film.rim : null}>
+        <FilmStage player={player} status={status} picture={{ w: film.width ?? 16, h: film.height ?? 9 }} rim={close ? (shot?.rim ?? film.rim) : null}>
           {() => <Pressable testID="film-tap" accessibilityRole="button" accessibilityLabel={isPlaying ? 'Pause' : 'Play'} onPress={toggle} style={StyleSheet.absoluteFill} />}
         </FilmStage>
       </View>
