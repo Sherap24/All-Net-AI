@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { type Call, tally, tallyLine } from '../../film/model';
+import { type Call, isChanged, tally, tallyLine, whoCalled } from '../../film/model';
 import type { Film } from '../../film/store';
 import { fmtDate, fmtDuration } from '../../lib/format';
 import { bestRun, halves } from '../../lib/recap';
@@ -11,18 +11,19 @@ import { colors, display, font, space } from '../../theme';
 import { ActionDock, type DockAction } from '../court/ActionDock';
 import { PaintNumber } from '../PaintNumber';
 import { Tape } from '../recap/Tape';
-import { IconButton, TextButton } from './parts';
+import { ChangedMark, IconButton, TextButton } from './parts';
 
 const WORD = { made: ['make', 'makes'], missed: ['miss', 'misses'] } as const;
 const COLUMNS = 6;
 const GAP = 3;
 
-/** How a filmed session went, from the player's own calls, and the way back into every shot. */
+/** How a filmed session went, who made the calls, and the way back into every shot. */
 export function FilmRecap({ film, onClose, onDelete }: { film: Film; onClose: () => void; onDelete: () => void }) {
   const win = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { marks } = film;
   const { made, called, waiting } = tally(marks);
+  const who = whoCalled(film);
   const width = Math.min(win.width - insets.left - insets.right, 520);
   const s = width / 390;
   const pct = called ? `${Math.round((made / called) * 100)}%` : null;
@@ -56,6 +57,7 @@ export function FilmRecap({ film, onClose, onDelete }: { film: Film; onClose: ()
           <Text style={[font.h1, { fontSize: 54, lineHeight: 56, marginBottom: space.md }]}>No calls yet</Text>
         )}
         <Text style={styles.line} testID="film-recap-tally">{tallyLine(marks)}</Text>
+        {who ? <Text style={[font.body, { color: colors.textMuted, marginTop: 4 }]} testID="film-recap-who">{who}</Text> : null}
         {marks.length ? (
           <View style={{ marginTop: space.lg }} accessible accessibilityLabel="Your shots in the order you took them">
             <Tape marks={marks.map((m) => m.call ?? 'open')} height={46} />
@@ -80,12 +82,13 @@ export function FilmRecap({ film, onClose, onDelete }: { film: Film; onClose: ()
               key={m.id}
               testID={`recap-shot-${i + 1}`}
               accessibilityRole="button"
-              accessibilityLabel={`Shot ${i + 1}, ${m.call ? WORD[m.call][0] : 'no call yet'}`}
+              accessibilityLabel={`Shot ${i + 1}, ${m.call ? WORD[m.call][0] : 'no call yet'}${isChanged(m) ? ', changed by you' : ''}`}
               onPress={() => router.navigate(`/film/${film.id}?close=1&shot=${m.id}`)}
               style={({ pressed }) => [styles.cell, { width: cell }, pressed && { backgroundColor: colors.border }]}
             >
               <Text style={styles.cellNum} allowFontScaling={false}>{i + 1}</Text>
               {m.call ? <Ionicons name={m.call === 'made' ? 'checkmark' : 'close'} size={18} color={m.call === 'made' ? colors.made : colors.missed} /> : <View style={styles.dash} />}
+              {isChanged(m) ? <ChangedMark /> : null}
             </Pressable>
           ))}
         </View>

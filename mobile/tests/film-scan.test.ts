@@ -75,3 +75,11 @@ test('searching again replaces what the last search found, but never a call', ()
   assert.deepEqual(marks, [{ id: 2, t: 9, call: 'missed' }, { id: 4, t: 20, call: null }]);
   assert.deepEqual(withFound([{ id: 1, t: 5, call: null }], []), []);
 });
+
+test("a new search replaces the app's calls, and keeps what the player said", () => {
+  const app = { id: 1, t: 10, call: 'made' as const, app: 'made' as const };
+  const changed = { id: 2, t: 20, call: 'made' as const, app: 'missed' as const };
+  const settled = { id: 3, t: 30, call: 'missed' as const, app: 'unsure' as const };
+  const removed = [{ id: 4, t: 40, call: 'missed' as const, app: 'missed' as const }];
+  assert.deepEqual(withFound([app, changed, settled], [10, 20, 30, 40, 50], removed), [{ id: 5, t: 10, call: null }, changed, settled, { id: 6, t: 50, call: null }]);
+});

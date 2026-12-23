@@ -2,15 +2,19 @@
 // Pure, so they can be tested in Node: tests/film.test.ts.
 
 export type Call = 'made' | 'missed';
+/** What the app made of a shot by itself. 'unsure' leaves it to the player. */
+export type AppCall = Call | 'unsure';
 
 /**
  * One shot. `t` is just after the ball reached the rim: when the player tapped, or where the search
- * found it. A found shot has no call until the player makes one.
+ * found it. A found shot has no call until the app or the player makes one.
  */
 export interface Mark {
   id: number;
   t: number;
   call: Call | null;
+  /** Kept when the player changes the call, so a changed one can always be told apart. Missing if the app never looked. */
+  app?: AppCall;
 }
 
 /** The rim as a circle: centre and radius as fractions of the picture's width and height (radius: width). */
@@ -33,6 +37,8 @@ export interface FilmMeta {
   /** The video was searched for shots with this rim. */
   searched: boolean;
   marks: Mark[];
+  /** Shots the app had called and the player took out. They count as changes too. */
+  removed: Mark[];
 }
 
 export interface Size {
@@ -50,6 +56,7 @@ export const newMeta = (createdAt: string, source: FilmMeta['source']): FilmMeta
   rim: null,
   searched: false,
   marks: [],
+  removed: [],
 });
 
 const positive = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
@@ -60,6 +67,19 @@ export const MAX_R = 0.2;
 
 export function clampRim(r: Rim): Rim {
   return { x: clamp(r.x, 0, 1), y: clamp(r.y, 0, 1), r: clamp(r.r, MIN_R, MAX_R) };
+}
+
+const isCall = (v: unknown): v is Call => v === 'made' || v === 'missed';
+
+function parseMarks(raw: unknown): Mark[] {
+  const out: Mark[] = [];
+  const seen = new Set<number>();
+  for (const m of Array.isArray(raw) ? (raw as Mark[]) : []) {
+    if (!m || !Number.isInteger(m.id) || seen.has(m.id) || typeof m.t !== 'number' || !(m.t >= 0) || (m.call !== null && !isCall(m.call))) continue;
+    seen.add(m.id);
+    out.push({ id: m.id, t: m.t, call: m.call, ...(isCall(m.app) || m.app === 'unsure' ? { app: m.app } : {}) });
+  }
+  return out.sort((a, b) => a.t - b.t);
 }
 
 /** Reads saved details. Damaged parts fall back to "unknown", so a video is never lost to a bad file. */
@@ -82,15 +102,8 @@ export function parseMeta(raw: string | null, fallbackDate: string): FilmMeta {
   const rim = d.rim as Rim | null | undefined;
   if (rim && [rim.x, rim.y, rim.r].every((v) => typeof v === 'number' && Number.isFinite(v))) out.rim = clampRim({ x: rim.x, y: rim.y, r: rim.r });
   out.searched = d.searched === true;
-  if (Array.isArray(d.marks)) {
-    const seen = new Set<number>();
-    for (const m of d.marks as Mark[]) {
-      if (!m || !Number.isInteger(m.id) || seen.has(m.id) || typeof m.t !== 'number' || !(m.t >= 0) || (m.call !== 'made' && m.call !== 'missed' && m.call !== null)) continue;
-      seen.add(m.id);
-      out.marks.push({ id: m.id, t: m.t, call: m.call });
-    }
-    out.marks.sort((a, b) => a.t - b.t);
-  }
+  out.marks = parseMarks(d.marks);
+  out.removed = parseMarks(d.removed);
   return out;
 }
 
@@ -106,6 +119,39 @@ export function addMark(marks: Mark[], t: number, call: Call): { marks: Mark[]; 
 }
 
 export const setCall = (marks: Mark[], id: number, call: Call): Mark[] => marks.map((m) => (m.id === id ? { ...m, call } : m));
+
+/** Found by the search, and nobody has looked at it yet. */
+export const toCall = (m: Mark): boolean => m.call === null && m.app === undefined;
+
+/** Saves what the app made of a shot. `until` is when the ball was past the rim, so the replay runs that far. */
+export function setAppCall(marks: Mark[], id: number, app: AppCall, until: number | null = null): Mark[] {
+  return marks
+    .map((m) => (m.id === id && toCall(m) ? { ...m, app, call: app === 'unsure' ? null : app, t: Math.max(m.t, until === null ? 0 : until + 0.1) } : m))
+    .sort((a, b) => a.t - b.t);
+}
+
+/** The player said something else than the app. Settling a shot the app was unsure about is not a change. */
+export const isChanged = (m: Mark): boolean => m.call !== null && isCall(m.app) && m.app !== m.call;
+
+/** Takes a shot out. One the app had called is remembered, so taking out misses shows. */
+export function removeMark(film: { marks: Mark[]; removed: Mark[] }, id: number): { marks: Mark[]; removed: Mark[] } {
+  const gone = film.marks.filter((m) => m.id === id && isCall(m.app));
+  return { marks: film.marks.filter((m) => m.id !== id), removed: [...film.removed.filter((m) => m.id !== id), ...gone] };
+}
+
+/** Who made the calls, in a sentence. Null when the app made none, because then they are all the player's. */
+export function whoCalled({ marks, removed }: { marks: Mark[]; removed: Mark[] }): string | null {
+  const byApp = marks.filter((m) => isCall(m.app)).length + removed.length;
+  if (!byApp) return null;
+  const list = [
+    [marks.filter(isChanged).length, 'changed'],
+    [removed.length, 'removed'],
+    [marks.filter((m) => m.app === undefined && m.call !== null).length, 'added'],
+  ].filter(([n]) => n);
+  const did = list.map(([n, what]) => `${what} ${n}`);
+  const you = did.length > 1 ? `${did.slice(0, -1).join(', ')} and ${did[did.length - 1]}` : did[0];
+  return `The app called ${byApp} ${byApp === 1 ? 'shot' : 'shots'}.${you ? ` You ${you}.` : ''}`;
+}
 
 export function tally(marks: Mark[]) {
   const made = marks.filter((m) => m.call === 'made').length;

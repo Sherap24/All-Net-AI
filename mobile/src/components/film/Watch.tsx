@@ -4,13 +4,13 @@ import * as Haptics from 'expo-haptics';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addMark, type Call, clock, type FilmMeta, type Mark, neighbour, nextWaiting, setCall, shotWindow, type Speed, speedsFor, tally, tallyLine } from '../../film/model';
+import { addMark, type Call, clock, type FilmMeta, isChanged, type Mark, neighbour, nextWaiting, removeMark, setCall, shotWindow, type Speed, speedsFor, tally, tallyLine } from '../../film/model';
 import type { Film } from '../../film/store';
 import { fmtDate } from '../../lib/format';
 import { colors, display } from '../../theme';
 import { CallPad } from '../review/CallPad';
 import { FilmStage } from './FilmStage';
-import { IconButton, Pill, Scrim, TextButton } from './parts';
+import { ChangedMark, IconButton, Pill, Scrim, TextButton } from './parts';
 import { Timeline } from './Timeline';
 import { useFilmPlayer } from './useFilm';
 
@@ -73,7 +73,7 @@ export function Watch({
   /** The shot being repeated, or null while watching the whole video. */
   const [shotId, setShotId] = useState<number | null>(() => (startReview ? (nextWaiting(film.marks, -1)?.id ?? null) : startShot));
   /** What the last tap did, so it can be undone. */
-  const [undo, setUndo] = useState<{ marks: Mark[]; said: string; shotId: number | null } | null>(null);
+  const [undo, setUndo] = useState<{ marks: Mark[]; removed: Mark[]; said: string; shotId: number | null } | null>(null);
 
   /** Fixed on opening, so changing a call doesn't take the shot out of the player's hands. */
   const [group] = useState(() => (only ? new Set(film.marks.filter((m) => m.call === only).map((m) => m.id)) : null));
@@ -181,7 +181,7 @@ export function Watch({
     if (Platform.OS !== 'web') void Haptics.impactAsync(c === 'made' ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const said = `${SAID[c]} at ${clock(m.t)}`;
     // The next shot opens at once, so say which one this was about.
-    setUndo({ marks: before, said: shot && shot.call === null ? `Last one: ${SAID[c]}` : said, shotId });
+    setUndo({ marks: before, removed: film.removed, said: shot && shot.call === null ? `Last one: ${SAID[c]}` : said, shotId });
     AccessibilityInfo.announceForAccessibility(said);
     // Going through the shots: on to the next one. Changing an earlier call stays where it is.
     const going = shot !== null && shot.call === null;
@@ -196,15 +196,15 @@ export function Watch({
   const removeShot = async () => {
     if (!shot || resting.current) return;
     if (shot.call === null) rest();
-    const left = marks.filter((m) => m.id !== shot.id);
-    setUndo({ marks, said: shot.call === null ? 'Last one: not a shot' : 'Shot removed', shotId });
+    const { marks: left, removed } = removeMark(film, shot.id);
+    setUndo({ marks, removed: film.removed, said: shot.call === null ? 'Last one: not a shot' : 'Shot removed', shotId });
     const n = shot.call === null ? nextWaiting(left, shot.t) : null;
     if (n) open(n, true);
     else {
       setShotId(null);
       if (shot.call === null) player.pause();
     }
-    const saved = await change({ marks: left });
+    const saved = await change({ marks: left, removed });
     if (saved && shot.call === null && !n && left.length) onRecap();
   };
 
@@ -213,7 +213,7 @@ export function Watch({
   /** Waiting for a call, as opposed to watching the whole video or a shot that has one. */
   const asking = shot !== null && shot.call === null;
   const note = error ?? undo?.said ?? null;
-  const line = note ?? (shot?.call ? `${SAID[shot.call]} at ${clock(shot.t)}, on repeat` : shots ? 'Tap when a shot lands' : 'Watch, and tap when a shot lands');
+  const line = note ?? (shot?.call ? `${SAID[shot.call]} at ${clock(shot.t)}${isChanged(shot) ? `, app said ${SAID[shot.app as Call].toLowerCase()}` : ', on repeat'}` : shots ? 'Tap when a shot lands' : 'Watch, and tap when a shot lands');
   const panelW = wide ? Math.min(400, Math.max(330, win.width * 0.45)) : Math.min(win.width, 520);
   const [headH, setHeadH] = useState(84);
 
@@ -271,7 +271,7 @@ export function Watch({
       title="Undo"
       onPress={() => {
         setUndo(null);
-        void change({ marks: undo.marks });
+        void change({ marks: undo.marks, removed: undo.removed });
         const m = undo.marks.find((x) => x.id === undo.shotId);
         if (m) open(m);
       }}
@@ -304,7 +304,7 @@ export function Watch({
           <View style={styles.say}>
             <View style={{ flex: 1 }}>
               <Text style={styles.question} maxFontSizeMultiplier={1.2} accessibilityRole="header">Did it go in?</Text>
-              {note ? <Text style={styles.sub} maxFontSizeMultiplier={1.3} numberOfLines={2} accessibilityLiveRegion="polite" testID="film-line">{note}</Text> : null}
+              {note || shot.app ? <Text style={styles.sub} maxFontSizeMultiplier={1.3} numberOfLines={2} accessibilityLiveRegion="polite" testID="film-line">{note ?? 'The app could not tell.'}</Text> : null}
             </View>
             {undoButton ?? recapButton}
           </View>
@@ -379,12 +379,13 @@ function ShotStrip({ marks, listed, current, onOpen }: { marks: Mark[]; listed: 
             testID={`film-shot-${n}`}
             accessibilityRole="button"
             accessibilityState={{ selected: m.id === current }}
-            accessibilityLabel={`Shot ${n}, ${m.call ? SAID[m.call].toLowerCase() : 'no call yet'}`}
+            accessibilityLabel={`Shot ${n}, ${m.call ? SAID[m.call].toLowerCase() : 'no call yet'}${isChanged(m) ? ', changed by you' : ''}`}
             onPress={() => onOpen(m)}
             style={[styles.chip, m.id === current && styles.chipOn]}
           >
             <Text style={styles.chipNum} allowFontScaling={false}>{n}</Text>
             {m.call ? <Ionicons name={ICON[m.call]} size={16} color={m.call === 'made' ? colors.made : colors.missed} /> : <View style={styles.dash} />}
+            {isChanged(m) ? <ChangedMark /> : null}
           </Pressable>
         );
       })}

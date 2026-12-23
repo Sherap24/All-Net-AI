@@ -123,11 +123,12 @@ export class RimScan {
 
 /**
  * Adds found shots, without a call, to the ones the player called. A shot already called is not added again.
- * Shots without a call came from an earlier search, perhaps with the rim in the wrong place, so this one replaces them.
+ * Shots without a call, or with only the app's, came from an earlier search, perhaps with the rim in the wrong place, so
+ * this one replaces them. What the player took out stays out.
  */
-export function withFound(marks: Mark[], times: number[]): Mark[] {
-  const out = marks.filter((m) => m.call !== null);
-  let id = marks.reduce((n, m) => Math.max(n, m.id), 0);
-  for (const t of times) if (!out.some((m) => Math.abs(m.t - t) < 1.5)) out.push({ id: ++id, t, call: null });
+export function withFound(marks: Mark[], times: number[], removed: Mark[] = []): Mark[] {
+  const out = marks.filter((m) => m.call !== null && m.call !== m.app);
+  let id = [...marks, ...removed].reduce((n, m) => Math.max(n, m.id), 0);
+  for (const t of times) if (![...out, ...removed].some((m) => Math.abs(m.t - t) < 1.5)) out.push({ id: ++id, t, call: null });
   return out.sort((a, b) => a.t - b.t);
 }

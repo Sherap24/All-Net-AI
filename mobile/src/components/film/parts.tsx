@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { colors } from '../../theme';
 import type { IconName } from '../ui';
 
@@ -36,6 +36,15 @@ export function TextButton({ testID, title, onPress }: { testID: string; title: 
     <Pressable testID={testID} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.text, pressed && { opacity: 0.45 }]}>
       <Text style={styles.link} maxFontSizeMultiplier={1.3}>{title}</Text>
     </Pressable>
+  );
+}
+
+/** The corner folded over on a shot whose call the player changed. Its parent says so in words. */
+export function ChangedMark() {
+  return (
+    <Svg width={11} height={11} viewBox="0 0 11 11" style={{ position: 'absolute', top: 0, right: 0 }} pointerEvents="none" testID="changed-mark">
+      <Path d="M0 0 H11 V11 Z" fill={colors.text} />
+    </Svg>
   );
 }
 

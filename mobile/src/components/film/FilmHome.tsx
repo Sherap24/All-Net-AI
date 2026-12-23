@@ -4,7 +4,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PickedVideo } from '../../api/types';
-import { type Mark, tally, tallyLine } from '../../film/model';
+import { canCall } from '../../film/balls';
+import { type Mark, tally, tallyLine, toCall } from '../../film/model';
 import { type Film, films } from '../../film/store';
 import { fmtDate, fmtDateTime, fmtDuration } from '../../lib/format';
 import { CaptureError, pickFromLibrary, recoverPendingVideo, takeRecoveredVideo } from '../../lib/pickVideo';
@@ -26,6 +27,8 @@ const tape = (marks: Mark[]) => marks.map((m) => m.call ?? ('open' as const));
 /** Straight to what is next for a video: calling its shots, its recap, or marking shots by hand. */
 function open(f: Film) {
   const { called, waiting } = tally(f.marks);
+  // Found before the app could call shots, or left halfway.
+  if (canCall && f.rim && f.marks.some(toCall)) return router.navigate(`/film/${f.id}/find`);
   router.navigate(waiting ? `/film/${f.id}?close=1&review=1` : called ? `/film/${f.id}/recap` : `/film/${f.id}`);
 }
 

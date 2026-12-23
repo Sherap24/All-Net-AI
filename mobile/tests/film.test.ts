@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addMark, closeUp, fit, type Mark, neighbour, nextWaiting, tallyLine, newMeta, parseMeta, recordLimit, setCall, shotWindow, speedsFor, tally } from '../src/film/model.ts';
+import { addMark, closeUp, fit, type Mark, isChanged, neighbour, nextWaiting, removeMark, setAppCall, tallyLine, toCall, whoCalled, newMeta, parseMeta, recordLimit, setCall, shotWindow, speedsFor, tally } from '../src/film/model.ts';
 
 const NOW = '2026-12-22T20:00:00.000Z';
 
@@ -13,6 +13,31 @@ test('details survive a save, and damaged ones never lose the video', () => {
   assert.equal(odd.width, null);
   assert.deepEqual(odd.rim, { x: 1, y: 0.5, r: 0.2 });
   assert.deepEqual(odd.marks.map((x) => x.id), [1, 2]);
+});
+
+test("the app's call stays on record when the player changes, removes or adds shots", () => {
+  let marks: Mark[] = [1, 2, 3, 4].map((id) => ({ id, t: id * 10, call: null }));
+  marks = setAppCall(marks, 1, 'missed', 11.2);
+  marks = setAppCall(marks, 2, 'missed');
+  marks = setAppCall(marks, 3, 'made', 20);
+  marks = setAppCall(marks, 4, 'unsure');
+  assert.deepEqual(marks.map((m) => m.call), ['missed', 'missed', 'made', null]);
+  assert.deepEqual([marks[0].t, marks[2].t], [11.299999999999999, 30]);
+  assert.equal(marks.some(toCall), false);
+  assert.equal(whoCalled({ marks, removed: [] }), 'The app called 3 shots.');
+
+  marks = setCall(marks, 1, 'made');
+  marks = setCall(marks, 4, 'made'); // settling an unsure one is not a change
+  assert.deepEqual(marks.map(isChanged), [true, false, false, false]);
+  marks = addMark(marks, 50, 'made').marks;
+  const film = removeMark({ marks, removed: [] }, 2);
+  assert.equal(whoCalled(film), 'The app called 3 shots. You changed 1, removed 1 and added 1.');
+  // Kept in the saved details.
+  const saved = parseMeta(JSON.stringify({ ...newMeta(NOW, 'camera'), ...film }), NOW);
+  assert.deepEqual({ marks: saved.marks, removed: saved.removed }, film);
+  // Changing it back is no change. Shots the player marked alone say nothing about the app.
+  assert.equal(isChanged(setCall(marks, 1, 'missed')[0]), false);
+  assert.equal(whoCalled({ marks: [{ id: 1, t: 1, call: 'made' }], removed: [] }), null);
 });
 
 test('marking keeps time order, and a second tap changes the call instead of adding a shot', () => {
