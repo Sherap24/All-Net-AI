@@ -107,6 +107,14 @@ jobs:
           for f in mobile/e2e/android/flows/*.yaml; do
             "$RUNNER_TEMP/maestro/bin/maestro" check-syntax "$f"
           done
+      # The real ball detector is private and is added when the app is signed. This one only finds a pink ball.
+      - name: Add a stand-in ball detector
+        run: |
+          mobile/scripts/android/add-model.sh apk/allnet-ci.apk mobile/e2e/android/calls/finder.bin "$RUNNER_TEMP/unsigned.apk"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/zipalign" -P 16 4 "$RUNNER_TEMP/unsigned.apk" "$RUNNER_TEMP/walk.apk"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/walk.jks" -alias walk -keyalg RSA -validity 2 -dname CN=walk -storepass walkwalk -keypass walkwalk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/walk.jks" --ks-pass pass:walkwalk "$RUNNER_TEMP/walk.apk"
       - name: Allow hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -121,7 +129,7 @@ jobs:
           disable-animations: false
           # The runner's own defaults, except for the camera: they turn it off, and we record with it.
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
-          script: REQUIRE_SAMPLE=1 bash mobile/e2e/android/run.sh apk/allnet-ci.apk shots
+          script: CALLS=1 REQUIRE_SAMPLE=1 bash mobile/e2e/android/run.sh ${{ runner.temp }}/walk.apk shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:

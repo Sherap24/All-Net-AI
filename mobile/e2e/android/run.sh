@@ -3,6 +3,7 @@
 # it starts on its own (no Metro, no server). If the welcome screen offers the sample workout it
 # also walks through it with Maestro. Usage: run.sh <apk> <output folder>
 #
+# CALLS=1 also checks the app's own calls. The APK must have calls/finder.bin in it as its ball detector.
 # REQUIRE_SAMPLE=1 fails when the sample button is missing instead of stopping after the cold start.
 set -euo pipefail
 APK=$1
@@ -154,6 +155,23 @@ sleep 1
 shot 28-film-recap
 flow film-recap-shot
 shot 29-film-home-two
+
+if [ "${CALLS:-0}" = 1 ]; then
+  step "The app calls a make and a miss, and asks about the one it could not see"
+  adb shell rm /sdcard/Movies/clip.mp4
+  adb push "$(dirname "$0")/calls/shots.mp4" /sdcard/Movies/shots.mp4
+  adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null
+  adb shell am force-stop "$PKG"
+  start
+  flow film-open
+  flow film-pick
+  sleep 2
+  flow film-rim-calls
+  shot 30-film-unsure
+  flow film-calls-recap
+  sleep 1
+  shot 31-film-calls-recap
+fi
 check_logs
 
 step "A recording survives the app being killed halfway"

@@ -1,0 +1,10 @@
+appId: com.airballhoops.app
+---
+- tapOn:
+    id: "film-missed"
+- extendedWaitUntil:
+    visible:
+      id: "film-recap-tally"
+      text: "1 of 3 went in"
+    timeout: 15000
+- assertVisible: "The app called 2 shots."

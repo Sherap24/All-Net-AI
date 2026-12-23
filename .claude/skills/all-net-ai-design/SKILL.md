@@ -32,6 +32,8 @@ Design for a teenager or adult shooting alone at the park or in a gym, phone pro
 1. Lead with one big number: attempts on Today, make % on a session.
 2. The daily goal counts shots taken, not makes, while make detection is in beta. A player must never lose a streak because the model missed a make. Players pick 30, 50 or 100 shots on the You tab (stored on the device, `src/lib/prefs.ts`); never let any other value through.
 3. Uncertain shots are a quick game, not an error list. Send players to the quick review (`app/session/[id]/review.tsx`): one shot, Make or Miss, next.
+   The app calls the shots it is sure of, and asks only about the rest. A call the player changes, removes or adds stays
+   possible but always shows: the folded corner on the shot and the sentence under the recap.
 4. Be honest about beta numbers: make % counts judged shots only, and say so near the chart.
 5. Friends and leaderboards are not in v1. When they come: friends only, ranked by makes, most improved or streak (not raw make %), and private by default.
 

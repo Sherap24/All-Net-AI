@@ -1,0 +1,13 @@
+appId: com.airballhoops.app
+---
+# Two of the three shots are called by the app. It opens on the one it could not see.
+- tapOn:
+    id: "rim-canvas"
+    point: "81%,24%"
+- tapOn:
+    id: "rim-save"
+- extendedWaitUntil:
+    visible: "Shot 3 of 3"
+    timeout: 180000
+- assertVisible: "The app could not tell."
+- assertVisible: "1 of 2 went in, 1 to call"

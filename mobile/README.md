@@ -18,8 +18,8 @@ app/                    expo-router routes
 src/api/                typed client (types.ts mirrors API.md), upload with progress, media URL resolving
 src/auth/               auth context, token storage (SecureStore on native, localStorage on web)
 src/sample/             the sample's shots, clips and calls, kept only on this phone
-src/film/               the player's own videos: rules (model.ts), finding shots (scan.ts), private storage (store.ts)
-modules/rim-scan/       small Android module that reads brightness around the rim from a video, for scan.ts
+src/film/               the player's own videos: rules (model.ts), finding shots (scan.ts), make or miss (look.ts, judge.ts), private storage (store.ts)
+modules/rim-scan/       Android module that reads the area around the rim from a video and runs the ball detector on it
 src/components/         UI kit, court/ (Today), review/ (film review), recap/, capture/, session card, shot row/review sheet, hoop editor, line chart, Bounce mascot
 src/lib/                formatting, dialogs/share, video picking, polling hooks, day/streak helpers
 scripts/mock-api.mjs    dependency-free mock of the API for UI work
@@ -27,6 +27,7 @@ scripts/serve-dist.mjs  static server with SPA fallback for the web export
 e2e/smoke.mjs           Playwright smoke test of the full flow
 e2e/film.mjs            Playwright walk through "Your shots" with a real video
 e2e/film-taps.mjs       the same screens under double taps and impatient ones
+e2e/film-calls.mjs      the same, with shots the app calls itself (stand-in for the ball detector)
 e2e/android/            walk through the installed Android app (adb + Maestro)
 tests/                  unit tests for the arithmetic and storage rules (Node, no device)
 ```
@@ -105,6 +106,10 @@ To make the files for people, sign them on a private machine:
 scripts/android/fetch.sh /tmp/ci            # newest CI build; check the commit it prints
 scripts/android/sign.sh /tmp/ci <output>    # key folder: ALLNET_SIGNING_DIR
 ```
+
+`sign.sh` also puts the trained ball detector in the app (`BALL_MODEL`). It is private, so CI builds do not have it: in
+those the player calls every shot. Make the phone's version of it with `training/shrink_for_phone.py`, and try the app's
+calls on a video on a computer with `scripts/film-calls/call-shots.mjs`.
 
 Never commit the key folder. Raise `android.versionCode` in `app.json` for every Play upload. A copy installed by
 hand must be uninstalled before installing from Play, because Play signs with its own key.
