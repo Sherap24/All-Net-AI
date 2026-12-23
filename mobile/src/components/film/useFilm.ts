@@ -46,7 +46,7 @@ export function useFilm(id: string) {
 }
 
 /** A silent player for the video. The first time it loads, the video's own details are read and kept. */
-export function useFilmPlayer(film: Film, change: (c: Partial<FilmMeta>) => Promise<boolean>): { player: VideoPlayer; status: string } {
+export function useFilmPlayer(film: Film, change: (c: Partial<FilmMeta>) => Promise<boolean>): { player: VideoPlayer; status: string; /** Its proportions are known, or can't be. */ measured: boolean } {
   const player = useVideoPlayer(film.uri, (p) => {
     p.muted = true;
     p.loop = false;
@@ -54,6 +54,7 @@ export function useFilmPlayer(film: Film, change: (c: Partial<FilmMeta>) => Prom
   });
   const { status } = useEvent(player, 'statusChange', { status: player.status });
   const asked = useRef(false);
+  const [gaveUp, setGaveUp] = useState(false);
   const known = film.width !== null && film.thumb !== null;
   useEffect(() => {
     if (status !== 'readyToPlay' || known || asked.current) return;
@@ -62,7 +63,8 @@ export function useFilmPlayer(film: Film, change: (c: Partial<FilmMeta>) => Prom
       .then((d) => change(d))
       .catch(() => {
         // The video still plays; it is shown as 16:9 until this works.
+        setGaveUp(true);
       });
   }, [status, known, film.id, player, change]);
-  return { player, status };
+  return { player, status, measured: film.width !== null || gaveUp };
 }

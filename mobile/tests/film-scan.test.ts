@@ -69,3 +69,9 @@ test('found shots join the marked ones without doubling them', () => {
   const marks = withFound([{ id: 4, t: 10, call: 'made' }], [3, 10.6, 20]);
   assert.deepEqual(marks, [{ id: 5, t: 3, call: null }, { id: 4, t: 10, call: 'made' }, { id: 6, t: 20, call: null }]);
 });
+
+test('searching again replaces what the last search found, but never a call', () => {
+  const marks = withFound([{ id: 1, t: 5, call: null }, { id: 2, t: 9, call: 'missed' }, { id: 3, t: 14, call: null }], [9.3, 20]);
+  assert.deepEqual(marks, [{ id: 2, t: 9, call: 'missed' }, { id: 4, t: 20, call: null }]);
+  assert.deepEqual(withFound([{ id: 1, t: 5, call: null }], []), []);
+});

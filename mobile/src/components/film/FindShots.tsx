@@ -15,7 +15,7 @@ import { Hoop } from './MarkRim';
 export function FindShots({ film, change, onDone }: { film: Film; change: (c: Partial<FilmMeta>) => Promise<boolean>; onDone: (review: boolean) => void }) {
   useKeepAwake();
   const [at, setAt] = useState({ part: 0, found: 0 });
-  const [end, setEnd] = useState<'none' | 'failed' | null>(null);
+  const [end, setEnd] = useState<'none' | 'same' | 'failed' | null>(null);
   const [run, setRun] = useState(0);
   const win = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -37,7 +37,7 @@ export function FindShots({ film, change, onDone }: { film: Film; change: (c: Pa
         if (stopped) return;
         if (!saved) setEnd('failed');
         else if (marks.some((m) => m.call === null)) live.current.onDone(true);
-        else setEnd('none');
+        else setEnd(times.length ? 'same' : 'none');
       })
       .catch(() => !stopped && setEnd('failed'));
     return () => {
@@ -45,13 +45,15 @@ export function FindShots({ film, change, onDone }: { film: Film; change: (c: Pa
     };
   }, [run]);
 
-  const title = end === 'none' ? 'No shots found' : end === 'failed' ? 'That did not work' : 'Finding your shots';
+  const title = end === 'none' ? 'No shots found' : end === 'same' ? 'No new shots' : end === 'failed' ? 'That did not work' : 'Finding your shots';
   const text =
     end === 'none'
       ? 'We look for a ball reaching the rim. Check that the ring sits on the rim, or watch the video and tap when a shot lands.'
-      : end === 'failed'
-        ? 'This phone could not go through the video. You can still watch it and tap when a shot lands.'
-        : 'Each one is a ball reaching the rim. You decide if it went in. Keep the app open.';
+      : end === 'same'
+        ? 'You already called every shot we found.'
+        : end === 'failed'
+          ? 'This phone could not go through the video. You can still watch it and tap when a shot lands.'
+          : 'Each one is a ball reaching the rim. You decide if it went in. Keep the app open.';
   const searching = end === null;
   // The video's own picture fills the space above the words, moved so the rim is in view.
   const pic = { w: film.width ?? 9, h: film.height ?? 16 };
@@ -74,7 +76,7 @@ export function FindShots({ film, change, onDone }: { film: Film; change: (c: Pa
       ) : null}
       <Text style={[font.body, { color: colors.textMuted, lineHeight: 22, marginVertical: space.lg }]}>{text}</Text>
       {end === 'failed' ? <Button testID="find-retry" title="Try again" onPress={() => setRun((n) => n + 1)} style={{ marginBottom: space.sm }} /> : null}
-      <Button testID="find-skip" title={searching ? 'Watch the whole video instead' : 'Watch the whole video'} variant={end === 'none' ? 'primary' : 'secondary'} onPress={() => onDone(false)} />
+      <Button testID="find-skip" title={searching ? 'Watch the whole video instead' : 'Watch the whole video'} variant={end === 'none' || end === 'same' ? 'primary' : 'secondary'} onPress={() => onDone(false)} />
     </View>
   );
   return (

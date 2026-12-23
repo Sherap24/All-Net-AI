@@ -26,7 +26,7 @@ const tape = (marks: Mark[]) => marks.map((m) => m.call ?? ('open' as const));
 /** Straight to what is next for a video: calling its shots, its recap, or marking shots by hand. */
 function open(f: Film) {
   const { called, waiting } = tally(f.marks);
-  router.push(waiting ? `/film/${f.id}?close=1&review=1` : called ? `/film/${f.id}/recap` : `/film/${f.id}`);
+  router.navigate(waiting ? `/film/${f.id}?close=1&review=1` : called ? `/film/${f.id}/recap` : `/film/${f.id}`);
 }
 
 /** Film yourself or bring in a video, and the videos already on this phone. Needs no account and no server. */
@@ -55,7 +55,7 @@ export function FilmHome({ onClose }: { /** Leave out where there is nothing to 
     const id = await films.add(v).catch(() => {
       throw new Error('That video could not be saved. Check that this phone has enough free space.');
     });
-    router.push(`/film/${id}/rim`);
+    router.navigate(`/film/${id}/rim`);
   }, []);
 
   const pick = async () => {
@@ -114,7 +114,7 @@ export function FilmHome({ onClose }: { /** Leave out where there is nothing to 
         <ErrorBanner message={error} testID="film-home-error" />
         {settings ? <Button testID="film-settings" title="Open settings" variant="secondary" onPress={() => void Linking.openSettings()} style={{ marginBottom: space.md }} /> : null}
         <View style={{ gap: 2 }}>
-          {web ? null : <Action testID="film-record" title="Film a session" icon="videocam-outline" main disabled={adding} onPress={() => router.push('/film/record')} />}
+          {web ? null : <Action testID="film-record" title="Film a session" icon="videocam-outline" main disabled={adding} onPress={() => router.navigate('/film/record')} />}
           <Action testID="film-pick" title={adding ? 'Getting your video' : 'Choose a video'} main={web} busy={adding} onPress={() => void pick()} />
         </View>
         <Text style={[font.small, { marginTop: space.md, lineHeight: 19 }]}>

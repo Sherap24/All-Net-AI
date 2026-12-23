@@ -33,10 +33,10 @@ export function FilmRecap({ film, onClose, onDelete }: { film: Film; onClose: ()
   const watch = (c: Call): DockAction | null => {
     const list = marks.filter((m) => m.call === c);
     if (!list.length) return null;
-    return { testID: `recap-watch-${c}`, title: `Watch the ${list.length === 1 ? '' : `${list.length} `}${WORD[c][list.length === 1 ? 0 : 1]}`, onPress: () => router.push(`/film/${film.id}?close=1&shot=${list[0].id}&only=${c}`) };
+    return { testID: `recap-watch-${c}`, title: `Watch the ${list.length === 1 ? '' : `${list.length} `}${WORD[c][list.length === 1 ? 0 : 1]}`, onPress: () => router.navigate(`/film/${film.id}?close=1&shot=${list[0].id}&only=${c}`) };
   };
-  const rest: DockAction | null = waiting ? { testID: 'recap-call', title: `Call ${waiting} ${waiting === 1 ? 'shot' : 'shots'}`, onPress: () => router.push(`/film/${film.id}?close=1&review=1`) } : null;
-  const whole: DockAction = { testID: 'recap-whole', title: 'Watch the whole video', onPress: () => router.push(`/film/${film.id}`) };
+  const rest: DockAction | null = waiting ? { testID: 'recap-call', title: `Call ${waiting} ${waiting === 1 ? 'shot' : 'shots'}`, onPress: () => router.navigate(`/film/${film.id}?close=1&review=1`) } : null;
+  const whole: DockAction = { testID: 'recap-whole', title: 'Watch the whole video', onPress: () => router.navigate(`/film/${film.id}`) };
   const actions = [rest, watch('missed'), watch('made')].filter((a): a is DockAction => a !== null);
   const [primary, secondary] = actions.length ? actions : [whole];
   const facts = [...(parts ? [[`${parts[0].made} of ${parts[0].judged}`, 'First half'], [`${parts[1].made} of ${parts[1].judged}`, 'Second half']] : []), ...(called ? [[String(bestRun(marks.map((m) => m.call))), 'Best run of makes']] : [])];
@@ -81,7 +81,7 @@ export function FilmRecap({ film, onClose, onDelete }: { film: Film; onClose: ()
               testID={`recap-shot-${i + 1}`}
               accessibilityRole="button"
               accessibilityLabel={`Shot ${i + 1}, ${m.call ? WORD[m.call][0] : 'no call yet'}`}
-              onPress={() => router.push(`/film/${film.id}?close=1&shot=${m.id}`)}
+              onPress={() => router.navigate(`/film/${film.id}?close=1&shot=${m.id}`)}
               style={({ pressed }) => [styles.cell, { width: cell }, pressed && { backgroundColor: colors.border }]}
             >
               <Text style={styles.cellNum} allowFontScaling={false}>{i + 1}</Text>

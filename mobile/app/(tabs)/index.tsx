@@ -22,9 +22,9 @@ import { TAB_BAR_HEIGHT, colors, font, maxContentWidth, space } from '../../src/
 const todayKey = () => dayKey(new Date());
 
 function openSession(s: SessionSummary) {
-  if (s.status === 'uploaded' || s.status === 'preview_ready') router.push(`/session/${s.id}/hoop`);
-  else if (s.status === 'queued' || s.status === 'processing') router.push(`/session/${s.id}/processing`);
-  else router.push(`/session/${s.id}`);
+  if (s.status === 'uploaded' || s.status === 'preview_ready') router.navigate(`/session/${s.id}/hoop`);
+  else if (s.status === 'queued' || s.status === 'processing') router.navigate(`/session/${s.id}/processing`);
+  else router.navigate(`/session/${s.id}`);
 }
 
 const DOW = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -74,6 +74,8 @@ export default function Home() {
   const [goal] = useDailyGoal();
   const [atTop, setAtTop] = useState(true);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Counts finished loads, also failed ones, so one lost answer does not end the refreshing below. */
+  const [loads, setLoads] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -83,6 +85,8 @@ export default function Home() {
       setError(null);
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setLoads((n) => n + 1);
     }
   }, []);
 
@@ -96,7 +100,7 @@ export default function Home() {
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [sessions, load]);
+  }, [sessions, loads, load]);
 
   const onRefresh = async () => {
     setRefreshing(true);
