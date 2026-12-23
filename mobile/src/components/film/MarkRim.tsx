@@ -13,7 +13,7 @@ import { useFilmPlayer } from './useFilm';
 
 /** One question: where is the rim? The answer is what the close-up follows for the whole video. */
 export function MarkRim({ film, change, error, onDone }: { film: Film; change: (c: Partial<FilmMeta>) => Promise<boolean>; error: string | null; onDone: (saved: boolean) => void }) {
-  const { player, status } = useFilmPlayer(film, change);
+  const { player, status, measured } = useFilmPlayer(film, change);
   const insets = useSafeAreaInsets();
   const win = useWindowDimensions();
   const wide = win.width > win.height;
@@ -21,8 +21,12 @@ export function MarkRim({ film, change, error, onDone }: { film: Film; change: (
   /** Where the picture is held close, so it stays still while the ring is moved on it. */
   const [near, setNear] = useState<Rim | null>(null);
   const picture = { w: film.width ?? 16, h: film.height ?? 9 };
+  const saving = useRef(false);
   const save = async () => {
-    if (rim && (await change({ rim, searched: false }))) onDone(true);
+    if (!rim || saving.current) return;
+    saving.current = true;
+    if (await change({ rim, searched: false })) onDone(true);
+    else saving.current = false;
   };
   const size = (k: number) => setRim((r) => (r ? clampRim({ ...r, r: r.r * k }) : r));
 
@@ -30,7 +34,8 @@ export function MarkRim({ film, change, error, onDone }: { film: Film; change: (
     <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column', paddingLeft: insets.left, paddingRight: insets.right, paddingTop: insets.top, backgroundColor: colors.film }} testID="screen-film-rim">
       <View style={{ flex: 1 }}>
         <FilmStage player={player} status={status} picture={picture} rim={near}>
-          {(at) => <Ring at={at} rim={rim} onChange={setRim} onEnd={(r) => setNear((n) => n ?? r)} />}
+          {/* Not before the picture has its real shape: a place on it would end up somewhere else. */}
+          {(at) => (measured ? <Ring at={at} rim={rim} onChange={setRim} onEnd={(r) => setNear((n) => n ?? r)} /> : null)}
         </FilmStage>
         {near ? (
           <View style={{ position: 'absolute', right: 12, bottom: 10 }}>
@@ -80,9 +85,12 @@ function Ring({ at, rim, onChange, onEnd }: { at: { left: number; top: number } 
   live.current = { at, rim, onChange, onEnd };
   const pan = useMemo(() => {
     let start = { x: 0, y: 0 };
+    // Kept here too, because a quick tap can end before the screen has caught up.
+    let last: Rim | null = null;
     const put = (x: number, y: number) => {
       const { at: a, rim: r, onChange: f } = live.current;
-      f(clampRim({ x: x / a.w, y: y / a.h, r: r?.r ?? 0.035 }));
+      last = clampRim({ x: x / a.w, y: y / a.h, r: r?.r ?? 0.035 });
+      f(last);
     };
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
@@ -96,7 +104,7 @@ function Ring({ at, rim, onChange, onEnd }: { at: { left: number; top: number } 
         put(start.x, start.y);
       },
       onPanResponderMove: (_e, g) => put(start.x + g.dx, start.y + g.dy),
-      onPanResponderRelease: () => live.current.rim && live.current.onEnd(live.current.rim),
+      onPanResponderRelease: () => last && live.current.onEnd(last),
     });
   }, []);
   const d = rim ? rim.r * 2 * at.w : 0;

@@ -16,9 +16,13 @@ export async function describe(id: string, player: VideoPlayer): Promise<Partial
   if (pic) {
     out.width = pic.width;
     out.height = pic.height;
-    const small = await ImageManipulator.manipulate(pic).renderAsync();
-    const saved = await small.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
-    await films.setThumb(id, saved.uri);
+    try {
+      const small = await ImageManipulator.manipulate(pic).renderAsync();
+      const saved = await small.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
+      await films.setThumb(id, saved.uri);
+    } catch {
+      // The list goes without a picture. The size matters more: the rim is placed by it.
+    }
   }
   return out;
 }

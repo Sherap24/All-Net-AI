@@ -1,0 +1,16 @@
+appId: com.airballhoops.app
+---
+# The camera is already allowed here.
+- tapOn:
+    id: "film-record"
+- extendedWaitUntil:
+    visible:
+      id: "film-start"
+      enabled: true
+    timeout: 60000
+- tapOn:
+    id: "film-start"
+- extendedWaitUntil:
+    visible:
+      id: "film-stop"
+    timeout: 30000

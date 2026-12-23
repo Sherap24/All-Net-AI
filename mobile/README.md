@@ -26,6 +26,7 @@ scripts/mock-api.mjs    dependency-free mock of the API for UI work
 scripts/serve-dist.mjs  static server with SPA fallback for the web export
 e2e/smoke.mjs           Playwright smoke test of the full flow
 e2e/film.mjs            Playwright walk through "Your shots" with a real video
+e2e/film-taps.mjs       the same screens under double taps and impatient ones
 e2e/android/            walk through the installed Android app (adb + Maestro)
 tests/                  unit tests for the arithmetic and storage rules (Node, no device)
 ```

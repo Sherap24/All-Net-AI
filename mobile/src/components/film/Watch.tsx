@@ -18,6 +18,8 @@ const SAID: Record<Call, string> = { made: 'Make', missed: 'Miss' };
 const ICON = { made: 'checkmark', missed: 'close' } as const;
 /** Width of a shot in the strip. */
 const CHIP = 50;
+/** After an answer opens the next shot, ignore answers this long, so a double tap does not answer that one unseen. */
+const REST_MS = 350;
 
 /**
  * The player's own video: slow it down, step through it, come in close on the rim, and mark each
@@ -90,7 +92,9 @@ export function Watch({
   // Leaving the app stops the video; coming back leaves it where it was.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
-      if (s !== 'active') player.pause();
+      if (s === 'active') return;
+      setTurning(false);
+      player.pause();
     });
     return () => sub.remove();
   }, [player]);
@@ -153,7 +157,24 @@ export function Watch({
   };
   const jump = (dir: -1 | 1) => neighbour(shot ? listed : marks, shot ? { id: shot.id } : { t: player.currentTime }, dir);
 
+  // A ref for the tap itself, state so the buttons say so too.
+  const resting = useRef(false);
+  const [rests, setRests] = useState(false);
+  const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (restTimer.current) clearTimeout(restTimer.current);
+  }, []);
+  const rest = () => {
+    resting.current = true;
+    setRests(true);
+    restTimer.current = setTimeout(() => {
+      resting.current = false;
+      setRests(false);
+    }, REST_MS);
+  };
+
   const call = async (c: Call) => {
+    if (resting.current) return;
     const before = marks;
     const next = shot ? { marks: setCall(marks, shot.id, c), id: shot.id } : addMark(marks, player.currentTime, c);
     const m = next.marks.find((x) => x.id === next.id)!;
@@ -165,6 +186,7 @@ export function Watch({
     // Going through the shots: on to the next one. Changing an earlier call stays where it is.
     const going = shot !== null && shot.call === null;
     const n = going ? nextWaiting(next.marks, shot.t) : null;
+    if (going) rest();
     if (n) open(n, true);
     else if (going) player.pause();
     const saved = await change({ marks: next.marks });
@@ -172,7 +194,8 @@ export function Watch({
     else if (going && !n) onRecap();
   };
   const removeShot = async () => {
-    if (!shot) return;
+    if (!shot || resting.current) return;
+    if (shot.call === null) rest();
     const left = marks.filter((m) => m.id !== shot.id);
     setUndo({ marks, said: shot.call === null ? 'Last one: not a shot' : 'Shot removed', shotId });
     const n = shot.call === null ? nextWaiting(left, shot.t) : null;
@@ -286,7 +309,7 @@ export function Watch({
             {undoButton ?? recapButton}
           </View>
           <View style={{ alignItems: 'center' }}>
-            <CallPad radius={R} disabled={false} onMiss={() => void call('missed')} onMake={() => void call('made')} onSkip={() => void removeShot()} middle={{ title: 'Not a shot', label: 'Not a shot' }} ids={{ miss: 'film-missed', make: 'film-made', middle: 'film-remove-shot' }} />
+            <CallPad radius={R} disabled={rests} onMiss={() => void call('missed')} onMake={() => void call('made')} onSkip={() => void removeShot()} middle={{ title: 'Not a shot', label: 'Not a shot' }} ids={{ miss: 'film-missed', make: 'film-made', middle: 'film-remove-shot' }} />
             <View style={[styles.shoulder, { left: 12 }]}>{skipTo(-1)}</View>
             <View style={[styles.shoulder, { right: 12 }]}>{skipTo(1)}</View>
           </View>

@@ -32,6 +32,8 @@ const TOO_MUCH = 0.5;
 const BALL_CELLS = 3;
 /** Quieter for this long, and the next one is another shot. A ball bouncing on the rim stays one. */
 const APART_S = 1.2;
+/** A ball that passed the rim on its way up may be out of sight above it for longer than that. */
+const FLIGHT_S = 2;
 /** People tap a moment after the ball arrives. Marks made here use the same convention. */
 const LAG_S = 0.4;
 
@@ -42,6 +44,12 @@ interface Visit {
   near: number;
   above: number;
   nearAt: number | null;
+  /**
+   * With the player between the camera and the hoop, the ball passes in front of the rim as it leaves the hand.
+   * 'rising' was first seen no more than a rim's width above it, 'up' has since left upwards, and 'down'
+   * is the ball arriving.
+   */
+  way: 'rising' | 'up' | 'down';
 }
 
 export class RimScan {
@@ -63,6 +71,7 @@ export class RimScan {
     let all = 0;
     let near = 0;
     let above = 0;
+    let aboveRows = 0;
     const mid = (COLS - 1) / 2;
     for (let i = 0; i < ROWS * COLS; i++) {
       const d = grid[i] - this.usual[i];
@@ -72,24 +81,30 @@ export class RimScan {
       const dy = Math.floor(i / COLS) - RIM_ROW;
       const dx = Math.abs((i % COLS) - mid);
       if (dx <= PER_RIM && Math.abs(dy) <= PER_RIM) near++;
-      if (dy <= -2) above++;
+      if (dy <= -2) {
+        above++;
+        aboveRows += dy;
+      }
     }
     if (all > TOO_MUCH * ROWS * COLS) {
       // Start again from what is there now, so the change itself is not mistaken for a ball.
       this.usual = Float32Array.from(grid);
       return;
     }
-    if (this.visit && t - this.visit.last > APART_S) this.close();
+    if (this.visit && t - this.visit.last > (this.visit.way === 'up' ? FLIGHT_S : APART_S)) this.close();
     if (near < BALL_CELLS && above < BALL_CELLS) return;
-    const v = (this.visit ??= { first: t, last: t, near: 0, above: 0, nearAt: null });
+    const v = (this.visit ??= { first: t, last: t, near: 0, above: 0, nearAt: null, way: above < BALL_CELLS || aboveRows / above > -PER_RIM ? 'rising' : 'down' });
     if (near >= BALL_CELLS) {
       v.near++;
-      v.nearAt ??= t;
+      // Back from above: this is when it reaches the rim.
+      if (v.nearAt === null || v.way === 'up') v.nearAt = t;
+      if (v.way === 'up') v.way = 'down';
       v.last = t;
     }
     if (above >= BALL_CELLS) {
       v.above++;
-      if (v.nearAt === null) v.last = t;
+      if (near < BALL_CELLS && v.nearAt !== null && v.way === 'rising') v.way = 'up';
+      if (v.nearAt === null || v.way === 'up') v.last = t;
     }
   }
 
@@ -106,9 +121,12 @@ export class RimScan {
   }
 }
 
-/** Adds found shots, without a call, to the ones the player marked. A shot already marked is not added again. */
+/**
+ * Adds found shots, without a call, to the ones the player called. A shot already called is not added again.
+ * Shots without a call came from an earlier search, perhaps with the rim in the wrong place, so this one replaces them.
+ */
 export function withFound(marks: Mark[], times: number[]): Mark[] {
-  const out = [...marks];
+  const out = marks.filter((m) => m.call !== null);
   let id = marks.reduce((n, m) => Math.max(n, m.id), 0);
   for (const t of times) if (!out.some((m) => Math.abs(m.t - t) < 1.5)) out.push({ id: ++id, t, call: null });
   return out.sort((a, b) => a.t - b.t);

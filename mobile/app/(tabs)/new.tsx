@@ -14,6 +14,7 @@ import { Segmented } from '../../src/components/Segmented';
 import { SetupTips } from '../../src/components/SetupTips';
 import { Button, Card, ErrorBanner, Field, ProgressBar, Screen } from '../../src/components/ui';
 import { confirmAsync } from '../../src/lib/dialogs';
+import { discardCopy } from '../../src/lib/discardCopy';
 import { fmtDuration } from '../../src/lib/format';
 import { CaptureError, pickFromLibrary, recordVideo, recoverPendingVideo, takeRecoveredVideo } from '../../src/lib/pickVideo';
 import { colors, font, space } from '../../src/theme';
@@ -206,6 +207,7 @@ export default function NewSession() {
       const s = await handle.current.promise;
       track('upload_finished', { session_id: s.id, ms: Date.now() - started });
       if (!live()) return;
+      discardCopy(video.uri);
       reset();
       if (navigation.isFocused()) router.push(`/session/${s.id}/hoop`);
       else setFinishedId(s.id);
@@ -281,7 +283,7 @@ export default function NewSession() {
           <Text style={[font.small, { marginTop: space.md, textAlign: 'center' }]}>
             Up to 10 minutes. 1080p at 30 frames a second is plenty.
           </Text>
-          <Button testID="new-on-phone" title="Film for slow motion, no upload" variant="ghost" onPress={() => router.push('/film')} style={{ marginTop: space.sm }} />
+          <Button testID="new-on-phone" title="Film for slow motion, no upload" variant="ghost" onPress={() => router.navigate('/film')} style={{ marginTop: space.sm }} />
         </View>
       ) : (
         <View style={{ marginTop: space.lg }}>
@@ -308,6 +310,7 @@ export default function NewSession() {
                   small
                   style={{ minHeight: 48 }}
                   onPress={() => {
+                    discardCopy(video.uri);
                     setVideo(null);
                     setError(null);
                     setNotice(null);

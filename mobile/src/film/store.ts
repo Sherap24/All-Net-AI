@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import type { PickedVideo } from '../api/types';
+import { discardCopy } from '../lib/discardCopy';
 import { type FilmMeta, newMeta, parseMeta } from './model';
 
 /**
@@ -57,7 +58,13 @@ export const films = {
     return root()
       .list()
       .filter((d): d is Directory => d instanceof Directory)
-      .map((d) => read(fileName(d.uri)))
+      .map((d) => {
+        try {
+          return read(fileName(d.uri));
+        } catch {
+          return null; // One unreadable video must not hide the others.
+        }
+      })
       .filter((f): f is Film => f !== null)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   },
@@ -88,6 +95,7 @@ export const films = {
       write(id, { ...newMeta(new Date().toISOString(), 'library'), durationS: v.durationMs ? v.durationMs / 1000 : null });
     } catch (e) {
       dir.delete();
+      discardCopy(v.uri);
       throw e;
     }
     return id;
@@ -107,7 +115,11 @@ export const films = {
       if (d.exists) d.delete();
       return false;
     }
-    write(id, newMeta(new Date().toISOString(), 'camera'));
+    try {
+      write(id, newMeta(new Date().toISOString(), 'camera'));
+    } catch {
+      // No room for the details. The video is there, and `read` does without them.
+    }
     return true;
   },
   freeBytes: (): number => Paths.availableDiskSpace,
