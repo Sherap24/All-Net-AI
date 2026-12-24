@@ -20,6 +20,13 @@ def _round_or_none(value: Optional[float], ndigits: int) -> Optional[float]:
     return round(value, ndigits) if value is not None else None
 
 
+POSE_ATTEMPT_NOTE = (
+    "estimated_shot_attempts are grouped pose-based heuristic events; "
+    "raw_shot_candidates are supporting frame-level rule triggers. "
+    "Not confirmed makes, misses, or verified shots."
+)
+
+
 @dataclass
 class SessionMetrics:
     # None means unknown (no frames, or no usable fps), never zero.
@@ -36,6 +43,7 @@ class SessionMetrics:
     tracking_quality: Optional[float]
     shot_cooldown_sec: float
     average_knee_flexion: Optional[float] = None
+    shot_detection_note: str = POSE_ATTEMPT_NOTE
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -47,11 +55,7 @@ class SessionMetrics:
             "estimated_shot_attempts": self.estimated_shot_attempts,
             "raw_shot_candidates": self.raw_shot_candidates,
             "shot_cooldown_sec": round(self.shot_cooldown_sec, 3),
-            "shot_detection_note": (
-                "estimated_shot_attempts are grouped pose-based heuristic events; "
-                "raw_shot_candidates are supporting frame-level rule triggers. "
-                "Not confirmed makes, misses, or verified shots."
-            ),
+            "shot_detection_note": self.shot_detection_note,
             "average_elbow_angle_deg": _round_or_none(self.average_elbow_angle, 2),
             "average_knee_angle_deg": _round_or_none(self.average_knee_angle, 2),
             "average_thigh_inclination_deg": _round_or_none(self.average_knee_angle, 2),

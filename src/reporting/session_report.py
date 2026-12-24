@@ -53,12 +53,13 @@ def build_summary_text(
         " (legacy 'knee angle', vs vertical)",
         f"  Tracking quality:            {_fmt(metrics.get('tracking_quality'))}",
         "",
-        "Shot detection (pose-based heuristic, not ground truth):",
+        "Shot detection (heuristic, not ground truth):",
+        f"  {metrics.get('shot_detection_note') or ''}",
         "  Primary count: estimated shot attempts (grouped shot events).",
         "  Supporting evidence: raw shot-motion candidate frames (rule triggers).",
         "  Candidate frames fire when wrist-above-shoulder, upward motion,",
         "  and/or arm-extension heuristics match on a single frame.",
-        "  Grouped estimated shot attempts merge nearby candidates using a",
+        "  Without a confirmed rim and a tracked ball, attempts merge nearby candidates using a",
         f"  cooldown window of {metrics.get('shot_cooldown_sec')} sec.",
         "  These are not confirmed makes, misses, or verified shots.",
         "",
@@ -75,7 +76,7 @@ def build_summary_text(
             lines.append(
                 f"    - Shot #{g.shot_id}: frames {g.start_frame}–{g.end_frame} "
                 f"(peak {g.peak_frame}, {g.shooting_side}): "
-                f"max_conf={g.max_confidence:.2f}, "
+                f"max_conf={_fmt(g.max_confidence, ndigits=2)}, "
                 f"{g.candidate_count} raw candidate frame(s)"
             )
         if len(grouped_attempts) > 20:
