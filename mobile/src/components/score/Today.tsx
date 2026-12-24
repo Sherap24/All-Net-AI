@@ -79,7 +79,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 72, paddingTop: 8 },
   avatar: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   stat: { flex: 1, paddingTop: 14, borderTopWidth: 1, borderColor: colors.border, gap: 6 },
-  statTop: { flexDirection: 'row', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' },
+  statTop: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   last: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 72, paddingVertical: 14, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border },
   pct: { fontFamily: display.num, fontSize: 26, lineHeight: 30, color: colors.text, ...tnum },
 });

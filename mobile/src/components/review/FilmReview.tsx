@@ -285,8 +285,10 @@ export function FilmReview({ source, only, onDone }: { source: ReviewSource; onl
       <View style={[styles.root, { flexDirection: 'row', paddingLeft: insets.left + 20, paddingRight: insets.right, paddingTop: insets.top + 16 }]} testID="screen-review">
         {film}
         <View style={{ flex: 1 }}>
-          {head}
-          <View style={{ paddingHorizontal: 20 }}>{strip}</View>
+          <View style={{ paddingHorizontal: 20 }}>
+            {head}
+            {strip}
+          </View>
           <View style={{ flex: 1 }} />
           {panel}
         </View>

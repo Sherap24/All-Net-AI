@@ -111,7 +111,7 @@ export function RecapHero({
         <View accessible accessibilityLabel={`${st.made} of ${st.judged} judged went in, ${fmtPct(st.make_pct)}`}>
           <Text testID="recap-judged" style={styles.heroLine}>
             <Text style={font.hero} maxFontSizeMultiplier={1}>{shown}</Text>
-            <Text style={font.h2}>{`  of ${st.judged} judged went in`}</Text>
+            <Text style={font.h2}>{`  of\u00a0${st.judged}\u00a0judged\u00a0went\u00a0in`}</Text>
           </Text>
           <Text testID="recap-pct" style={[font.d3, { color: colors.accent, marginTop: 4 }]}>{fmtPct(st.make_pct)}</Text>
         </View>
