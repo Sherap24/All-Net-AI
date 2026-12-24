@@ -42,6 +42,8 @@ export const CALM_S = 1.5;
 /** A camera on a stand is trusted to stay where it was for this long while something hides the rim. */
 const COVERED_S = 3;
 const NUDGE = 0.2;
+/** One thing in the picture, such as a ball with its blur, is within a square of this many rim widths. */
+const ONE_THING = 1.6;
 
 /** Every f x f pixels become one, from at most nine of them. */
 function shrink(px, w, h, f) {
@@ -124,6 +126,38 @@ function solve(A, B) {
   return B;
 }
 
+/** The view without the square in which the brightness changes most. */
+function withoutOneThing(view) {
+  const n = POINTS[2];
+  const cols = Math.round(2 * SIDE * n) + 1;
+  const rows = Math.round((UP + DOWN) * n) + 1;
+  const px = view.looks[2];
+  const size = Math.round(ONE_THING * n);
+  // Sums over everything above and to the left, so any square takes four of them.
+  const sums = new Float64Array((cols + 1) * (rows + 1));
+  for (let j = 0; j < rows; j++)
+    for (let i = 0; i < cols; i++) {
+      const o = j * cols + i;
+      const right = i + 1 < cols ? px[o + 1] - px[o] : 0;
+      const down = j + 1 < rows ? px[o + cols] - px[o] : 0;
+      const change = Number.isNaN(right + down) ? 0 : right * right + down * down;
+      const at = (j + 1) * (cols + 1) + i + 1;
+      sums[at] = change + sums[at - 1] + sums[at - cols - 1] - sums[at - cols - 2];
+    }
+  let most = -1;
+  let [left, top] = [0, 0];
+  for (let j = 0; j + size <= rows; j++)
+    for (let i = 0; i + size <= cols; i++) {
+      const a = j * (cols + 1) + i;
+      const b = a + size * (cols + 1);
+      const sum = sums[b + size] - sums[b] - sums[a + size] + sums[a];
+      if (sum > most) [most, left, top] = [sum, i, j];
+    }
+  const [x, y] = [left / n - SIDE, top / n - UP];
+  const inside = ([u, v]) => u >= x - 1e-9 && u <= x + ONE_THING && v >= y - 1e-9 && v <= y + ONE_THING;
+  return { place: view.place, looks: view.looks.map((look, l) => look.map((q, i) => (inside(SPOTS[l][i]) ? NaN : q))) };
+}
+
 export class RimFollower {
   /** `px` is the picture in which the rim was marked at `place`. */
   constructor(px, w, h, place) {
@@ -141,10 +175,12 @@ export class RimFollower {
     this.seenAt = 0;
     /**
      * Nothing to hold on to, such as a plain wall: pushed aside, it mostly does not find the way back in the same picture.
-     * Then the camera has to stand still, as it always had to.
+     * Then the camera has to stand still, as it always had to. The busiest spot is left out: on a plain wall that is
+     * the rim itself, which the ball covers, or the ball, which does not stay.
      */
+    const rest = withoutOneThing(this.view);
     const lost = [[NUDGE, 0], [-NUDGE, 0], [0, NUDGE], [0, -NUDGE]].filter(([u, v]) => {
-      const back = this.settle(sizes, this.view, { ...place, x: place.x + u * place.k, y: place.y + v * place.k }, PART);
+      const back = this.settle(sizes, rest, { ...place, x: place.x + u * place.k, y: place.y + v * place.k }, PART);
       return !back || Math.hypot(back.place.x - place.x, back.place.y - place.y) > STILL * place.k || Math.abs(back.place.k / place.k - 1) > STILL_SIZE;
     });
     this.plain = lost.length > 1;
@@ -290,6 +326,9 @@ export class RimFollower {
       if (!best || best.match < NEW_VIEW) for (const v of this.views) if (v !== this.view) attempt(v, best && best.match > MATCH ? best.place : here);
     } else {
       for (const v of this.views) {
+        // It is mostly still where it was. The search is coarse and can miss it.
+        attempt(v, v.place);
+        if (best && best.match > FINE) break;
         for (const z of [1, 0.85, 1.18]) attempt(v, this.search(sizes, v, { ...v.place, k: v.place.k * z }, Infinity));
         if (best && best.match > FINE) break;
       }
