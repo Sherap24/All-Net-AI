@@ -67,7 +67,7 @@ export function Scrim({ edge, height }: { edge: 'top' | 'bottom'; height: number
 const styles = StyleSheet.create({
   icon: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   big: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.text },
-  pill: { minHeight: 48, paddingHorizontal: 14, borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(15,31,71,0.86)' },
+  pill: { minHeight: 48, paddingHorizontal: 14, borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.6)' },
   text: { minHeight: 48, minWidth: 48, paddingHorizontal: 8, justifyContent: 'center', alignItems: 'center' },
   link: { fontSize: 15, fontFamily: text.semibold, color: colors.text, textDecorationLine: 'underline' },
 });

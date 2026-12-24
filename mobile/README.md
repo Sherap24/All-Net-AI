@@ -20,8 +20,8 @@ src/auth/               auth context, token storage (SecureStore on native, loca
 src/sample/             the sample's shots, clips and calls, kept only on this phone
 src/film/               the player's own videos: rules (model.ts), finding shots (scan.ts), make or miss (look.ts, judge.ts), private storage (store.ts)
 modules/rim-scan/       Android module that reads the area around the rim from a video and runs the ball detector on it
-src/components/         UI kit, court/ (Today), review/ (film review), recap/, capture/, session card, shot row/review sheet, hoop editor, line chart, Swish mascot
-src/lib/                formatting, dialogs/share, video picking, polling hooks, day/streak helpers
+src/components/         UI kit, score/ (goal ring, shot marks, days, motion), review/ (film review), recap/, capture/, session row, shot row/review sheet, hoop editor, line chart
+src/lib/                formatting, dialogs/share, video picking, polling hooks, days, streak and rest-day rules (streak.ts)
 scripts/mock-api.mjs    dependency-free mock of the API for UI work
 scripts/serve-dist.mjs  static server with SPA fallback for the web export
 e2e/smoke.mjs           Playwright smoke test of the full flow
@@ -75,7 +75,8 @@ PORT=8001 MOCK_PLAN=free node scripts/mock-api.mjs # free plan: locked cards, tr
 ```
 
 The mock keeps everything in memory, makes the preview ready after ~1.5 s and finishes analysis after ~8 s
-(`MOCK_PREVIEW_MS`, `MOCK_ANALYZE_MS`). `GET /__events` lists received analytics events.
+(`MOCK_PREVIEW_MS`, `MOCK_ANALYZE_MS`). `GET /__events` lists received analytics events. `MOCK_HISTORY=1` gives
+every new account three weeks of finished sessions, so Today, Progress and the recap have something to show.
 
 ## Checks
 

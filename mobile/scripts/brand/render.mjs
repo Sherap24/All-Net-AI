@@ -1,4 +1,5 @@
-// Renders every launcher, splash, web and Play Store image and the two painted scenes from scenes.mjs.
+// Renders every launcher, splash, web and Play Store image from the mark in scenes.mjs. The app itself has no
+// painted scenes any more; park(), city() and hoop() stay in scenes.mjs only as drawing references.
 // Usage: node scripts/brand/render.mjs [play-store-dir]   (needs Playwright with Chromium)
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -6,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 
-import { PAINT, city, hoop, mark, park } from './scenes.mjs';
+import { PAINT, mark } from './scenes.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -77,11 +78,6 @@ async function addAlphaChannel(file, size) {
     Buffer.concat([signature, chunk('IHDR', head), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]),
   );
 }
-
-mkdirSync(join(assets, 'court'), { recursive: true });
-await shot(join(assets, 'court/park.jpg'), 1080, 1920, park());
-await shot(join(assets, 'court/city.jpg'), 1080, 520, city());
-await shot(join(assets, 'court/hoop.png'), 880, 960, hoop(), true);
 
 // Android adaptive icon layers. The mark stays at scale 1: it already fills the safe circle.
 await shot(join(assets, 'android-icon-foreground.png'), 1024, 1024, svg(1024), true);

@@ -263,7 +263,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   top: { position: 'absolute', flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   /** Dark ground here and behind the clock: outdoors the picture is often white. */
-  close: { width: 48, height: 48, marginTop: 6, borderRadius: 24, backgroundColor: 'rgba(10,19,48,0.6)', alignItems: 'center', justifyContent: 'center' },
+  close: { width: 48, height: 48, marginTop: 6, borderRadius: 24, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
   under: { position: 'absolute', alignItems: 'center' },
   say: { fontFamily: display.heavy, fontSize: 26, lineHeight: 30, color: colors.text, textAlign: 'center', textShadowColor: colors.film, textShadowRadius: 6 },
   tip: { color: colors.text, fontSize: 14, lineHeight: 20, textShadowColor: colors.film, textShadowRadius: 6, marginTop: 2, textAlign: 'center' },
