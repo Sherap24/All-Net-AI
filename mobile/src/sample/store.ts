@@ -12,7 +12,7 @@ const KEY = 'allnet_sample_calls_v1';
 const IDS = data.shots.map((s) => s.id);
 
 export const SAMPLE_ID = 'sample';
-export const SAMPLE_TITLE = 'Sample workout';
+export const SAMPLE_TITLE = 'Sample session';
 
 function build(calls: SampleCalls): SessionDetail {
   const shots: Shot[] = data.shots.map((s) => {

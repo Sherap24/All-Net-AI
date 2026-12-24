@@ -14,6 +14,8 @@ const PORT = Number(process.env.PORT || 8000);
 const PLAN = process.env.MOCK_PLAN === 'free' ? 'free' : 'pro';
 const ANALYZE_MS = Number(process.env.MOCK_ANALYZE_MS || 8000);
 const PREVIEW_MS = Number(process.env.MOCK_PREVIEW_MS || 1500);
+/** MOCK_HISTORY=1 gives every new account three weeks of finished sessions, for looking at Today and Progress. */
+const HISTORY = process.env.MOCK_HISTORY === '1';
 const P = '/api/v1';
 
 const FEATURES = ['upload_analysis', 'session_history', 'basic_insights', 'shot_review', 'form_metrics', 'trends', 'shot_clips', 'advanced_insights'];
@@ -127,6 +129,34 @@ function buildShots(s) {
     clip_url: null,
     form: PLAN === 'pro' ? { elbow_angle_deg: 88 + i * 1.7, knee_flexion_deg: 38 + i, release_height_ratio: 1.18 + i * 0.01, wrist_snap_deg: null, shooting_side: 'right', knee_bend_category: 'moderate loading', threshold_basis: 'torso_scaled', feedback_tags: ['body_drift_right'], descriptive_tags: ['strong_elbow_extension'] } : null,
   }));
+}
+
+// Days ago -> [attempts, judged, made] per session. Shaped like the design's December, ending yesterday.
+const HISTORY_DAYS = {
+  23: [[34, 31, 15]], 22: [[52, 47, 24]], 21: [[41, 37, 19]], 19: [[38, 35, 16]], 18: [[55, 50, 27]], 17: [[22, 20, 9]],
+  15: [[48, 44, 23]], 14: [[30, 27, 13]], 13: [[26, 24, 11]], 10: [[44, 40, 19]], 9: [[44, 40, 26]], 8: [[12, 11, 5]],
+  6: [[50, 46, 22]], 5: [[36, 33, 16]], 4: [[58, 53, 26]], 2: [[41, 38, 20]], 1: [[40, 36, 17]], 0: [[32, 29, 17]],
+};
+function seedHistory(u) {
+  for (const [ago, list] of Object.entries(HISTORY_DAYS)) {
+    list.forEach(([n, judged, made], k) => {
+      const at = new Date();
+      at.setDate(at.getDate() - Number(ago));
+      at.setHours(Number(ago) === 0 ? Math.max(0, Math.min(at.getHours(), 9)) : 18, 10 + k, 0, 0);
+      const shots = Array.from({ length: n }, (_, i) => {
+        const outcome = i < made ? 'made' : i < judged ? 'missed' : 'uncertain';
+        return { shot_id: i + 1, release_time_s: 4 + i * 9, release_frame: (4 + i * 9) * 30, outcome, outcome_confidence: 0.8, reason: 'Seeded.', thumbnail_url: null, clip_url: null, form: null };
+      });
+      // Spread makes through the session instead of all first.
+      shots.sort((a, b) => ((a.shot_id * 7919) % n) - ((b.shot_id * 7919) % n)).forEach((x, i) => { x.shot_id = i + 1; });
+      const s = {
+        id: uid(), user_id: u.id, title: null, created_at: at.toISOString(), status: 'done', progress: 1, error: null,
+        camera_position: 'side', orientation: 'landscape', notes: '', uploadedAt: 0, analyzeAt: null, hoop: HOOP, shots,
+        corrections: new Map(), missedReports: [], retained: false, file: null, duration_s: n * 25,
+      };
+      sessions.set(s.id, s);
+    });
+  }
 }
 
 function finalShot(s, shot) {
@@ -354,6 +384,7 @@ const server = http.createServer(async (req, res) => {
     for (const u of users.values()) if (u.email.toLowerCase() === b.email.toLowerCase()) return err(res, 409, 'An account with this email already exists.');
     const u = { id: uid(), email: b.email, password: b.password, display_name: b.display_name || 'Hooper', created_at: now(), consent_training: !!b.consent_training };
     users.set(u.id, u);
+    if (HISTORY) seedHistory(u);
     const token = 'tok_' + uid();
     tokens.set(token, u.id);
     return send(res, 201, { token, user: publicUser(u) });

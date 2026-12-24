@@ -8,7 +8,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { Camera, CommonResolutions, type Recorder as VideoRecorder, useCameraDevice, useCameraPermission, useVideoOutput } from 'react-native-vision-camera';
 import { clock, fit, RECORD_BITS_PER_S, recordLimit } from '../../film/model';
 import { films } from '../../film/store';
-import { colors, display, font, space } from '../../theme';
+import { colors, display, font, space, text } from '../../theme';
 import { Button, ErrorBanner, Screen } from '../ui';
 import { Scrim } from './parts';
 
@@ -271,7 +271,7 @@ const styles = StyleSheet.create({
   sideBar: { position: 'absolute', top: 0, bottom: 0, alignItems: 'center', justifyContent: 'space-between' },
   slot: { width: 60, alignItems: 'center' },
   lens: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
-  lensText: { color: colors.text, fontWeight: '700', fontSize: 16 },
+  lensText: { color: colors.text, fontFamily: text.semibold, fontSize: 16 },
   shutter: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center' },
-  facts: { color: colors.text, fontSize: 13, lineHeight: 18, fontWeight: '600', textAlign: 'center' },
+  facts: { color: colors.text, fontSize: 13, lineHeight: 18, fontFamily: text.semibold, textAlign: 'center' },
 });

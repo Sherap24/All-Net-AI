@@ -171,8 +171,7 @@ export default function SessionDetailScreen() {
   return (
     <Screen testID="screen-session" edges={[]} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.textMuted} />}>
       <Stack.Screen options={{ title: sessionTitle(s) }} />
-      <Text style={font.h3} testID="session-title">{sessionTitle(s)}</Text>
-      <Text style={[font.small, { marginTop: 2 }]}>
+      <Text style={font.small} testID="session-title">
         {[st ? `${st.attempts} shots` : null, fmtDuration(s.duration_s), fmtDateTime(s.created_at), s.camera_position ? CAMERA_LABEL[s.camera_position] : null].filter(Boolean).join(' · ')}
       </Text>
       {s.notes ? <Text style={[font.body, { color: colors.textMuted, marginTop: space.sm }]}>{s.notes}</Text> : null}

@@ -1,16 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { goalFraction, shotArc, splitQuad, toPath } from '../src/components/court/arc.ts';
+import { goalFraction, litTicks, ringTicks } from '../src/components/score/ring.ts';
 import { nextIndex } from '../src/components/review/queue.ts';
 import { halves, judgedLine } from '../src/lib/recap.ts';
 
-test('the arc starts at the edge, passes the top and ends in the rim', () => {
-  const q = shotArc(-12, { x: 215, y: 272 }, { x: 322, y: 338 });
-  assert.deepEqual(q[2], { x: 322, y: 338 });
-  const t = (215 + 12) / (322 + 12);
-  const top = splitQuad(q, t)[0][2];
-  assert.ok(Math.abs(top.x - 215) < 0.01 && Math.abs(top.y - 272) < 0.01);
-  assert.match(toPath(q), /^M-12\.0 [\d.]+ Q/);
+test('the ring lights one tick for the first shot and all of them only when closed', () => {
+  assert.equal(litTicks(0, 50, 50), 0);
+  assert.equal(litTicks(1, 100, 50), 1);
+  assert.equal(litTicks(32, 50, 50), 32);
+  assert.equal(litTicks(49, 50, 50), 49);
+  assert.equal(litTicks(50, 50, 50), 50);
+  assert.equal(litTicks(88, 50, 50), 50);
+  const t = ringTicks(228, 50);
+  assert.equal(t.length, 50);
+  // The first tick points straight up from the centre.
+  assert.match(t[0]!, /^M114\.00 18\.00L114\.00 4\.00$/);
 });
 
 test('goal progress stays between 0 and 1', () => {

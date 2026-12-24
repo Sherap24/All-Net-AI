@@ -4,7 +4,7 @@ import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clampRim, type FilmMeta, type Rim, type Size } from '../../film/model';
 import type { Film } from '../../film/store';
-import { colors, display, font, space } from '../../theme';
+import { colors, display, font, space, text } from '../../theme';
 import { Button, ErrorBanner, type IconName } from '../ui';
 import { FilmStage } from './FilmStage';
 import { Pill } from './parts';
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
   title: { fontFamily: display.heavy, fontSize: 38, lineHeight: 42, color: colors.text },
   row: { flexDirection: 'row', gap: 2, marginBottom: space.md },
   step: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
-  between: { minWidth: 96, paddingHorizontal: 8, textAlign: 'center', textAlignVertical: 'center', lineHeight: 52, fontSize: 15, fontWeight: '600', color: colors.text, backgroundColor: colors.surface },
+  between: { minWidth: 96, paddingHorizontal: 8, textAlign: 'center', textAlignVertical: 'center', lineHeight: 52, fontSize: 15, fontFamily: text.semibold, color: colors.text, backgroundColor: colors.surface },
   save: { minHeight: 66, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, backgroundColor: colors.accent },
   saveText: { fontFamily: display.heavy, fontSize: 27, lineHeight: 31, color: colors.onAccent },
 });

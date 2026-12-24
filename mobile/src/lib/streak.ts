@@ -110,7 +110,7 @@ export function ringLine(s: Pick<Streak, 'keptToday' | 'today'>, goal: number): 
   if (left <= 0) return s.today > goal ? `Ring closed. ${s.today} of ${goal} today.` : 'Ring closed. Rest day banked.';
   if (s.today === 0) return `New day. ${goal} shots closes today's ring.`;
   if (s.keptToday) return `${left} to close the ring. Streak's already safe.`;
-  return `${left} to close the ring. ${KEEP_SHOTS} in one session keeps the streak.`;
+  return `${left} to close the ring.`;
 }
 
 export function restLine(s: Pick<Streak, 'bank'>): string {

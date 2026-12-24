@@ -2,7 +2,7 @@ import type { VideoPlayer } from 'expo-video';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, StyleSheet, Text, View } from 'react-native';
 import { clock, type Mark } from '../../film/model';
-import { colors } from '../../theme';
+import { colors, text } from '../../theme';
 
 const PAD = 20;
 
@@ -114,5 +114,5 @@ const styles = StyleSheet.create({
   /** Ringed in the background, so it stands clear of the marks. */
   head: { position: 'absolute', width: 20, height: 20, borderRadius: 10, backgroundColor: colors.text, borderWidth: 2, borderColor: colors.bg },
   times: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: PAD, marginTop: -8 },
-  time: { fontSize: 13, fontWeight: '600', color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  time: { fontSize: 13, fontFamily: text.semibold, color: colors.textMuted, fontVariant: ['tabular-nums'] },
 });

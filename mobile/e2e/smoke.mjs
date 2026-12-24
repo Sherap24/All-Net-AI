@@ -125,7 +125,7 @@ async function main() {
   await shot(page, 'home-empty');
 
   console.log('4. new session + upload');
-  await page.click(tid('tab-new'));
+  await page.click(tid('home-new-session'));
   await page.waitForSelector(tid('screen-new'));
   await shot(page, 'new-session');
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click(tid('new-pick'))]);

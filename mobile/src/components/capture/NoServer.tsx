@@ -17,9 +17,9 @@ export function NoServer({ title = 'No server yet' }: { title?: string }) {
       </Text>
       <Button testID="no-server-connect" title="Connect to a server" onPress={() => router.push('/server')} />
       <Text style={[font.body, styles.body, { marginTop: space.xxl }]}>
-        The sample workout works without one. Its shots are made up, and nothing leaves your phone.
+        The sample session works without one. Its shots are made up, and nothing leaves your phone.
       </Text>
-      <Button testID="no-server-sample" title="Open the sample workout" variant="secondary" onPress={() => router.push('/sample')} />
+      <Button testID="no-server-sample" title="Open the sample session" variant="secondary" onPress={() => router.push('/sample')} />
     </View>
   );
 }

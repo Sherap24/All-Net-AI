@@ -48,7 +48,7 @@ export default function SampleRecap() {
   if (!s) return <Screen testID="recap-loading">{error ? <ErrorBanner message={error} /> : <Loading />}</Screen>;
   const pending = needsCall(s.shots).length;
   const yours = s.shots.filter((x) => x.correction).length;
-  const own = { testID: 'recap-own', title: 'Record your own workout', onPress: () => router.push(token ? '/new' : '/film') };
+  const own = { testID: 'recap-own', title: 'Record your own session', onPress: () => router.push(token ? '/new' : '/film') };
   return (
     <Screen testID="screen-recap" edges={['top', 'bottom']}>
       <View style={styles.bar}>

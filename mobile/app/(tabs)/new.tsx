@@ -294,7 +294,7 @@ export default function NewSession() {
           ) : null}
           <Card testID="new-selected" style={{ marginBottom: space.lg }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-              <Ionicons name="film" size={28} color={colors.accent} />
+              <Ionicons name="film-outline" size={28} color={colors.text} />
               <View style={{ flex: 1 }}>
                 <Text style={font.h3} numberOfLines={1}>{video.name}</Text>
                 <Text style={font.small}>
@@ -329,7 +329,7 @@ export default function NewSession() {
           {uploading ? (
             <Card testID="new-progress">
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, marginBottom: space.sm }} accessibilityLiveRegion="polite">
-                {phase !== 'sending' ? <ActivityIndicator color={colors.accent} /> : null}
+                {phase !== 'sending' ? <ActivityIndicator color={colors.textMuted} /> : null}
                 <Text style={font.h2} testID="new-phase">
                   {phase === 'checking' ? 'Checking with the server' : phase === 'sending' ? `Uploading ${Math.floor(progress * 100)}%` : 'Finishing upload'}
                 </Text>
