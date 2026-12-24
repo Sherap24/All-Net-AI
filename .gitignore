@@ -81,3 +81,7 @@ data/
 
 # Simulated clips for the offline sample workout (original artwork)
 !mobile/assets/sample/*.mp4
+
+# Impeccable design skill (vendored whole; *.md and data/ above would drop parts of it)
+!.claude/skills/impeccable/
+!.claude/skills/impeccable/**
