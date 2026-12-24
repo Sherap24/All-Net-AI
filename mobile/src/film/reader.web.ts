@@ -1,10 +1,11 @@
+import type { Rim } from './model';
 import type { Area, AreaReader } from './reader';
 
 export type { Area, AreaReader };
 export const canRead = true;
 
-/** Steps through the video in the browser. Slower than the phone app, and used to test the same rules. */
-export async function openArea(uri: string, area: Area, cols: number, rows: number, _fps: number): Promise<AreaReader> {
+/** Steps through the video in the browser. Slower than the phone app, used to test the same rules, and for a still camera only. */
+export async function openArea(uri: string, area: Area, cols: number, rows: number, _fps: number, rim: Rim): Promise<AreaReader> {
   const v = document.createElement('video');
   v.muted = true;
   v.src = uri;
@@ -43,7 +44,7 @@ export async function openArea(uri: string, area: Area, cols: number, rows: numb
           }
         times.push(t);
       }
-      return times.length ? { times, cells: Uint8Array.from(cells) } : null;
+      return times.length ? { times, cells: Uint8Array.from(cells), rims: times.map(() => ({ ...rim, moving: false })) } : null;
     },
     close: () => v.removeAttribute('src'),
   };

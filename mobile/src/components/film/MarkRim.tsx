@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clampRim, type FilmMeta, type Rim, type Size } from '../../film/model';
@@ -25,9 +25,13 @@ export function MarkRim({ film, change, error, onDone }: { film: Film; change: (
   const save = async () => {
     if (!rim || saving.current) return;
     saving.current = true;
-    if (await change({ rim, searched: false })) onDone(true);
+    if (await change({ rim, rimAt: player.currentTime, searched: false })) onDone(true);
     else saving.current = false;
   };
+  // If the camera moved, the ring only fits where it was placed.
+  useEffect(() => {
+    if (measured && film.rim && film.rimAt > 0) player.currentTime = film.rimAt;
+  }, [measured]);
   const size = (k: number) => setRim((r) => (r ? clampRim({ ...r, r: r.r * k }) : r));
 
   return (

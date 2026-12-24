@@ -1,5 +1,6 @@
 import { type Ball, judge, type Look, type Verdict } from './judge.ts';
 import { clampRim, type Rim } from './model.ts';
+import { seenAt } from './scan.ts';
 
 /**
  * What the ball detector is shown, and how its answers are read. The detector takes one square picture; the area
@@ -29,8 +30,7 @@ export function lookArea(rim: Rim, aspect: number): { x: number; y: number; w: n
   return { x: r.x - (wide * SPAN) / 2, y: r.y - wide * ABOVE * aspect, w: wide * SPAN, h: wide * SPAN * aspect };
 }
 
-/** `t` is a mark made by the search, 0.4 s after the ball was first seen at the rim. */
-export const lookWindow = (t: number): { from: number; to: number } => ({ from: Math.max(0, t - 0.4 - BEFORE_S), to: t - 0.4 + AFTER_S });
+export const lookWindow = (t: number): { from: number; to: number } => ({ from: Math.max(0, seenAt(t) - BEFORE_S), to: seenAt(t) + AFTER_S });
 
 /** Balls as the phone hands them over: which moment, centre and size in fractions of the area, how sure. */
 export const FIELDS = 6;

@@ -111,6 +111,10 @@ scripts/android/sign.sh /tmp/ci <output>    # key folder: ALLNET_SIGNING_DIR
 those the player calls every shot. Make the phone's version of it with `training/shrink_for_phone.py`, and try the app's
 calls on a video on a computer with `scripts/film-calls/call-shots.mjs`.
 
+The camera may move: `RimFollower.kt` follows the rim by what is around it, and the search, the calls and the close-up
+go with it. `scripts/film-calls/follow-rim.mjs` is the same thing for a computer, so change both. On a background with
+nothing to hold on to, such as a bare wall, the camera has to stand still.
+
 Never commit the key folder. Raise `android.versionCode` in `app.json` for every Play upload. A copy installed by
 hand must be uninstalled before installing from Play, because Play signs with its own key.
 

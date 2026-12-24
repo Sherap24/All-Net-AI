@@ -46,6 +46,9 @@ const FASTEST = 36;
 /** A ball fainter than this only counts between two surer ones, this near the line between them. */
 const SURE = 0.15;
 const ON_THE_WAY = 0.3;
+/** A faint one that is this near the same place in this share of the pictures is a part of the hoop. */
+const STUCK = 0.1;
+const STUCK_PART = 0.2;
 /** Longest hole that counts as having followed the ball past the rim. */
 const FOLLOWED_S = 0.07;
 const CLEAR = 0.65;
@@ -82,6 +85,7 @@ const slope = (a: Point, b: Point) => (b.y - a.y) / Math.max(b.t - a.t, 1e-3);
 export function follow(looks: Look[]): { path: Point[]; jumps: Point[] } {
   const path: Point[] = [];
   const jumps: Point[] = [];
+  const stuck = (b: Ball) => looks.filter((l) => l.balls.some((q) => q.score < SURE && Math.hypot(q.x - b.x, q.y - b.y) <= STUCK)).length > Math.max(3, looks.length * STUCK_PART);
   for (const { t, balls } of looks) {
     const b = balls[0];
     if (!b || b.score < SURE) continue;
@@ -96,7 +100,7 @@ export function follow(looks: Look[]): { path: Point[]; jumps: Point[] } {
     const i = path.findIndex((p) => p.t > t);
     if (i < 1) continue;
     const [a, b] = [path[i - 1], path[i]];
-    const fits = balls.filter((q) => between(a, b, { t, ...q }));
+    const fits = balls.filter((q) => between(a, b, { t, ...q }) && !(q.score < SURE && stuck(q)));
     if (fits.length) path.splice(i, 0, { t, x: fits[0].x, y: fits[0].y, d: fits[0].d });
   }
   return { path, jumps };

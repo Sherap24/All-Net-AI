@@ -66,6 +66,15 @@ test('a faint ball counts only on the way between two clear ones', () => {
   assert.equal(judge(looks(faint(1.5))).call, null);
 });
 
+test('a part of the hoop that looks a little like a ball does not fill the gap at the rim', () => {
+  // Last seen clearly above the rim, then well past its side. In between only the hoop is there, as in every other picture.
+  const f = fall(0);
+  const lost = looks((t) => { const b = f(t); return b && b.y > -0.4 ? (b.y < 0.7 ? null : { ...b, x: -0.65 }) : b; });
+  const hoop = lost.map((l) => ({ ...l, balls: [...l.balls, ball(0.03, 0.07, 0.07)] }));
+  assert.equal(judge(lost).call, null);
+  assert.equal(judge(hoop).call, null);
+});
+
 test('one frame of something else does not change the call', () => {
   const l = looks(fall(0.9));
   l[3].balls = [ball(-2.5, 3, 0.95), ...l[3].balls];
