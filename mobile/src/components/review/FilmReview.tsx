@@ -349,7 +349,7 @@ const styles = StyleSheet.create({
   film: { borderRadius: 16, overflow: 'hidden', backgroundColor: colors.film },
   noClip: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   tools: { position: 'absolute', top: 12, left: 12, flexDirection: 'row', gap: 6 },
-  tool: { minHeight: 48, paddingHorizontal: 16, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.6)' },
+  tool: { minHeight: 48, minWidth: 48, paddingHorizontal: 16, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.6)' },
   failed: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.dangerDim, borderRadius: 10, paddingHorizontal: 12, marginTop: 8 },
   retry: { minHeight: 48, justifyContent: 'center' },
   meta: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 10 },

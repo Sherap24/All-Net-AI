@@ -162,7 +162,7 @@ export default function Profile() {
             value={user.consent_training}
             onValueChange={toggleTraining}
             disabled={saving}
-            trackColor={{ true: colors.text, false: colors.surfaceAlt }}
+            trackColor={{ true: colors.text, false: colors.outline }}
             thumbColor={colors.textMuted}
             {...({ activeThumbColor: colors.bg } as object)}
           />
