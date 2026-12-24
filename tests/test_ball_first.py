@@ -57,6 +57,14 @@ def fall(x, y0, y1, vy, fps):
         out.append((x, y))
 
 
+def through_net(fps):
+    """A make: the net slows the ball to 130 px/s, then it falls freely to the floor."""
+    y0, net_bottom, speed = 108.0, 145.0, 130.0
+    n = int((net_bottom - y0) / speed * fps)
+    net = [(RIM_X, y0 + speed * i / fps) for i in range(1, n + 1)]
+    return net + fall(RIM_X, net[-1][1], FLOOR_Y, speed, fps)
+
+
 def frames(points, fps, jitter=0.0, seed=0):
     rng = np.random.default_rng(seed)
     rows = [
@@ -218,7 +226,7 @@ def test_release_is_recovered_when_the_tracker_sat_on_another_ball():
 def test_make_is_called_without_any_pose():
     fps = 60.0
     pts, _ = shot(fps)
-    pts = pts[:-1] + fall(RIM_X, 100.0 + 8, FLOOR_Y, 250.0, fps)
+    pts = pts[:-1] + through_net(fps)
     dets = frames(pts, fps)
     track = track_ball(dets, fps, frame_size=(640, 480))
     shots = pd.DataFrame([a.to_dict() for a in ball_first_attempts(track, dets, RIM, fps)])
@@ -264,7 +272,7 @@ def _run_pipeline(monkeypatch, hoop):
 
     fps = 30.0
     pts, release = shot(fps)
-    pts = pts[:-1] + fall(RIM_X, 108.0, FLOOR_Y, 250.0, fps)
+    pts = pts[:-1] + through_net(fps)
     dets = frames(pts, fps)
     dets["x1"], dets["y1"] = dets["cx"] - 7, dets["cy"] - 7
     dets["x2"], dets["y2"] = dets["cx"] + 7, dets["cy"] + 7

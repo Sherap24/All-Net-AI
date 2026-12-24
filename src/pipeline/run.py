@@ -44,6 +44,7 @@ from src.vision.hoop_selection import (
     hoop_review_fingerprint,
     evaluate_auto_hoop_selection,
     resolve_hoop_calibration_status,
+    several_hoops_in_view,
 )
 from src.vision.hoop_zones import PIPELINE_HOOP_BOX_KIND, resolve_rim_scoring_zone
 from src.vision.setup_preview import resolve_locked_calibration
@@ -279,8 +280,13 @@ def process_video(
         # A manual box is the only confirmed calibration. Without one, an
         # automatic estimate is used only when the detections support a single
         # hoop location; otherwise there is no validated hoop for this session.
+        # The same choice is needed when the model sees several hoops at once:
+        # their boxes must never be mixed into one.
         auto_hoop_selection = None
-        if manual_hoop_box is None and "auto_rim_fallback" in hoop_detection_method:
+        if manual_hoop_box is None and (
+            "auto_rim_fallback" in hoop_detection_method
+            or several_hoops_in_view(detections_df, frame_w, metadata.fps)
+        ):
             auto_hoop_selection = evaluate_auto_hoop_selection(
                 detections_df,
                 pose_df,
@@ -368,6 +374,7 @@ def process_video(
             grouped_attempts,
             metadata.fps,
             hoop_detection_method,
+            session_hoop_only=auto_hoop_selection is not None,
         )
         shots_df = pd.DataFrame([g.to_dict() for g in grouped_attempts])
         outcomes_df = detect_shot_outcomes(
