@@ -15,6 +15,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 import cv2
 import pandas as pd
 
+from src.analysis.ball_first import resolve_shot_attempts
 from src.analysis.ball_tracker import summarize_ball_tracks, track_ball
 from src.analysis.form_analyzer import analyze_shot_form, summarize_form_metrics
 from src.analysis.hud_state import hud_at_frame
@@ -264,16 +265,10 @@ def process_video(
 
         movement_summary = movement.summary()
         candidates = shots.candidates
-        grouped_attempts = group_shot_candidates(
+        # Pose attempts guide the automatic hoop choice; the final attempts are
+        # decided below, once the hoop and the ball track are known.
+        pose_attempts = group_shot_candidates(
             candidates, metadata.fps, cooldown_sec=shot_cooldown_sec
-        )
-        metrics = compute_session_metrics(
-            poses,
-            movement_summary,
-            candidates,
-            grouped_attempts,
-            metadata.fps,
-            shot_cooldown_sec,
         )
 
         ball_detection_method, hoop_detection_method = resolve_session_detection_methods(
@@ -289,7 +284,7 @@ def process_video(
             auto_hoop_selection = evaluate_auto_hoop_selection(
                 detections_df,
                 pose_df,
-                grouped_attempts,
+                pose_attempts,
                 frame_w,
                 frame_h,
                 metadata.fps,
@@ -330,13 +325,6 @@ def process_video(
             and hoop_detection_method != "none"
             and hoop_unavailable_reason is None
         )
-        outcome_detections_df = detections_for_outcome_with_selected_hoop(
-            detections_df,
-            resolved_hoop_box,
-            grouped_attempts,
-            metadata.fps,
-            hoop_detection_method,
-        )
         ball_tracks_df = track_ball(
             detections_df,
             metadata.fps,
@@ -348,6 +336,39 @@ def process_video(
             track_stats["rejected_ball_jumps"] = int(
                 ball_tracks_df.attrs["rejected_ball_jumps"]
             )
+        # Only a rim the outcomes may use can decide what counts as a shot.
+        confirmed_rim = (
+            resolve_rim_scoring_zone(resolved_hoop_box, manual_rim_zone, PIPELINE_HOOP_BOX_KIND)
+            if outcomes_enabled
+            else None
+        )
+        grouped_attempts, attempt_note = resolve_shot_attempts(
+            pose_attempts,
+            ball_tracks_df,
+            detections_df,
+            confirmed_rim,
+            metadata.fps,
+            frames_done,
+            ball_detection_method,
+            pose_df=pose_df,
+            candidates=candidates,
+        )
+        metrics = compute_session_metrics(
+            poses,
+            movement_summary,
+            candidates,
+            grouped_attempts,
+            metadata.fps,
+            shot_cooldown_sec,
+        )
+        metrics.shot_detection_note = attempt_note
+        outcome_detections_df = detections_for_outcome_with_selected_hoop(
+            detections_df,
+            resolved_hoop_box,
+            grouped_attempts,
+            metadata.fps,
+            hoop_detection_method,
+        )
         shots_df = pd.DataFrame([g.to_dict() for g in grouped_attempts])
         outcomes_df = detect_shot_outcomes(
             shots_df,

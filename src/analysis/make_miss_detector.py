@@ -589,7 +589,13 @@ def _evaluate_shot(
     base["scoring_span_x1"] = round(geom.made_x1, 2)
     base["scoring_span_x2"] = round(geom.made_x2, 2)
 
-    release_pt = _release_point(pose_df, release_frame, shooting_side)
+    # A ball-first attempt knows where the ball itself was at the release. It
+    # needs no wrist, which may be missing or belong to someone else.
+    ball_x, ball_y = as_float(shot_row.get("release_ball_x")), as_float(shot_row.get("release_ball_y"))
+    if ball_x is not None and ball_y is not None:
+        release_pt: Optional[Tuple[float, float]] = (ball_x, ball_y)
+    else:
+        release_pt = _release_point(pose_df, release_frame, shooting_side)
     link = analyze_release_linkage(
         window_ball, release_frame, release_pt, rim_zone, hoop_box
     )

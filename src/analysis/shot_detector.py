@@ -10,6 +10,11 @@ from src.analysis.body_scale import scale_px, torso_length_px
 from src.vision.pose_tracker import FramePose, VISIBILITY_MIN
 
 
+# What an attempt rests on: arm motion only, or the ball seen at the rim.
+ATTEMPT_SOURCE_POSE = "pose"
+ATTEMPT_SOURCE_BALL = "ball_at_rim"
+
+
 def _round_or_none(value: Optional[float], ndigits: int) -> Optional[float]:
     return round(value, ndigits) if value is not None else None
 
@@ -51,7 +56,7 @@ class ShotCandidate:
 
 @dataclass
 class GroupedShotAttempt:
-    """Grouped shot event merged from nearby frame-level candidates."""
+    """One shot attempt, from pose candidates or from the ball reaching the rim."""
 
     shot_id: int
     start_frame: int
@@ -62,13 +67,21 @@ class GroupedShotAttempt:
     end_time_sec: Optional[float]
     duration_sec: Optional[float]
     shooting_side: str
-    max_confidence: float
-    average_confidence: float
+    # None when a ball-first attempt has no supporting pose candidate.
+    max_confidence: Optional[float]
+    average_confidence: Optional[float]
     max_elbow_angle: Optional[float]
     upward_wrist_motion: bool
     arm_extended: bool
     candidate_count: int
     notes: str = ""
+    attempt_source: str = ATTEMPT_SOURCE_POSE
+    release_source: str = "pose_peak"
+    # First frame the ball was seen above the rim; None for pose attempts.
+    rim_frame: Optional[int] = None
+    # Ball centre at the release frame, for ball-first attempts.
+    release_ball_x: Optional[float] = None
+    release_ball_y: Optional[float] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -80,8 +93,8 @@ class GroupedShotAttempt:
             "end_time_sec": _round_or_none(self.end_time_sec, 3),
             "duration_sec": _round_or_none(self.duration_sec, 3),
             "shooting_side": self.shooting_side,
-            "max_confidence": round(self.max_confidence, 4),
-            "average_confidence": round(self.average_confidence, 4),
+            "max_confidence": _round_or_none(self.max_confidence, 4),
+            "average_confidence": _round_or_none(self.average_confidence, 4),
             "max_elbow_angle_deg": (
                 round(self.max_elbow_angle, 2)
                 if self.max_elbow_angle is not None
@@ -91,6 +104,11 @@ class GroupedShotAttempt:
             "arm_extended": int(self.arm_extended),
             "candidate_count": self.candidate_count,
             "notes": self.notes,
+            "attempt_source": self.attempt_source,
+            "release_source": self.release_source,
+            "rim_frame": self.rim_frame,
+            "release_ball_x": _round_or_none(self.release_ball_x, 2),
+            "release_ball_y": _round_or_none(self.release_ball_y, 2),
         }
 
 
