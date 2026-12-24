@@ -1,11 +1,11 @@
-import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { SessionDetail } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
 import { RecapHero } from '../../src/components/recap/RecapHero';
-import { Button, ErrorBanner, Loading, Screen, SectionTitle } from '../../src/components/ui';
+import { ShotMark } from '../../src/components/score/ShotMarks';
+import { Button, ErrorBanner, IconButton, Loading, Screen, SectionTitle } from '../../src/components/ui';
 import { confirmAsync } from '../../src/lib/dialogs';
 import { needsCall } from '../../src/lib/shots';
 import { useOnFocus } from '../../src/lib/useOnFocus';
@@ -14,10 +14,10 @@ import { sample } from '../../src/sample/store';
 import { colors, display, font, space } from '../../src/theme';
 
 const MARK = {
-  made: { icon: 'checkmark', color: colors.made, word: 'made' },
-  missed: { icon: 'close', color: colors.missed, word: 'missed' },
-  uncertain: { icon: 'help', color: colors.text, word: 'no call' },
-  not_a_shot: { icon: 'remove', color: colors.uncertain, word: 'not a shot' },
+  made: { mark: 'made', word: 'made' },
+  missed: { mark: 'missed', word: 'missed' },
+  uncertain: { mark: 'open', word: 'no call' },
+  not_a_shot: { mark: null, word: 'not a shot' },
 } as const;
 
 export default function SampleRecap() {
@@ -52,16 +52,18 @@ export default function SampleRecap() {
   return (
     <Screen testID="screen-recap" edges={['top', 'bottom']}>
       <View style={styles.bar}>
-        <Text style={styles.title} accessibilityRole="header">Sample workout</Text>
-        <Pressable testID="recap-close" accessibilityRole="button" accessibilityLabel="Back to the sample" onPress={() => router.dismissTo('/sample')} style={styles.close}>
-          <Ionicons name="close" size={26} color={colors.text} />
-        </Pressable>
+        <View style={{ flex: 1 }}>
+          <Text style={font.h3} accessibilityRole="header">Sample session</Text>
+          <Text style={font.small}>{s.shots.length} shots · made-up, only on this phone</Text>
+        </View>
+        <IconButton testID="recap-close" icon="close" accessibilityLabel="Back to the sample" onPress={() => router.dismissTo('/sample')} />
       </View>
       <ErrorBanner message={error} />
       <RecapHero
         shots={s.shots}
         celebrate={done === '1' && pending === 0}
-        origin={`Simulated session. 20 calls came with it, and you made ${yours}. Nothing here counts toward your own stats or streak.`}
+        origin={`Simulated session. 20 calls came with it, and you made ${yours}.`}
+        rows={[{ icon: 'information-circle-outline', title: 'A sample never counts', sub: 'Your streak, ring and records only count your own sessions.' }]}
         primary={pending ? { testID: 'recap-review', title: `Review ${pending} ${pending === 1 ? 'shot' : 'shots'}`, onPress: () => router.navigate('/sample/review') } : own}
         secondary={pending ? own : undefined}
       />
@@ -80,12 +82,12 @@ export default function SampleRecap() {
             >
               <Image source={sampleMedia(x.shot_id).thumb!} style={styles.thumb} resizeMode="cover" />
               <Text style={styles.num} allowFontScaling={false}>{x.shot_id}</Text>
-              <View style={styles.mark}><Ionicons name={m.icon} size={16} color={m.color} /></View>
+              {m.mark ? <View style={styles.mark}><ShotMark mark={m.mark} size={12} /></View> : null}
             </Pressable>
           );
         })}
       </View>
-      <Button testID="recap-reset" title="Start the sample over" variant="ghost" onPress={reset} style={{ marginTop: space.lg }} />
+      <Button testID="recap-reset" title="Start the sample over" variant="secondary" onPress={reset} style={{ marginTop: space.lg }} />
       <Text style={[font.small, { textAlign: 'center' }]}>The player and the court are computer generated.</Text>
     </Screen>
   );
@@ -93,11 +95,9 @@ export default function SampleRecap() {
 
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.sm },
-  title: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  close: { width: 48, height: 48, alignItems: 'flex-end', justifyContent: 'center' },
   sheet: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -2 },
   cell: { width: '25%', aspectRatio: 0.74, padding: 2 },
-  thumb: { width: '100%', height: '100%', backgroundColor: colors.surface },
-  num: { position: 'absolute', left: 8, bottom: 4, fontFamily: display.bold, fontSize: 20, lineHeight: 24, color: colors.text, textShadowColor: '#000', textShadowRadius: 5 },
-  mark: { position: 'absolute', right: 6, bottom: 6, width: 24, height: 24, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
+  thumb: { width: '100%', height: '100%', backgroundColor: colors.surface, borderRadius: 10 },
+  num: { position: 'absolute', left: 8, bottom: 4, fontFamily: display.num, fontSize: 18, lineHeight: 22, color: colors.text, textShadowColor: '#000', textShadowRadius: 5 },
+  mark: { position: 'absolute', right: 6, bottom: 6, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
 });

@@ -67,7 +67,7 @@ export function CallPad({ radius: R, disabled, onMiss, onMake, onSkip, middle = 
 const styles = StyleSheet.create({
   half: { position: 'absolute', top: 0 },
   label: { position: 'absolute', alignItems: 'center' },
-  word: { fontFamily: display.heavy, color: colors.onAccent, textTransform: 'uppercase', includeFontPadding: false },
+  word: { fontFamily: display.heavy, color: colors.onAccent, includeFontPadding: false },
   skip: { position: 'absolute', bottom: 0, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderBottomWidth: 0, borderColor: colors.text, backgroundColor: colors.bg },
   skipText: { fontSize: 17, fontWeight: '700', color: colors.text, marginTop: 12 },
 });

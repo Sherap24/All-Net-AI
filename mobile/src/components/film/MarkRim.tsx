@@ -122,7 +122,7 @@ function Ring({ at, rim, onChange, onEnd }: { at: { left: number; top: number } 
     >
       {rim ? (
         <>
-          <Hoop x={rim.x * at.w} y={rim.y * at.h} d={d} line={9} color={colors.onSky} />
+          <Hoop x={rim.x * at.w} y={rim.y * at.h} d={d} line={9} color={colors.bg} />
           <Hoop x={rim.x * at.w} y={rim.y * at.h} d={d} line={4} color={colors.accent} />
         </>
       ) : null}
@@ -139,10 +139,10 @@ export function Hoop({ x, y, d, line, color }: { x: number; y: number; d: number
 
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 20, paddingTop: space.md },
-  title: { fontFamily: display.heavy, fontSize: 38, lineHeight: 42, color: colors.text, textTransform: 'uppercase' },
+  title: { fontFamily: display.heavy, fontSize: 38, lineHeight: 42, color: colors.text },
   row: { flexDirection: 'row', gap: 2, marginBottom: space.md },
   step: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
   between: { minWidth: 96, paddingHorizontal: 8, textAlign: 'center', textAlignVertical: 'center', lineHeight: 52, fontSize: 15, fontWeight: '600', color: colors.text, backgroundColor: colors.surface },
   save: { minHeight: 66, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, backgroundColor: colors.accent },
-  saveText: { fontFamily: display.heavy, fontSize: 27, lineHeight: 31, color: colors.onAccent, textTransform: 'uppercase' },
+  saveText: { fontFamily: display.heavy, fontSize: 27, lineHeight: 31, color: colors.onAccent },
 });

@@ -10,15 +10,10 @@ import { type Film, films } from '../../film/store';
 import { fmtDate, fmtDateTime, fmtDuration } from '../../lib/format';
 import { CaptureError, pickFromLibrary, recoverPendingVideo, takeRecoveredVideo } from '../../lib/pickVideo';
 import { useOnFocus } from '../../lib/useOnFocus';
-import { colors, display, font, space } from '../../theme';
-import { SkyStatusBar } from '../court/SkyStatusBar';
-import { PaintNumber } from '../PaintNumber';
-import { Tape } from '../recap/Tape';
+import { colors, display, font, space, text, tnum } from '../../theme';
+import { ShotStrip } from '../score/ShotMarks';
 import { SetupTips } from '../SetupTips';
 import { Button, ErrorBanner, type IconName, Loading } from '../ui';
-
-const CITY = require('../../../assets/court/city.jpg');
-const HOOP = require('../../../assets/court/hoop.png');
 
 const size = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`);
 const day = (iso: string) => (new Date(iso).toDateString() === new Date().toDateString() ? 'Today' : fmtDate(iso));
@@ -40,7 +35,6 @@ export function FilmHome({ onClose }: { /** Leave out where there is nothing to 
   const [error, setError] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [atTop, setAtTop] = useState(true);
   const busy = useRef(false);
 
   useOnFocus(
@@ -89,34 +83,26 @@ export function FilmHome({ onClose }: { /** Leave out where there is nothing to 
 
   const web = Platform.OS === 'web';
   const width = Math.min(win.width - insets.left - insets.right, 520);
-  const s = width / 390;
-  const cityH = (width * 520) / 1080;
-  const skyH = insets.top + 200 * s;
 
   return (
     <ScrollView
       testID="screen-films"
       style={{ flex: 1, backgroundColor: colors.bg }}
       contentContainerStyle={{ alignItems: 'center', paddingBottom: insets.bottom + space.xl }}
-      scrollEventThrottle={100}
-      onScroll={(e) => setAtTop(e.nativeEvent.contentOffset.y < 180)}
     >
-      <SkyStatusBar sky={atTop} />
-      <View style={{ width: '100%', height: skyH, alignItems: 'center', backgroundColor: colors.sky }}>
-        <View style={{ width, height: skyH, overflow: 'hidden' }}>
-          <Image source={CITY} style={{ position: 'absolute', left: 0, bottom: -cityH * 0.154, width, height: cityH }} accessible={false} />
-          <Image source={HOOP} style={{ position: 'absolute', right: 0, bottom: 22 * s, width: 156 * s, height: 170 * s }} accessible={false} />
-          {onClose ? <Pressable testID="films-close" accessibilityRole="button" accessibilityLabel="Go back" onPress={onClose} style={{ position: 'absolute', left: 8, top: insets.top, width: 48, height: 48, justifyContent: 'center', alignItems: 'center' }}>
-            <Ionicons name="chevron-back" size={26} color={colors.onSky} />
-          </Pressable> : null}
-          <Text style={[styles.title, { fontSize: 72 * s, lineHeight: 64 * s, top: insets.top + (onClose ? 46 : 30) * s }]} allowFontScaling={false} accessibilityRole="header">{'Your\nshots'}</Text>
-        </View>
+      <View style={[styles.head, { width, paddingTop: insets.top + 8 }]}>
+        {onClose ? (
+          <Pressable testID="films-close" accessibilityRole="button" accessibilityLabel="Go back" onPress={onClose} style={styles.back}>
+            <Ionicons name="chevron-back" size={24} color={colors.text} />
+          </Pressable>
+        ) : null}
+        <Text style={font.title} accessibilityRole="header">Your shots</Text>
       </View>
 
       <View style={[styles.body, { width }]} testID="film-home">
         <ErrorBanner message={error} testID="film-home-error" />
         {settings ? <Button testID="film-settings" title="Open settings" variant="secondary" onPress={() => void Linking.openSettings()} style={{ marginBottom: space.md }} /> : null}
-        <View style={{ gap: 2 }}>
+        <View style={{ gap: 10 }}>
           {web ? null : <Action testID="film-record" title="Film a session" icon="videocam-outline" main disabled={adding} onPress={() => router.navigate('/film/record')} />}
           <Action testID="film-pick" title={adding ? 'Getting your video' : 'Choose a video'} main={web} busy={adding} onPress={() => void pick()} />
         </View>
@@ -130,7 +116,7 @@ export function FilmHome({ onClose }: { /** Leave out where there is nothing to 
             <SetupTips testID="film-tips" title="Before you film" />
           </View>
         ) : null}
-        {list?.map((f, i) => (i === 0 ? <Latest key={f.id} f={f} width={width - 40} height={148 * s} /> : <Row key={f.id} f={f} index={i} />))}
+        {list?.map((f, i) => (i === 0 ? <Latest key={f.id} f={f} width={width - 40} height={148 * (width / 390)} /> : <Row key={f.id} f={f} index={i} />))}
       </View>
     </ScrollView>
   );
@@ -146,9 +132,9 @@ function Action({ testID, title, icon, main, busy, disabled, onPress }: { testID
       accessibilityState={{ busy: !!busy, disabled: !!(busy || disabled) }}
       disabled={busy || disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.action, main ? styles.main : styles.second, pressed && { backgroundColor: main ? colors.text : colors.border }]}
+      style={({ pressed }) => [styles.action, main ? styles.main : styles.second, pressed && { transform: [{ scale: 0.97 }] }]}
     >
-      {busy ? <ActivityIndicator color={fg} /> : icon ? <Ionicons name={icon} size={26} color={fg} /> : null}
+      {busy ? <ActivityIndicator color={fg} /> : icon ? <Ionicons name={icon} size={20} color={fg} /> : null}
       <Text style={main ? styles.mainText : styles.secondText} maxFontSizeMultiplier={1.4}>{title}</Text>
     </Pressable>
   );
@@ -162,12 +148,12 @@ function Latest({ f, width, height }: { f: Film; width: number; height: number }
   const top = Math.min(0, Math.max(height - picH, height * 0.3 - (f.rim?.y ?? 0.3) * picH));
   return (
     <Pressable testID="film-row-0" accessibilityRole="button" accessibilityLabel={`Video from ${fmtDateTime(f.createdAt)}. ${tallyLine(f.marks)}`} onPress={() => open(f)} style={({ pressed }) => [{ marginTop: space.xl, marginBottom: space.md }, pressed && { opacity: 0.8 }]}>
-      <View style={{ height, overflow: 'hidden', backgroundColor: colors.film, justifyContent: 'flex-end' }}>
+      <View style={{ height, overflow: 'hidden', backgroundColor: colors.film, justifyContent: 'flex-end', borderRadius: 16 }}>
         {f.thumb ? <Image source={{ uri: f.thumb }} style={{ position: 'absolute', left: 0, top, width, height: Math.max(picH, height) }} resizeMode="cover" /> : null}
         <View style={styles.caption}>
           {called ? (
             <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
-              <PaintNumber style={{ fontSize: 60, lineHeight: 60, color: colors.text }}>{String(made)}</PaintNumber>
+              <Text style={[font.d2, { fontSize: 56, lineHeight: 56 }]} allowFontScaling={false}>{made}</Text>
               <Text style={styles.of} allowFontScaling={false}>of {called}</Text>
             </View>
           ) : (
@@ -178,7 +164,7 @@ function Latest({ f, width, height }: { f: Film; width: number; height: number }
       </View>
       {f.marks.length ? (
         <View style={{ marginTop: 10 }}>
-          <Tape marks={tape(f.marks)} height={34} />
+          <ShotStrip marks={tape(f.marks)} size={11} gap={4} />
         </View>
       ) : null}
       {called && waiting ? <Text style={[font.small, { color: colors.text, marginTop: 6 }]}>{waiting} still to call</Text> : null}
@@ -200,25 +186,26 @@ function Row({ f, index }: { f: Film; index: number }) {
         <Text style={styles.day}>{day(f.createdAt)}</Text>
         <Text style={font.small}>{fmtDuration(f.durationS)}, {size(f.bytes)}</Text>
       </View>
-      <View style={{ flex: 1 }}>{f.marks.length ? <Tape marks={tape(f.marks)} height={28} /> : null}</View>
+      <View style={{ flex: 1 }}>{f.marks.length ? <ShotStrip marks={tape(f.marks)} size={8} gap={3} /> : null}</View>
       <Text style={called ? styles.tally : font.small} maxFontSizeMultiplier={1.2}>{called ? `${made}/${called}` : waiting ? `${waiting} to call` : 'No shots yet'}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  title: { position: 'absolute', left: 20, fontFamily: display.heavy, color: colors.onSky, textTransform: 'uppercase', includeFontPadding: false },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 20, minHeight: 72 },
+  back: { width: 48, height: 48, marginLeft: -14, justifyContent: 'center', alignItems: 'center' },
   body: { paddingHorizontal: 20, paddingTop: 6 },
-  action: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8 },
-  main: { minHeight: 66, backgroundColor: colors.accent },
-  mainText: { fontFamily: display.heavy, fontSize: 27, lineHeight: 31, color: colors.onAccent, textTransform: 'uppercase' },
-  second: { minHeight: 50, backgroundColor: colors.surfaceAlt },
-  secondText: { fontSize: 15, fontWeight: '600', color: colors.text },
+  action: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14 },
+  main: { minHeight: 56, backgroundColor: colors.accent },
+  mainText: { fontFamily: text.semibold, fontSize: 17, color: colors.onAccent },
+  second: { minHeight: 56, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  secondText: { fontFamily: text.semibold, fontSize: 17, color: colors.text },
   /** Plain ground behind the words, because the picture can be anything. */
-  caption: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 8, backgroundColor: 'rgba(10,19,48,0.72)' },
-  of: { fontFamily: display.heavy, fontSize: 26, lineHeight: 32, color: colors.text, textTransform: 'uppercase', marginLeft: 8, includeFontPadding: false },
-  when: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: colors.text, textAlign: 'right' },
+  caption: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 8, backgroundColor: 'rgba(11,13,16,0.78)' },
+  of: { fontFamily: text.semibold, fontSize: 18, lineHeight: 24, color: colors.text, marginLeft: 8, marginBottom: 4 },
+  when: { fontFamily: text.medium, fontSize: 13, lineHeight: 18, color: colors.text, textAlign: 'right' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.lg, minHeight: 68, borderTopWidth: 1, borderColor: colors.border },
-  day: { fontSize: 15, fontWeight: '700', color: colors.text },
-  tally: { fontFamily: display.heavy, fontSize: 28, lineHeight: 32, minWidth: 64, textAlign: 'right', color: colors.text },
+  day: { fontFamily: text.semibold, fontSize: 15, color: colors.text },
+  tally: { fontFamily: display.num, fontSize: 26, lineHeight: 30, minWidth: 64, textAlign: 'right', color: colors.text, ...tnum },
 });

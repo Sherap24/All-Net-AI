@@ -1,22 +1,24 @@
-import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import type { SessionDetail } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
-import { ActionDock } from '../../src/components/court/ActionDock';
-import { CourtToday } from '../../src/components/court/CourtToday';
-import { SkyStatusBar } from '../../src/components/court/SkyStatusBar';
-import { ErrorBanner, Loading, Screen } from '../../src/components/ui';
+import { Actions } from '../../src/components/Actions';
+import { GoalRing } from '../../src/components/score/GoalRing';
+import { MarkLegend, marksOf, ShotStrip } from '../../src/components/score/ShotMarks';
+import { LastRow, ScreenHead } from '../../src/components/score/Today';
+import { ErrorBanner, Footer, IconButton, Loading, Screen } from '../../src/components/ui';
 import { fmtPct } from '../../src/lib/format';
+import { judgedShort } from '../../src/lib/recap';
 import { needsCall } from '../../src/lib/shots';
 import { useOnFocus } from '../../src/lib/useOnFocus';
-import { sampleMedia } from '../../src/sample/media';
 import { sample } from '../../src/sample/store';
-import { colors } from '../../src/theme';
+import { MARGIN, colors, font, maxContentWidth, space } from '../../src/theme';
 
 const SAMPLE_GOAL = 50;
 
+/** The sample's Today. Its shots never count toward the player's streak, goal or records. */
 export default function SampleToday() {
   const { token } = useAuth();
   const [s, setS] = useState<SessionDetail | null>(null);
@@ -36,43 +38,48 @@ export default function SampleToday() {
   if (!s) return <Screen testID="sample-loading">{error ? <ErrorBanner message={error} /> : <Loading />}</Screen>;
   const st = s.stats!;
   const pending = needsCall(s.shots);
-  const next = pending[0];
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} testID="screen-sample-today">
-      <SkyStatusBar />
-      <CourtToday
-        attempts={st.attempts}
-        goal={SAMPLE_GOAL}
-        left={
-          <View>
-            <Text style={styles.title} maxFontSizeMultiplier={1.3}>Sample workout</Text>
-            <Text style={styles.sub} maxFontSizeMultiplier={1.3}>Made-up shots, only on this phone</Text>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']} testID="screen-sample-today">
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ alignItems: 'center' }}>
+        <View style={styles.column}>
+          <ScreenHead over="Made-up shots, only on this phone" title="Sample session" right={<IconButton testID="sample-exit" icon="close" accessibilityLabel="Leave the sample" onPress={leave} />} />
+          <View style={{ marginTop: 14 }}>
+            <GoalRing attempts={st.attempts} goal={SAMPLE_GOAL} numberTestID="today-attempts" />
           </View>
-        }
-        right={
-          <Pressable testID="sample-exit" accessibilityRole="button" accessibilityLabel="Leave the sample" onPress={leave} style={styles.exit}>
-            <Ionicons name="close" size={26} color={colors.onSky} />
-          </Pressable>
-        }
-        summary={st.judged ? `${fmtPct(st.make_pct)} on ${st.judged} judged` : 'No shots judged yet.'}
-        detail={`${st.made} makes, ${st.missed} misses, ${pending.length} pending`}
-      >
-        <ActionDock
-          still={next ? { source: sampleMedia(next.shot_id).thumb!, label: `Shot ${next.shot_id}` } : null}
+          <Text style={[font.body, styles.center]}>A sample never counts toward your streak or your ring.</Text>
+          <View style={{ marginTop: space.xl }}>
+            <LastRow
+              when={`Sample session · ${st.attempts} shots`}
+              line={judgedShort(st.made, st.judged)}
+              lineTestID="today-judged"
+              pct={st.judged ? fmtPct(st.make_pct) : undefined}
+            />
+          </View>
+          <Text style={[font.small, { marginTop: space.md }]} testID="today-detail">
+            {pending.length ? `${pending.length} ${pending.length === 1 ? 'shot is' : 'shots are'} too close for the app to call. You make the call.` : 'Every shot has a call.'}
+          </Text>
+          <View style={{ marginTop: space.lg, gap: 10 }}>
+            <ShotStrip marks={marksOf(s.shots)} />
+            <MarkLegend open="No call yet" />
+          </View>
+        </View>
+      </ScrollView>
+      <Footer>
+        <Actions
           primary={
-            next
+            pending.length
               ? { testID: 'sample-review', title: `Review ${pending.length} ${pending.length === 1 ? 'shot' : 'shots'}`, onPress: () => router.navigate('/sample/review') }
               : { testID: 'sample-recap', title: 'See the recap', onPress: () => router.navigate('/sample/recap') }
           }
-          secondary={{ testID: 'sample-own', title: 'Record your own workout', onPress: () => router.push(token ? '/new' : '/film') }}
+          secondary={{ testID: 'sample-own', title: 'Record your own session', onPress: () => router.push(token ? '/new' : '/film') }}
         />
-      </CourtToday>
-    </ScrollView>
+      </Footer>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  title: { color: colors.onSky, fontSize: 16, fontWeight: '700' },
-  sub: { color: colors.onSky, fontSize: 13 },
-  exit: { width: 48, height: 48, alignItems: 'flex-end', justifyContent: 'center' },
+  safe: { flex: 1, backgroundColor: colors.bg },
+  column: { width: '100%', maxWidth: maxContentWidth, paddingHorizontal: MARGIN, paddingBottom: space.xl },
+  center: { textAlign: 'center', marginTop: 18 },
 });

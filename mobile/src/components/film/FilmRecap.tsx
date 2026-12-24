@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -7,10 +6,10 @@ import { type Call, isChanged, tally, tallyLine, whoCalled } from '../../film/mo
 import type { Film } from '../../film/store';
 import { fmtDate, fmtDuration } from '../../lib/format';
 import { bestRun, halves } from '../../lib/recap';
-import { colors, display, font, space } from '../../theme';
-import { ActionDock, type DockAction } from '../court/ActionDock';
-import { PaintNumber } from '../PaintNumber';
-import { Tape } from '../recap/Tape';
+import { colors, display, font, space, text, tnum } from '../../theme';
+import { Actions, type DockAction } from '../Actions';
+import { useCountUp } from '../score/motion';
+import { MarkLegend, ShotMark, ShotStrip } from '../score/ShotMarks';
 import { ChangedMark, IconButton, TextButton } from './parts';
 
 const WORD = { made: ['make', 'makes'], missed: ['miss', 'misses'] } as const;
@@ -25,9 +24,8 @@ export function FilmRecap({ film, onClose, onDelete }: { film: Film; onClose: ()
   const { made, called, waiting } = tally(marks);
   const who = whoCalled(film);
   const width = Math.min(win.width - insets.left - insets.right, 520);
-  const s = width / 390;
   const pct = called ? `${Math.round((made / called) * 100)}%` : null;
-  const size = (pct && pct.length > 3 ? 168 : 206) * s;
+  const shown = useCountUp(made, { duration: 900 });
   const parts = halves(marks.map((m) => ({ final_outcome: m.call ?? 'uncertain' })));
 
   /** Every make, or every miss, slow and close, one after another. */
@@ -52,15 +50,24 @@ export function FilmRecap({ film, onClose, onDelete }: { film: Film; onClose: ()
           <IconButton testID="recap-close" icon="close" label="Back to your videos" onPress={onClose} />
         </View>
         {pct ? (
-          <PaintNumber testID="film-recap-pct" style={{ color: colors.accent, fontSize: size, lineHeight: size * 1.2, marginTop: -size * 0.17, marginBottom: -size * 0.14, marginLeft: -20 + 14 * s - size * 0.035, letterSpacing: -size * 0.02 }}>{pct}</PaintNumber>
+          <View style={styles.hero} accessible accessibilityLabel={`${tallyLine(marks)}, ${pct}`}>
+            <Text style={font.hero} maxFontSizeMultiplier={1}>{shown}</Text>
+            <View style={{ flex: 1, paddingBottom: 6 }}>
+              <Text style={font.h2} testID="film-recap-tally">{tallyLine(marks)}</Text>
+              <Text style={[font.d3, { color: colors.accent }]} testID="film-recap-pct">{pct}</Text>
+            </View>
+          </View>
         ) : (
-          <Text style={[font.h1, { fontSize: 54, lineHeight: 56, marginBottom: space.md }]}>No calls yet</Text>
+          <>
+            <Text style={[font.d2, { marginTop: space.md }]}>No calls yet</Text>
+            <Text style={font.h2} testID="film-recap-tally">{tallyLine(marks)}</Text>
+          </>
         )}
-        <Text style={styles.line} testID="film-recap-tally">{tallyLine(marks)}</Text>
         {who ? <Text style={[font.body, { color: colors.textMuted, marginTop: 4 }]} testID="film-recap-who">{who}</Text> : null}
         {marks.length ? (
-          <View style={{ marginTop: space.lg }} accessible accessibilityLabel="Your shots in the order you took them">
-            <Tape marks={marks.map((m) => m.call ?? 'open')} height={46} />
+          <View style={{ marginTop: space.lg, gap: 10 }}>
+            <ShotStrip marks={marks.map((m) => m.call ?? 'open')} size={12} gap={5} />
+            <MarkLegend open="No call yet" />
           </View>
         ) : null}
         {facts.length ? (
@@ -74,7 +81,7 @@ export function FilmRecap({ film, onClose, onDelete }: { film: Film; onClose: ()
           </View>
         ) : null}
         <View style={{ marginTop: space.xl }}>
-          <ActionDock primary={primary} secondary={secondary} />
+          <Actions primary={primary} secondary={secondary} />
         </View>
         <View style={styles.grid}>
           {marks.map((m, i) => (
@@ -84,10 +91,10 @@ export function FilmRecap({ film, onClose, onDelete }: { film: Film; onClose: ()
               accessibilityRole="button"
               accessibilityLabel={`Shot ${i + 1}, ${m.call ? WORD[m.call][0] : 'no call yet'}${isChanged(m) ? ', changed by you' : ''}`}
               onPress={() => router.navigate(`/film/${film.id}?close=1&shot=${m.id}`)}
-              style={({ pressed }) => [styles.cell, { width: cell }, pressed && { backgroundColor: colors.border }]}
+              style={({ pressed }) => [styles.cell, { width: cell }, pressed && { backgroundColor: colors.surfaceAlt }]}
             >
               <Text style={styles.cellNum} allowFontScaling={false}>{i + 1}</Text>
-              {m.call ? <Ionicons name={m.call === 'made' ? 'checkmark' : 'close'} size={18} color={m.call === 'made' ? colors.made : colors.missed} /> : <View style={styles.dash} />}
+              <ShotMark mark={m.call ?? 'open'} size={14} />
               {isChanged(m) ? <ChangedMark /> : null}
             </Pressable>
           ))}
@@ -103,14 +110,12 @@ export function FilmRecap({ film, onClose, onDelete }: { film: Film; onClose: ()
 }
 
 const styles = StyleSheet.create({
-  /** Above the number, whose tall line box would otherwise take the taps. */
-  head: { flexDirection: 'row', alignItems: 'center', marginRight: -12, minHeight: 52, zIndex: 1 },
-  when: { flex: 1, fontSize: 16, fontWeight: '700', color: colors.text },
-  line: { fontSize: 20, fontWeight: '700', color: colors.text },
-  facts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md, rowGap: space.md, marginTop: space.lg },
-  fact: { fontFamily: display.heavy, fontSize: 30, lineHeight: 34, color: colors.text, textTransform: 'uppercase' },
+  head: { flexDirection: 'row', alignItems: 'center', marginRight: -12, minHeight: 56, zIndex: 1 },
+  when: { flex: 1, fontFamily: text.semibold, fontSize: 16, color: colors.text },
+  hero: { flexDirection: 'row', alignItems: 'flex-end', gap: 14, marginTop: space.md },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md, rowGap: space.md, marginTop: space.lg, paddingTop: space.md, borderTopWidth: 1, borderColor: colors.border },
+  fact: { fontFamily: display.num, fontSize: 26, lineHeight: 30, color: colors.text, ...tnum },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, marginTop: space.lg },
-  cell: { height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 9, paddingRight: 6, backgroundColor: colors.surface },
-  cellNum: { fontFamily: display.heavy, fontSize: 22, lineHeight: 26, color: colors.text },
-  dash: { width: 12, height: 3, marginRight: 3, backgroundColor: colors.uncertain },
+  cell: { height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 9, paddingRight: 8, backgroundColor: colors.surface, borderRadius: 10 },
+  cellNum: { fontFamily: display.num, fontSize: 20, lineHeight: 24, color: colors.text, ...tnum },
 });

@@ -9,8 +9,7 @@ import { Button, ErrorBanner, Screen } from '../../src/components/ui';
 import { confirmAsync } from '../../src/lib/dialogs';
 import { GOAL_OPTIONS } from '../../src/lib/prefs';
 import { useDailyGoal } from '../../src/lib/useDailyGoal';
-import { PaintNumber } from '../../src/components/PaintNumber';
-import { colors, display, font, space } from '../../src/theme';
+import { colors, display, font, space, text, tnum } from '../../src/theme';
 
 const FEATURE_LABELS: Record<string, string> = {
   upload_analysis: 'Upload & analyze sessions',
@@ -123,9 +122,9 @@ export default function Profile() {
       <Text style={styles.sub} testID="profile-email">{user.email}</Text>
 
       <View style={{ marginTop: space.xl }} testID="profile-goal">
-        <Text style={styles.h2}>Shots a day</Text>
-        <Text style={[styles.sub, { marginBottom: space.md }]}>Pick one you can hit on a busy day. Any workout keeps your streak.</Text>
-        <View style={{ flexDirection: 'row', gap: 2 }} testID="profile-goal-picker" accessibilityRole="radiogroup">
+        <Text style={styles.h2}>Daily goal</Text>
+        <Text style={[styles.sub, { marginBottom: space.md }]}>Shots a day to close the ring. Closing it banks a rest day (up to 2). Any session of 10 shots keeps your streak.</Text>
+        <View style={{ flexDirection: 'row', gap: 8 }} testID="profile-goal-picker" accessibilityRole="radiogroup">
           {GOAL_OPTIONS.map((g) => {
             const on = g === goal;
             return (
@@ -136,9 +135,10 @@ export default function Profile() {
                 accessibilityState={{ checked: on, selected: on }}
                 accessibilityLabel={`${g} shots a day`}
                 onPress={() => void setGoal(g)}
-                style={({ pressed }) => [styles.goal, on && { backgroundColor: colors.accent }, pressed && { opacity: 0.8 }]}
+                style={({ pressed }) => [styles.goal, on && styles.goalOn, pressed && { transform: [{ scale: 0.97 }] }]}
               >
-                <PaintNumber style={[styles.goalNum, on && { color: colors.onAccent }]}>{String(g)}</PaintNumber>
+                <Text style={styles.goalNum} maxFontSizeMultiplier={1.2}>{g}</Text>
+                <Text style={font.small} maxFontSizeMultiplier={1.3}>shots</Text>
               </Pressable>
             );
           })}
@@ -162,9 +162,9 @@ export default function Profile() {
             value={user.consent_training}
             onValueChange={toggleTraining}
             disabled={saving}
-            trackColor={{ true: colors.accent, false: colors.surfaceAlt }}
-            thumbColor="#fff"
-            {...({ activeThumbColor: '#fff' } as object)}
+            trackColor={{ true: colors.text, false: colors.surfaceAlt }}
+            thumbColor={colors.textMuted}
+            {...({ activeThumbColor: colors.bg } as object)}
           />
         </View>
         {plans ? <Row testID="profile-plans-toggle" title="What's in each plan" open={showPlans} onPress={() => setShowPlans(!showPlans)} /> : null}
@@ -175,7 +175,7 @@ export default function Profile() {
                 <Text style={[font.h3, { marginBottom: 4 }]}>{p.name}{p.id === user.plan ? ', your plan' : ''}</Text>
                 {p.features.map((f, i) => (
                   <View key={i} style={{ flexDirection: 'row', gap: space.sm, paddingVertical: 3 }}>
-                    <Ionicons name="checkmark" size={18} color={colors.accent} />
+                    <Ionicons name="checkmark" size={18} color={colors.text} />
                     <Text style={[styles.sub, { color: colors.text, flex: 1 }]}>{featureText(f)}</Text>
                   </View>
                 ))}
@@ -184,7 +184,7 @@ export default function Profile() {
             {plans.beta_all_pro ? <Text style={styles.sub}>During the beta everyone gets Pro. No payment needed.</Text> : null}
           </View>
         ) : null}
-        <Row testID="profile-sample" title="Sample workout" onPress={() => router.push('/sample')} />
+        <Row testID="profile-sample" title="Sample session" onPress={() => router.push('/sample')} />
         <Row testID="profile-server" title="Server" onPress={() => router.push('/server')} />
         <Row testID="profile-privacy" title="Privacy and beta terms" link onPress={() => router.push('/privacy')} />
         <Row testID="profile-logout" title="Log out" onPress={onLogout} />
@@ -195,11 +195,12 @@ export default function Profile() {
 }
 
 const styles = StyleSheet.create({
-  name: { fontFamily: display.heavy, fontSize: 56, lineHeight: 60, color: colors.text, textTransform: 'uppercase', marginTop: space.md },
-  h2: { fontFamily: display.heavy, fontSize: 26, lineHeight: 30, color: colors.text, textTransform: 'uppercase' },
-  sub: { fontSize: 14, lineHeight: 20, color: colors.textMuted },
-  goal: { flex: 1, height: 100, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
-  goalNum: { fontSize: 64, lineHeight: 76, color: colors.text },
+  name: { fontFamily: display.num, fontSize: 40, lineHeight: 44, color: colors.text, marginTop: space.lg },
+  h2: { fontFamily: text.semibold, fontSize: 20, lineHeight: 25, color: colors.text },
+  sub: { fontFamily: text.medium, fontSize: 14, lineHeight: 20, color: colors.textMuted },
+  goal: { flex: 1, minHeight: 88, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border },
+  goalOn: { borderColor: colors.text, backgroundColor: colors.surfaceAlt },
+  goalNum: { fontFamily: display.num, fontSize: 40, lineHeight: 44, color: colors.text, ...tnum },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.lg, minHeight: 58, borderTopWidth: 1, borderColor: colors.border },
-  rowText: { flex: 1, fontSize: 16, fontWeight: '600', color: colors.text },
+  rowText: { flex: 1, fontFamily: text.semibold, fontSize: 16, color: colors.text },
 });

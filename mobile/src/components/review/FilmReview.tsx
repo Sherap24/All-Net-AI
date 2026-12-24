@@ -338,7 +338,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.film },
   scrimTop: { position: 'absolute', top: 0, left: 0, right: 0 },
   head: { position: 'absolute', flexDirection: 'row', paddingHorizontal: 20 },
-  title: { fontFamily: display.heavy, fontSize: 46, lineHeight: 50, color: colors.text, textTransform: 'uppercase' },
+  title: { fontFamily: display.heavy, fontSize: 46, lineHeight: 50, color: colors.text },
   sub: { fontSize: 14, fontWeight: '600', color: colors.text },
   done: { minHeight: 48, minWidth: 56, alignItems: 'flex-end', justifyContent: 'center' },
   noClip: { flex: 1, alignItems: 'center', justifyContent: 'center' },
@@ -348,7 +348,7 @@ const styles = StyleSheet.create({
   failed: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.missedDim, paddingHorizontal: 20, paddingVertical: 4 },
   retry: { minHeight: 48, justifyContent: 'center' },
   ask: { flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 12, paddingTop: 8, paddingBottom: 10, minHeight: 64 },
-  question: { fontFamily: display.heavy, fontSize: 34, lineHeight: 38, color: colors.text, textTransform: 'uppercase' },
+  question: { fontFamily: display.heavy, fontSize: 34, lineHeight: 38, color: colors.text },
   shoulder: { position: 'absolute', top: -6 },
   text: { minHeight: 48, minWidth: 48, paddingHorizontal: 8, justifyContent: 'center', alignItems: 'center' },
 });

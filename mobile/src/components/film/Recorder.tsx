@@ -9,7 +9,6 @@ import { Camera, CommonResolutions, type Recorder as VideoRecorder, useCameraDev
 import { clock, fit, RECORD_BITS_PER_S, recordLimit } from '../../film/model';
 import { films } from '../../film/store';
 import { colors, display, font, space } from '../../theme';
-import { PaintNumber } from '../PaintNumber';
 import { Button, ErrorBanner, Screen } from '../ui';
 import { Scrim } from './parts';
 
@@ -180,11 +179,10 @@ function Viewfinder({ device, onDone, onClose }: { device: NonNullable<ReturnTyp
       onPress={on ? stop : () => void start()}
       style={({ pressed }) => [styles.shutter, (!limit || !live || pressed) && { opacity: 0.5 }]}
     >
-      {/* The rim from above: orange iron, and the ball drops in to start. */}
+      {/* A plain shutter: white ring, red dot to start, red square to stop. */}
       <Svg width={RING} height={RING} viewBox="0 0 104 104" style={StyleSheet.absoluteFill}>
-        <Circle cx={52} cy={52} r={42} fill={colors.onSky} fillOpacity={0.7} stroke={colors.onSky} strokeWidth={20} />
-        <Circle cx={52} cy={52} r={42} fill="none" stroke={colors.brick} strokeWidth={12} />
-        {busy ? null : on ? <Rect x={37} y={37} width={30} height={30} fill={colors.text} /> : <Circle cx={52} cy={52} r={25} fill={colors.text} />}
+        <Circle cx={52} cy={52} r={46} fill="rgba(0,0,0,0.35)" stroke={colors.text} strokeWidth={5} />
+        {busy ? null : on ? <Rect x={34} y={34} width={36} height={36} rx={6} fill={colors.record} /> : <Circle cx={52} cy={52} r={38} fill={colors.record} />}
       </Svg>
       {busy ? <ActivityIndicator color={colors.text} /> : null}
     </Pressable>
@@ -220,9 +218,9 @@ function Viewfinder({ device, onDone, onClose }: { device: NonNullable<ReturnTyp
         <Pressable testID="film-camera-close" accessibilityRole="button" accessibilityLabel={phase === 'ready' ? 'Close the camera' : 'Stop and save'} onPress={phase === 'ready' ? onClose : stop} style={styles.close}>
           <Ionicons name="close" size={28} color={colors.text} />
         </Pressable>
-        <PaintNumber testID="film-clock" accessibilityLabel={on ? `Recording, ${clock(seconds)}` : 'Not recording'} style={{ fontSize: 60, lineHeight: 72, paddingHorizontal: 10, backgroundColor: 'rgba(10,19,48,0.6)', color: on ? colors.accent : colors.text }}>
+        <Text testID="film-clock" allowFontScaling={false} accessibilityLabel={on ? `Recording, ${clock(seconds)}` : 'Not recording'} style={[font.d2, { paddingHorizontal: 12, paddingVertical: 2, borderRadius: 10, overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.6)', color: colors.text }]}>
           {clock(on ? seconds : 0)}
-        </PaintNumber>
+        </Text>
       </View>
       <View style={wide ? [styles.under, { left: insets.left + 20, width: shown.w - insets.left - 40, bottom: insets.bottom + 12 }] : [styles.under, { left: 20, right: 20, bottom: wordsAt }]} pointerEvents="none">
         <ErrorBanner message={problem} testID="film-camera-error" />
@@ -267,7 +265,7 @@ const styles = StyleSheet.create({
   /** Dark ground here and behind the clock: outdoors the picture is often white. */
   close: { width: 48, height: 48, marginTop: 6, borderRadius: 24, backgroundColor: 'rgba(10,19,48,0.6)', alignItems: 'center', justifyContent: 'center' },
   under: { position: 'absolute', alignItems: 'center' },
-  say: { fontFamily: display.heavy, fontSize: 26, lineHeight: 30, color: colors.text, textTransform: 'uppercase', textAlign: 'center', textShadowColor: colors.film, textShadowRadius: 6 },
+  say: { fontFamily: display.heavy, fontSize: 26, lineHeight: 30, color: colors.text, textAlign: 'center', textShadowColor: colors.film, textShadowRadius: 6 },
   tip: { color: colors.text, fontSize: 14, lineHeight: 20, textShadowColor: colors.film, textShadowRadius: 6, marginTop: 2, textAlign: 'center' },
   row: { position: 'absolute', left: 28, right: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sideBar: { position: 'absolute', top: 0, bottom: 0, alignItems: 'center', justifyContent: 'space-between' },
