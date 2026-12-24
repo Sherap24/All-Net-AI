@@ -168,7 +168,13 @@ export interface TrendsResponse {
 }
 
 export interface MeSummary extends Totals {
+  /** Days in a row with a 10+ shot session, rest days included. */
   streak_days: number;
+  /** Older servers leave these out. */
+  best_streak?: number;
+  /** Rest days banked by closing the daily goal, 0 to 2. */
+  rest_days?: number;
+  streak_kept_today?: boolean;
 }
 
 export type EventName =

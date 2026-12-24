@@ -167,15 +167,40 @@ function dayIn(tz, date) {
     return date.toISOString().slice(0, 10);
   }
 }
-/** Days in a row with a shot attempt, ending today (or yesterday if none today yet). */
-function streakDays(done, tz) {
-  const days = new Set(done.filter((s) => stats(s).attempts > 0).map((s) => dayIn(tz, new Date(s.created_at))));
-  const before = (day) => new Date(Date.parse(day) - 864e5).toISOString().slice(0, 10);
-  let day = dayIn(tz, new Date());
-  if (!days.has(day)) day = before(day);
-  let n = 0;
-  for (; days.has(day); day = before(day)) n++;
-  return n;
+/**
+ * Streak rules, the same as server/app/streaks.py: a session of 10+ attempts keeps the day, closing the goal banks a
+ * rest day (max 2), a missed day spends one while a streak runs, and today stays open.
+ */
+function streakState(done, tz, goal) {
+  const g = [30, 50, 100].includes(Number(goal)) ? Number(goal) : 50;
+  const total = new Map();
+  const kept = new Set();
+  for (const s of done) {
+    const n = stats(s).attempts;
+    if (!n) continue;
+    const day = dayIn(tz, new Date(s.created_at));
+    total.set(day, (total.get(day) || 0) + n);
+    if (n >= 10) kept.add(day);
+  }
+  const today = dayIn(tz, new Date());
+  const out = { streak_days: 0, best_streak: 0, rest_days: 0, streak_kept_today: kept.has(today) };
+  if (!total.size) return out;
+  const next = (day) => new Date(Date.parse(day) + 864e5).toISOString().slice(0, 10);
+  let bank = 0;
+  for (let day = [...total.keys()].sort()[0]; day <= today; day = next(day)) {
+    if (kept.has(day)) {
+      out.streak_days++;
+      if (total.get(day) >= g) bank = Math.min(2, bank + 1);
+    } else if (day === today) {
+      // still open
+    } else if (out.streak_days > 0 && bank > 0) {
+      bank--;
+      out.streak_days++;
+    } else out.streak_days = 0;
+    out.best_streak = Math.max(out.best_streak, out.streak_days);
+  }
+  out.rest_days = bank;
+  return out;
 }
 
 /** The reported shot nearest to `t`, if it is close enough to be the same shot. */
@@ -368,7 +393,7 @@ const server = http.createServer(async (req, res) => {
     const done = mine().map((s) => (tick(s), s)).filter((s) => s.status === 'done');
     const t = done.reduce((a, s) => { const st = stats(s); a.attempts += st.attempts; a.made += st.made; a.missed += st.missed; return a; }, { attempts: 0, made: 0, missed: 0 });
     const j = t.made + t.missed;
-    return send(res, 200, { sessions: done.length, ...t, make_pct: j ? Math.round((t.made / j) * 1000) / 10 : null, streak_days: streakDays(done, url.searchParams.get('tz')) });
+    return send(res, 200, { sessions: done.length, ...t, make_pct: j ? Math.round((t.made / j) * 1000) / 10 : null, ...streakState(done, url.searchParams.get('tz'), url.searchParams.get('goal')) });
   }
   if (path === `${P}/events` && method === 'POST') {
     events.push({ user_id: user.id, ...(json || {}), at: now() });

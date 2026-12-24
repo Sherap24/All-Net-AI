@@ -158,8 +158,8 @@ label_source`) **only for users with `consent_training=true`**.
 
 ## Trends (pro: `trends`)
 
-- `GET /trends?limit=30` → `{"points": [{"session_id", "date", "attempts", "made", "missed", "make_pct"}], "totals": {"sessions", "attempts", "made", "missed", "make_pct"}}`. Totals are free (`basic_insights`) via `GET /me/summary` → `{"sessions", "attempts", "made", "missed", "make_pct", "streak_days"}`.
-- `GET /me/summary?tz=America/New_York`: `streak_days` counts the player's calendar days in a row with at least one attempt (a session whose shots were all marked `not_a_shot` does not count), ending today or yesterday. `tz` is an optional IANA time zone name; missing or invalid means UTC, never an error.
+- `GET /trends?limit=30` → `{"points": [{"session_id", "date", "attempts", "made", "missed", "make_pct"}], "totals": {"sessions", "attempts", "made", "missed", "make_pct"}}`. Totals are free (`basic_insights`) via `GET /me/summary` → `{"sessions", "attempts", "made", "missed", "make_pct", "streak_days", "best_streak", "rest_days", "streak_kept_today"}`.
+- `GET /me/summary?tz=America/New_York&goal=50`: `streak_days` counts the player's calendar days in a row that had one session of 10 or more attempts (`not_a_shot` shots do not count), ending today or yesterday. Today never breaks it. `goal` (30, 50 or 100; anything else means 50) is the player's daily shot goal: a day whose sessions add up to it banks a rest day, up to 2 (`rest_days`), and a missed day inside a streak spends one and still counts as a streak day. `best_streak` is the longest run so far, `streak_kept_today` whether today already counts. The rules live in `server/app/streaks.py`. `tz` is an optional IANA time zone name; missing or invalid means UTC, never an error.
 
 ## Analytics
 

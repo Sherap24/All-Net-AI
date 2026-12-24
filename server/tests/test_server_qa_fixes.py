@@ -15,6 +15,7 @@ from sqlalchemy import text
 from server.app import pipeline_adapter
 from server.app import worker as worker_mod
 from server.app.models import AnalysisSession, Label, User
+from server.app import streaks
 from server.app.routes import account
 from server.tests.conftest import DEFAULT_HOOP, analyzed_session, auth, run_jobs, upload
 
@@ -133,8 +134,13 @@ def test_missed_shot_foreign_session_is_404(client, fake_pipeline):
 
 @pytest.fixture
 def streak(client, fake_pipeline, monkeypatch):
-    """``streak(now, *local_times, tz=...)`` -> streak_days with one session at each time."""
+    """``streak(now, *local_times, tz=...)`` -> streak_days with one session at each time.
+
+    The fake pipeline finds 4 shots a session, so these tests let one attempt keep the streak: they are about
+    local days. The 10-shot rule itself is tested in test_streaks.py and below.
+    """
     h = auth(client)
+    monkeypatch.setattr(streaks, "KEEP_SHOTS", 1)
 
     def run(now, *times, tz="America/New_York"):
         for when in times:
@@ -170,6 +176,15 @@ def test_streak_uses_the_players_days(streak):
 ])
 def test_streak_across_daylight_saving_changes(streak, now, times):
     assert streak(datetime(*now, tzinfo=NY), *[datetime(*t, tzinfo=NY) for t in times]) == 3
+
+
+def test_a_short_session_does_not_keep_the_streak(streak, monkeypatch):
+    now = datetime(2026, 12, 15, 12, 0, tzinfo=NY)
+    assert streak(now, datetime(2026, 12, 14, 12, 0, tzinfo=NY), now) == 2
+    monkeypatch.setattr(streaks, "KEEP_SHOTS", 10)
+    r = streak.client.get("/api/v1/me/summary", headers=streak.headers, params={"goal": "30"})
+    assert r.json()["streak_days"] == 0 and r.json()["rest_days"] == 0
+    assert r.json()["streak_kept_today"] is False
 
 
 def test_streak_ignores_days_without_an_attempt(streak):
