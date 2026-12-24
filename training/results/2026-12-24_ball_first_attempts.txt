@@ -1,24 +1,24 @@
-SHOT ATTEMPTS FROM THE BALL, NET SLOWDOWN AND HOOP VOTES
+SHOT ATTEMPTS FROM THE BALL, AND HOOP VOTES
 Date: 2026-12-24
 Data: the saved trained-model sessions for Horizontal 2, Horizontal V and
 Vertical 1, re-scored with scripts/rescore_outcomes.py --attempts ball. Same
 rim boxes as 2026-12-18_make_miss_rim_rules.txt.
-Truth: the by-eye calls, with the two corrections in section 5 of that file
-(h2 3 and v1 7 are misses): 19 real shots, 6 makes and 13 misses.
+Truth: the by-eye calls, with one correction confirmed by the owner (v1 7 is a
+miss, not a make): 19 real shots, 7 makes and 12 misses.
 
 1) RESULT (19 real shots)
                             before        after
    real shots found         17            19
    fake attempts            11            0
-   makes called made        4 of 6        4 of 6
-   misses called missed     9 of 13       10 of 13
-   wrong calls              1 (h2 3)      0
-   uncertain                3             5
+   makes called made        5 of 7        5 of 7
+   misses called missed     9 of 12       10 of 12
+   wrong calls              0             0
+   uncertain                3             4
    not found                2             0
    Release after the ball reached the rim: 2 shots before, 0 after.
-   Still uncertain: h2 3, v1 3 and v1 7 (misses), v1 5 and v1 ~1905 (makes).
+   Still uncertain: v1 3 and v1 7 (misses), v1 5 and v1 ~1905 (makes).
    Moving each end of the rim box by -2/0/+2 px and the box by 2 px (27 boxes
-   per clip): 0 wrong calls. Boxes 5 px off can still give wrong calls.
+   per clip): v1 3 is wrongly made in 4 of 27, no other wrong calls.
 
    The rules were developed on these same shots, in one gym. These numbers are
    optimistic and are NOT the accuracy gate.
@@ -28,14 +28,16 @@ Truth: the by-eye calls, with the two corrections in section 5 of that file
       is searched back along the ball's path (src/analysis/ball_first.py). The
       pose attempts remain when there is no confirmed rim, no trained ball
       detector, or too few ball sightings.
-   b) A made call is withheld when the ball falls at 90% or more of free-fall
-      speed below the rim (_net_fall_ratio). A slow fall is not evidence of a
-      make. A hoop without a net would turn makes into uncertain.
-   c) With several hoops in view and no box drawn, balls falling past a rim
+   b) With several hoops in view and no box drawn, balls falling past a rim
       vote for it (hoop_arc_votes). On h2 the old choice was a box on the wall
-      between two hoops; calls right went from 1 to 5 of 7 (pose attempts).
+      between two hoops; calls right went from 2 to 6 of 7 (pose attempts, no
+      box drawn, assuming the user confirms the proposed hoop).
 
 3) TRIED AND LEFT OUT
+   - Net slowdown: compare the fall one rim width below the rim with free fall,
+     and withhold "made" at 90% or more. h2 3, confirmed as a make by the
+     owner, measures 107%, so the check would block a real make and has no
+     example of a wrong call it prevents.
    - Arc must point at the rim: nothing left to remove after 2a, and it would
      have rejected 2 real shots.
    - Sound: a rule fixed before measuring got 0 of 8 makes and 9 of 11 misses
