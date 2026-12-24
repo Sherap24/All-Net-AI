@@ -9,6 +9,7 @@ import type { MeSummary, SessionSummary } from '../../src/api/types';
 import { useCaptureRecovery } from '../../src/components/capture/useCaptureRecovery';
 import { ActionDock, type DockAction } from '../../src/components/court/ActionDock';
 import { CourtToday } from '../../src/components/court/CourtToday';
+import { SkyStatusBar } from '../../src/components/court/SkyStatusBar';
 import { SessionCard } from '../../src/components/SessionCard';
 import { SetupTips } from '../../src/components/SetupTips';
 import { ErrorBanner, Loading, SectionTitle, Stat } from '../../src/components/ui';
@@ -71,6 +72,7 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [goal] = useDailyGoal();
+  const [atTop, setAtTop] = useState(true);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
@@ -139,8 +141,11 @@ export default function Home() {
       testID="screen-home"
       style={{ flex: 1, backgroundColor: colors.bg }}
       contentContainerStyle={{ alignItems: 'center' }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.onSky} />}
+      scrollEventThrottle={100}
+      onScroll={(e) => setAtTop(e.nativeEvent.contentOffset.y < 260)}
     >
+      <SkyStatusBar sky={atTop} />
       <CourtToday
         attempts={attempts}
         goal={goal}
@@ -200,8 +205,8 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
-  date: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  streak: { color: colors.streak, fontSize: 16, fontWeight: '700' },
+  date: { color: colors.onSky, fontSize: 16, fontWeight: '700' },
+  streak: { color: colors.onSky, fontSize: 16, fontWeight: '700' },
   below: { width: '100%', maxWidth: maxContentWidth, padding: 20, paddingBottom: space.xxl * 2 },
   weekHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: space.sm },
   weekCount: { fontSize: 13, fontWeight: '700', color: colors.text },

@@ -1,0 +1,22 @@
+appId: com.airballhoops.app
+---
+- tapOn:
+    id: "film-record"
+- extendedWaitUntil:
+    visible:
+      id: "film-allow"
+    timeout: 15000
+- tapOn:
+    id: "film-allow"
+- tapOn: "While using the app"
+- extendedWaitUntil:
+    visible:
+      id: "film-start"
+      enabled: true
+    timeout: 60000
+- tapOn:
+    id: "film-start"
+- extendedWaitUntil:
+    visible:
+      id: "film-stop"
+    timeout: 30000

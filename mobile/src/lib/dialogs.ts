@@ -22,7 +22,7 @@ export function notify(title: string, message?: string) {
 }
 
 /** Share a text summary. Returns how it was shared, for UI feedback. */
-export async function shareText(message: string, title = 'All Net AI'): Promise<'shared' | 'copied' | 'cancelled' | 'failed'> {
+export async function shareText(message: string, title = 'Airball'): Promise<'shared' | 'copied' | 'cancelled' | 'failed'> {
   if (Platform.OS === 'web') {
     const nav = typeof navigator !== 'undefined' ? (navigator as Navigator) : null;
     if (nav && typeof nav.share === 'function') {

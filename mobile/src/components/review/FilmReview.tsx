@@ -193,7 +193,7 @@ export function FilmReview({ source, only, onDone }: { source: ReviewSource; onl
   const why = source.why?.(shot) ?? null;
 
   const film = (
-    <View style={{ width: wide && source.portrait ? (filmH * 9) / 16 : filmW, height: filmH, alignSelf: 'center', backgroundColor: '#05070A' }} testID="review-media">
+    <View style={{ width: wide && source.portrait ? (filmH * 9) / 16 : filmW, height: filmH, alignSelf: 'center', backgroundColor: colors.film }} testID="review-media">
       {clip ? (
         <FilmPlayer
           key={shot.shot_id}
@@ -303,8 +303,8 @@ export function FilmReview({ source, only, onDone }: { source: ReviewSource; onl
       <Svg style={styles.scrimTop} width="100%" height={150} pointerEvents="none">
         <Defs>
           <LinearGradient id="t" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={colors.bg} stopOpacity="0.85" />
-            <Stop offset="1" stopColor={colors.bg} stopOpacity="0" />
+            <Stop offset="0" stopColor={colors.film} stopOpacity="0.85" />
+            <Stop offset="1" stopColor={colors.film} stopOpacity="0" />
           </LinearGradient>
         </Defs>
         <Rect width="100%" height="150" fill="url(#t)" />
@@ -335,7 +335,7 @@ function TextButton({ testID, title, onPress, disabled, dim }: { testID: string;
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1, backgroundColor: colors.film },
   scrimTop: { position: 'absolute', top: 0, left: 0, right: 0 },
   head: { position: 'absolute', flexDirection: 'row', paddingHorizontal: 20 },
   title: { fontFamily: display.heavy, fontSize: 46, lineHeight: 50, color: colors.text, textTransform: 'uppercase' },
@@ -343,8 +343,8 @@ const styles = StyleSheet.create({
   done: { minHeight: 48, minWidth: 56, alignItems: 'flex-end', justifyContent: 'center' },
   noClip: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   tools: { flexDirection: 'row', gap: 8 },
-  tool: { minHeight: 48, paddingHorizontal: 14, borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(11,13,16,0.82)' },
-  panel: { backgroundColor: 'rgba(11,13,16,0.9)' },
+  tool: { minHeight: 48, paddingHorizontal: 14, borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(15,31,71,0.86)' },
+  panel: { backgroundColor: colors.bg },
   failed: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.missedDim, paddingHorizontal: 20, paddingVertical: 4 },
   retry: { minHeight: 48, justifyContent: 'center' },
   ask: { flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 12, paddingTop: 8, paddingBottom: 10, minHeight: 64 },

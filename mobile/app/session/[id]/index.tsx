@@ -30,7 +30,7 @@ function shareSummary(s: SessionDetail) {
   }
   const top = s.insights?.[0]?.text;
   if (top) lines.push(top);
-  lines.push('Tracked with All Net AI (beta)');
+  lines.push('Tracked with Airball (beta)');
   return lines.join('\n');
 }
 

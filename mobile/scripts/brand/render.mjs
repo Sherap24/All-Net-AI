@@ -1,10 +1,12 @@
-// Renders every launcher, splash, web and Play Store image from assets/brand/*.svg.
+// Renders every launcher, splash, web and Play Store image and the two painted scenes from scenes.mjs.
 // Usage: node scripts/brand/render.mjs [play-store-dir]   (needs Playwright with Chromium)
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
+
+import { PAINT, city, hoop, mark, park } from './scenes.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -18,18 +20,18 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const assets = join(root, 'assets');
 const icons = join(root, 'public/icons');
 const play = process.argv[2];
-const BG = '#0B0D10';
+const BG = PAINT.sky;
 
-const mark = readFileSync(join(assets, 'brand/mark.svg'), 'utf8').match(/<g id="mark"[\s\S]*<\/g>/)[0];
-const mono = mark.replace(/#F27A2A|#D7FF3F/g, '#FFFFFF');
+const art = mark();
+const mono = mark({ flat: '#FFFFFF' });
 
 const uri = (f, type) => `data:${type};base64,${readFileSync(f).toString('base64')}`;
 
 /** The mark on a 1024 grid, scaled about the centre. `bg` null means transparent. */
-const svg = (px, { art = mark, scale = 1, bg = null, radius = 0 } = {}) =>
+const svg = (px, { art: drawing = art, scale = 1, bg = null, radius = 0 } = {}) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 1024 1024" style="display:block">` +
   (bg ? `<rect width="1024" height="1024" rx="${radius}" fill="${bg}"/>` : '') +
-  `<g transform="translate(512 512) scale(${scale}) translate(-512 -512)">${art}</g></svg>`;
+  `<g transform="translate(512 512) scale(${scale}) translate(-512 -512)">${drawing}</g></svg>`;
 
 const browser = await chromium.launch();
 const page = await browser.newPage();
@@ -38,7 +40,7 @@ async function shot(file, w, h, body, transparent = false) {
   await page.setViewportSize({ width: w, height: h });
   await page.setContent(`<body style="margin:0;background:${transparent ? 'transparent' : BG}">${body}</body>`);
   await page.evaluate(() => document.fonts.ready);
-  writeFileSync(file, await page.screenshot({ omitBackground: transparent }));
+  writeFileSync(file, await page.screenshot(file.endsWith('.jpg') ? { type: 'jpeg', quality: 88 } : { omitBackground: transparent }));
   console.log(`${file} ${w}x${h}`);
 }
 
@@ -76,6 +78,11 @@ async function addAlphaChannel(file, size) {
   );
 }
 
+mkdirSync(join(assets, 'court'), { recursive: true });
+await shot(join(assets, 'court/park.jpg'), 1080, 1920, park());
+await shot(join(assets, 'court/city.jpg'), 1080, 520, city());
+await shot(join(assets, 'court/hoop.png'), 880, 960, hoop(), true);
+
 // Android adaptive icon layers. The mark stays at scale 1: it already fills the safe circle.
 await shot(join(assets, 'android-icon-foreground.png'), 1024, 1024, svg(1024), true);
 await shot(join(assets, 'android-icon-background.png'), 1024, 1024, svg(1024, { art: '', bg: BG }));
@@ -97,19 +104,21 @@ if (play) {
   await shot(join(play, 'icon-512.png'), 512, 512, svg(512, full));
   await addAlphaChannel(join(play, 'icon-512.png'), 512);
 
-  const feature = readFileSync(join(assets, 'brand/feature-graphic.svg'), 'utf8').replace(
-    'court-night.jpg',
-    uri(join(assets, 'sample/court-night.jpg'), 'image/jpeg'),
-  );
   const font = uri(
-    join(root, 'node_modules/@expo-google-fonts/barlow-condensed/800ExtraBold/BarlowCondensed_800ExtraBold.ttf'),
+    join(root, 'node_modules/@expo-google-fonts/sedgwick-ave-display/400Regular/SedgwickAveDisplay_400Regular.ttf'),
     'font/ttf',
   );
+  // Same two layers as Welcome, without the ball: Google may read a cartoon ball as an app for children.
   await shot(
     join(play, 'feature-graphic-1024x500.png'),
     1024,
     500,
-    `<style>@font-face{font-family:Barlow;src:url(${font})}svg{display:block}</style>${feature}`,
+    `<style>@font-face{font-family:Tag;src:url(${font})}
+      .city,.hoop,.name{position:absolute}
+      .city{left:0;bottom:-20px;transform:scale(.6);transform-origin:bottom left}
+      .hoop{right:0;top:16px;transform:scale(.5);transform-origin:top right}
+      .name{left:52px;top:40px;font:212px/1.1 Tag;color:${PAINT.ink}}</style>
+     <div class="city">${city(1720)}</div><div class="hoop">${hoop({ withBall: false })}</div><div class="name">Airball</div>`,
   );
 }
 await browser.close();

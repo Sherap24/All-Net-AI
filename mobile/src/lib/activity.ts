@@ -41,6 +41,11 @@ export function weekOf(today: Date): Date[] {
   return Array.from({ length: 7 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
 }
 
+/** The last `n` days, oldest first, ending with `today`. */
+export function lastDays(today: Date, n: number): Date[] {
+  return Array.from({ length: n }, (_, i) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - (n - 1 - i)));
+}
+
 /** Cells for a Monday-first month grid: null for the blanks before day 1. */
 export function monthGrid(year: number, month: number): Array<Date | null> {
   const first = new Date(year, month, 1);

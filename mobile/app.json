@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "All Net AI",
+    "name": "Airball",
     "slug": "all-net-ai",
     "version": "1.0.0",
     "orientation": "default",
@@ -8,22 +8,22 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "ai.allnet.app",
+      "bundleIdentifier": "com.airballhoops.app",
       "infoPlist": {
-        "NSCameraUsageDescription": "Record your shooting sessions for analysis.",
+        "NSCameraUsageDescription": "Film your shots.",
         "NSMicrophoneUsageDescription": "Video recordings include audio.",
-        "NSPhotoLibraryUsageDescription": "Choose a shooting session video to analyze."
+        "NSPhotoLibraryUsageDescription": "Choose a video of your shots."
       }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0B0D10",
+        "backgroundColor": "#FF8F2E",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "ai.allnet.app",
+      "package": "com.airballhoops.app",
       "versionCode": 1,
       "allowBackup": false,
       "blockedPermissions": [
@@ -39,11 +39,11 @@
       "favicon": "./assets/favicon.png",
       "output": "single",
       "bundler": "metro",
-      "name": "All Net AI",
-      "shortName": "All Net",
+      "name": "Airball",
+      "shortName": "Airball",
       "description": "Film your shooting sessions and get shot-by-shot analysis.",
-      "themeColor": "#0B0D10",
-      "backgroundColor": "#0B0D10",
+      "themeColor": "#17397F",
+      "backgroundColor": "#17397F",
       "display": "standalone",
       "lang": "en"
     },
@@ -54,15 +54,15 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Choose a shooting session video to analyze.",
-          "cameraPermission": "Record your shooting sessions for analysis.",
+          "photosPermission": "Choose a video of your shots.",
+          "cameraPermission": "Film your shots.",
           "microphonePermission": "Video recordings include audio."
         }
       ],
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0B0D10",
+          "backgroundColor": "#FF8F2E",
           "image": "./assets/splash-icon.png",
           "imageWidth": 144
         }
@@ -70,8 +70,8 @@
       "./plugins/withDarkNavigationBar",
       "./plugins/withOptionalCamera"
     ],
-    "scheme": "allnetai",
-    "backgroundColor": "#0B0D10",
+    "scheme": "airball",
+    "backgroundColor": "#17397F",
     "experiments": {
       "typedRoutes": false
     }

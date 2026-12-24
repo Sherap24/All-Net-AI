@@ -8,7 +8,7 @@ export function LineChart({ values, testID, height = 130 }: { values: Array<numb
   const [width, setWidth] = useState(0);
   const pts = values.map((v, i) => ({ v, i })).filter((p): p is { v: number; i: number } => p.v != null && isFinite(p.v));
   if (pts.length === 0) return <Text style={font.small}>Finish a session with judged shots to start your line.</Text>;
-  const pad = 10;
+  const pad = 12;
   const min = Math.max(0, Math.floor((Math.min(...pts.map((p) => p.v)) - 5) / 10) * 10);
   const max = Math.min(100, Math.ceil((Math.max(...pts.map((p) => p.v)) + 5) / 10) * 10);
   const span = Math.max(1, max - min);
@@ -23,8 +23,8 @@ export function LineChart({ values, testID, height = 130 }: { values: Array<numb
         <Svg width={width} height={height}>
           <Line x1={0} x2={width} y1={y(mid)} y2={y(mid)} stroke={colors.border} strokeWidth={1} />
           <Line x1={0} x2={width} y1={y(max)} y2={y(max)} stroke={colors.border} strokeWidth={1} />
-          <Polyline points={pts.map((p) => `${x(p.i)},${y(p.v)}`).join(' ')} fill="none" stroke={colors.accent} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
-          <Circle cx={x(last.i)} cy={y(last.v)} r={5} fill={colors.accent} />
+          <Polyline points={pts.map((p) => `${x(p.i)},${y(p.v)}`).join(' ')} fill="none" stroke={colors.text} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" />
+          <Circle cx={x(last.i)} cy={y(last.v)} r={8} fill={colors.accent} stroke={colors.bg} strokeWidth={3} />
         </Svg>
       ) : null}
       <Text style={[font.tiny, { position: 'absolute', right: 0, top: y(max) + 2 }]}>{max}%</Text>

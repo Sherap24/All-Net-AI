@@ -23,17 +23,17 @@ export function StatusChip({ status, progress, testID }: { status: SessionStatus
     case 'failed':
       return <Chip text="Failed" color={colors.missed} bg={colors.missedDim} icon="warning" testID={testID} />;
     case 'uploaded':
-      return <Chip text="Preparing preview" color={colors.warn} bg="#33270F" icon="hourglass" testID={testID} />;
+      return <Chip text="Preparing preview" color={colors.warn} bg={colors.warnDim} icon="hourglass" testID={testID} />;
     case 'preview_ready':
       return <Chip text="Confirm hoop" color={colors.accent} bg={colors.accentDim} icon="basketball" testID={testID} />;
     case 'queued':
-      return <Chip text="Queued" color={colors.warn} bg="#33270F" icon="time" testID={testID} />;
+      return <Chip text="Queued" color={colors.warn} bg={colors.warnDim} icon="time" testID={testID} />;
     case 'processing':
       return (
         <Chip
           text={`Processing ${Math.round((progress ?? 0) * 100)}%`}
           color={colors.warn}
-          bg="#33270F"
+          bg={colors.warnDim}
           icon="sync"
           testID={testID}
         />
