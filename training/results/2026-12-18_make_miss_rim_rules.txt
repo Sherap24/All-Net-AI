@@ -81,3 +81,24 @@ Truth: the by-eye calls from the detector write-up (19 real shots: 8 makes,
      detection, not make/miss.
    - A frozen, owner-labelled test set (labels/ + scripts/evaluate.py) for the
      real accuracy gate. These 19 shots should become the training/val side.
+
+5) CORRECTION (2026-12-24, labels re-read from the video, not yet confirmed by
+   the owner)
+   Two of the by-eye truths above look wrong. In both the ball passes in front
+   of the net and the net does not move:
+     h2 3  (frames 1270-1290) rolls off the front of the rim: a miss, not a make
+     v1 7  (frames 1611-1628) comes off the left of the rim and crosses in front
+           of the net: a miss, not a make
+   So the table in 1) really had one wrong call: h2 3 "made".
+   New check for a rim box (_net_fall_ratio): a made call is withheld when the
+   ball falls at 90% or more of free-fall speed one rim width below the rim.
+   With the corrected truth, same 17 detected shots:
+                         before   after
+     makes called made    4 of 5   4 of 5   (v1 5 uncertain)
+     misses called missed 9 of 12  9 of 12  (h2 3, v1 3, v1 7 not called)
+     wrong calls          1        0
+   Ratios: 6 makes 0.31-0.64, 13 misses 0.56-1.33. They overlap, because hitting
+   the rim or its bracket slows the ball too, so a slow fall is NOT evidence of
+   a make (v1 7 is a miss at 0.57). Only the free-fall end is used.
+   Moving the box ends by 3 px and the box by 2 px (27 boxes per clip): h2 3 is
+   wrongly made in 27 before, 0 after; v1 3 in 6 before, 1 after.
