@@ -198,8 +198,8 @@ function dayIn(tz, date) {
   }
 }
 /**
- * Streak rules, the same as server/app/streaks.py: a session of 10+ attempts keeps the day, closing the goal banks a
- * rest day (max 2), a missed day spends one while a streak runs, and today stays open.
+ * Streak rules, the same as server/app/streaks.py: a session of 10+ attempts keeps the day, closing the goal keeps it
+ * and banks a rest day (max 2), a missed day spends one while a streak runs, and today stays open.
  */
 function streakState(done, tz, goal) {
   const g = [30, 50, 100].includes(Number(goal)) ? Number(goal) : 50;
@@ -210,7 +210,7 @@ function streakState(done, tz, goal) {
     if (!n) continue;
     const day = dayIn(tz, new Date(s.created_at));
     total.set(day, (total.get(day) || 0) + n);
-    if (n >= 10) kept.add(day);
+    if (n >= 10 || total.get(day) >= g) kept.add(day);
   }
   const today = dayIn(tz, new Date());
   const out = { streak_days: 0, best_streak: 0, rest_days: 0, streak_kept_today: kept.has(today) };

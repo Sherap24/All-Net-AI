@@ -3,7 +3,8 @@
  *
  * - A day keeps the streak when it has one session of KEEP_SHOTS or more attempts. Attempts, not makes:
  *   make detection is still in beta, so a bad call can never cost a streak.
- * - The daily goal (30, 50 or 100 attempts that day) is a separate ring. Closing it banks a rest day, up to REST_MAX.
+ * - The daily goal (30, 50 or 100 attempts that day) is a separate ring. Closing it banks a rest day, up to REST_MAX,
+ *   and keeps the day too, even when it was shot in sessions shorter than KEEP_SHOTS.
  * - A missed day spends a banked rest day, which keeps the streak going and counts as a day of it.
  * - Today never breaks the streak: it is still open until midnight.
  */
@@ -54,7 +55,7 @@ export function computeStreak(sessions: StreakSession[], goal: number, now: Date
     if (isNaN(d.getTime())) continue;
     const k = dayKey(d);
     total.set(k, (total.get(k) ?? 0) + n);
-    if (n >= KEEP_SHOTS) kept.add(k);
+    if (n >= KEEP_SHOTS || (total.get(k) ?? 0) >= goal) kept.add(k);
     const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
     if (!first || day < first) first = day;
   }

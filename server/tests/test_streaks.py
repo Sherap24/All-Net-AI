@@ -54,3 +54,12 @@ def test_rest_days_cap_at_two():
 
 def test_goal_falls_back_to_50():
     assert [parse_goal(g) for g in ("30", "100", None, "", "7", "x", "50.5")] == [30, 100, 50, 50, 50, 50, 50]
+
+
+def test_short_sessions_that_close_the_ring_keep_the_day():
+    today = date(2026, 12, 24)
+    nines = [(date(2026, 12, 23), 9)] * 4
+    assert compute_streak(nines, 30, today).days == 1
+    assert compute_streak(nines, 30, today).rest_days == 1
+    assert compute_streak(nines, 50, today).days == 0
+    assert compute_streak([(today, 9)] * 4, 30, today).kept_today

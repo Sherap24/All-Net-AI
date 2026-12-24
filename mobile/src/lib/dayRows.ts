@@ -26,8 +26,9 @@ export function dayRows(all: SessionSummary[], id: string, goal: number, now = n
     if (before < goal && total >= goal) {
       rows.push({ icon: 'flag-outline', title: 'Rest day banked', sub: streak.bank >= REST_MAX ? `You have ${REST_MAX} of ${REST_MAX}. A missed day uses one.` : `You have ${streak.bank} of ${REST_MAX}. A missed day uses one.`, testID: 'recap-rest' });
     }
-    const keptBefore = sameDay.some((s) => s.id !== me.id && s.created_at < me.created_at && (s.stats?.attempts ?? 0) >= KEEP_SHOTS);
-    if (me.stats.attempts >= KEEP_SHOTS || keptBefore) {
+    // Closing the ring keeps the day too, so a run of short sessions that reaches the goal still counts.
+    const keptBefore = before >= goal || sameDay.some((s) => s.id !== me.id && s.created_at < me.created_at && (s.stats?.attempts ?? 0) >= KEEP_SHOTS);
+    if (me.stats.attempts >= KEEP_SHOTS || keptBefore || total >= goal) {
       rows.push({ icon: 'flame-outline', title: `${streak.days}-day streak`, sub: keptBefore ? 'Already kept today by an earlier session' : 'This session kept it', testID: 'recap-streak' });
     } else {
       rows.push({ icon: 'flame-outline', title: 'Streak not kept yet', sub: `A session of ${KEEP_SHOTS} shots keeps it. This one had ${me.stats.attempts}.`, testID: 'recap-streak' });

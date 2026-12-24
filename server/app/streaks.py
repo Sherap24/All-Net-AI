@@ -2,7 +2,8 @@
 
 - A day keeps the streak when it has one session of ``KEEP_SHOTS`` or more attempts. Attempts, not makes: make
   detection is still in beta, so a wrong call can never cost a streak.
-- The daily goal (attempts that day) is a separate ring. Closing it banks a rest day, up to ``REST_MAX``.
+- The daily goal (attempts that day) is a separate ring. Closing it banks a rest day, up to ``REST_MAX``, and keeps
+  the day too, even when it was shot in sessions shorter than ``KEEP_SHOTS``.
 - A missed day spends a banked rest day while a streak is running. It keeps the streak and counts as one of its days.
 - Today never breaks the streak: it is still open.
 """
@@ -44,7 +45,7 @@ def compute_streak(sessions: Iterable[Tuple[date, int]], goal: int, today: date)
         if attempts <= 0:
             continue
         total[day] = total.get(day, 0) + attempts
-        if attempts >= KEEP_SHOTS:
+        if attempts >= KEEP_SHOTS or total[day] >= goal:
             kept.add(day)
     out = Streak(kept_today=today in kept)
     if not total:

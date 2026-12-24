@@ -74,3 +74,12 @@ test('rest days cap at two and are not spent without a streak', () => {
   assert.equal(later.best, 5);
   assert.equal(computeStreak([], 50).days, 0);
 });
+
+test('short sessions that close the ring keep the day and bank a rest day', () => {
+  const nines = [9, 9, 9, 9].map((n, i) => ({ created_at: at(23, 9 + i), stats: { attempts: n } }));
+  const s = computeStreak(nines, 30, new Date(2026, 11, 24, 8));
+  assert.equal(s.days, 1);
+  assert.equal(s.bank, 1);
+  assert.equal(s.states.get(day(23)), 'goal');
+  assert.equal(computeStreak(nines, 50, new Date(2026, 11, 24, 8)).days, 0);
+});
