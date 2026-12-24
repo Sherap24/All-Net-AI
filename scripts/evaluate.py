@@ -40,22 +40,32 @@ from src.eval.report import (  # noqa: E402
 def parse_session_map(values: List[str]) -> Dict[str, str]:
     """Turn ``sid=dir`` pairs and/or JSON map files into one mapping."""
     out: Dict[str, str] = {}
+
+    def add(sid: str, path: str) -> None:
+        sid, path = sid.strip(), path.strip()
+        if not sid or not path:
+            raise ValueError("bad --sessions value, expected nonempty <session_id>=<dir>")
+        if sid in out and out[sid] != path:
+            raise ValueError(f"conflicting --sessions folders for {sid!r}")
+        out[sid] = path
+
+    class ObjectPairs(list):
+        """Preserve duplicate JSON keys and distinguish objects from arrays."""
+
     for v in values or []:
         if "=" in v:
             sid, path = v.split("=", 1)
-            sid, path = sid.strip(), path.strip()
-            if not sid or not path:
-                raise ValueError(f"bad --sessions value {v!r}; expected <session_id>=<dir>")
-            out[sid] = path
+            add(sid, path)
             continue
         p = Path(v)
         if not p.is_file():
             raise ValueError(f"--sessions {v!r} is neither <session_id>=<dir> nor an existing JSON file")
         with open(p, encoding="utf-8") as f:
-            data = json.load(f)
-        if not isinstance(data, dict) or not all(isinstance(x, str) for x in data.values()):
+            data = json.load(f, object_pairs_hook=ObjectPairs)
+        if not isinstance(data, ObjectPairs) or not all(isinstance(x, str) for _, x in data):
             raise ValueError(f"{p}: expected a JSON object of session_id -> folder")
-        out.update(data)
+        for sid, path in data:
+            add(sid, path)
     return out
 
 
