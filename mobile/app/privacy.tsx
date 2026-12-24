@@ -1,11 +1,21 @@
 import React from 'react';
 import { Text, View } from 'react-native';
+import { ACCOUNTS } from '../src/api/config';
 import { Screen } from '../src/components/ui';
 import { colors, font, space } from '../src/theme';
 
+// src/film/results.ts decides what is in the file.
+const SENDING: [string, string[]] = ['"Send my results"', [
+  'This makes a file and opens your phone\'s share screen. You choose the app and the person it goes to. Nothing is sent until you do.',
+  'The file holds the date, length and picture size of each of your videos, where you marked the rim, and the time and call of every shot, including calls you changed or removed. It also has the app version, your phone\'s system version and a random number made for this copy of the app.',
+  'It has no video, no picture, no name and no location. The app or email you send it with may show us your name or address.',
+  'We use the results you send us to see who keeps playing and to improve the shot calls.',
+]];
+
 // Every sentence here describes what the code does today. When you change what is stored, sent or
 // deleted (server/app/worker.py, server/app/routes, server/export_labels.py), change this too.
-const ITEMS: Array<[string, string[]]> = [
+// This is the text of a build with a server (ACCOUNTS in src/api/config.ts). PHONE_ONLY below is the other one.
+const WITH_ACCOUNTS: Array<[string, string[]]> = [
   ['What we collect', [
     'Your account: email, name, birth year and a scrambled form of your password.',
     'Your videos, with their sound and file name, plus anything you type about a session or a shot.',
@@ -43,9 +53,10 @@ const ITEMS: Array<[string, string[]]> = [
   ]],
   ['Videos you film under "Your shots"', [
     'These videos are recorded without sound and saved in the app\'s own storage on your phone. Videos you choose from your library are copied there as they are.',
-    'We do not receive them. The rim you mark and the shots you call stay on your phone too.',
+    'We do not receive the videos. The rim you mark and the shots you call stay on your phone too, unless you send them with "Send my results".',
     'Delete a video in the app to remove it. Removing the app removes all of them, and we cannot get them back.',
   ]],
+  SENDING,
   ['What stays on your phone', [
     'In the phone app, a video you record or pick can be copied into the app\'s temporary storage. We do not delete that copy for you. Your phone may clear it when space runs low. Removing the app clears it too.',
     'Pictures of your shots can stay in the app\'s temporary storage after you sign out or delete a session. Removing the app clears them.',
@@ -66,11 +77,42 @@ const ITEMS: Array<[string, string[]]> = [
   ]],
 ];
 
+/** A build without a server: src/film, src/lib/sendResults.ts and the sample are all there is. */
+const PHONE_ONLY: Array<[string, string[]]> = [
+  ['In short', [
+    'This version has no accounts and no server. Your videos stay on your phone, and we receive nothing unless you send it to us.',
+  ]],
+  ['Your videos', [
+    'Videos you film here are recorded without sound and saved in the app\'s own storage on your phone. Videos you choose from your library are copied there as they are.',
+    'The app looks for your shots on the phone itself. The rim you mark and the calls are saved next to the video.',
+    'Film only people who are happy to be filmed.',
+  ]],
+  SENDING,
+  ['Deleting and losing data', [
+    'Delete a video in the app to remove it and its shots.',
+    'Everything is only on this phone. If you remove the app, or lose the phone, your videos and results are gone and we cannot get them back.',
+    'Copies of videos you picked, pictures of shots and the last results files can stay in the app\'s temporary storage. Your phone may clear it when space runs low. Removing the app clears it too.',
+    'To have results you sent us deleted, ask us in the same place you sent them.',
+  ]],
+  ['The sample session', [
+    'It is made up. The calls you make in it stay on this phone and are not part of the results you send.',
+  ]],
+  ['Age', [
+    'You must be 13 or older to use Airball.',
+  ]],
+  ['No ads and no sale', [
+    'The app shows no ads. We do not sell your data. The app has no outside analytics or ad trackers.',
+  ]],
+  ['Beta estimates', [
+    'Made and missed calls are estimates from a computer model. They are sometimes wrong. When the app cannot tell, it asks you. You can correct any call.',
+  ]],
+];
+
 export default function Privacy() {
   return (
     <Screen testID="screen-privacy" edges={['bottom']}>
       <Text style={[font.h1, { marginBottom: space.lg }]}>Privacy & beta terms</Text>
-      {ITEMS.map(([h, paragraphs]) => (
+      {(ACCOUNTS ? WITH_ACCOUNTS : PHONE_ONLY).map(([h, paragraphs]) => (
         <View key={h} style={{ marginBottom: space.lg }}>
           <Text accessibilityRole="header" style={[font.h3, { marginBottom: 4 }]}>{h}</Text>
           {paragraphs.map((p) => (

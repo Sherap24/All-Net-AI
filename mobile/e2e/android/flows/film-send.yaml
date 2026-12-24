@@ -1,0 +1,7 @@
+appId: com.airballhoops.app
+---
+- scrollUntilVisible:
+    element:
+      id: "film-send-results"
+- tapOn:
+    id: "film-send-results"

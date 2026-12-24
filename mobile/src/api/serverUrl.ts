@@ -51,12 +51,14 @@ export function normalizeServerUrl(input: string, opts: { allowHttp: boolean }):
 /**
  * The server baked in with EXPO_PUBLIC_API_URL. `''` means same origin as the web app, `null` none.
  *
+ * `none` is a build without a server on any platform.
  * Web: `same-origin` or an explicitly empty value is the page's own host; unset is the dev default.
  * Native: there is no page host, and localhost is the phone itself, so without a usable address a
  * release build has no server. Development builds fall back to localhost.
  */
 export function resolveBuildOrigin(env: string | undefined, opts: { web: boolean; dev: boolean }): string | null {
   const value = (env ?? '').trim();
+  if (value.toLowerCase() === 'none') return null;
   if (opts.web) {
     if (value.toLowerCase() === 'same-origin') return '';
     if (value === '') return env !== undefined ? '' : DEV_DEFAULT;

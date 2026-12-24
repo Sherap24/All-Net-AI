@@ -69,11 +69,7 @@ export default function Welcome() {
                 I have an account. <Text style={styles.linkStrong}>Log in</Text>
               </Text>
             </Pressable>
-          ) : (
-            <Pressable testID="welcome-server" accessibilityRole="button" onPress={() => router.navigate('/server')} style={styles.link}>
-              <Text style={styles.linkStrong}>Connect to a server</Text>
-            </Pressable>
-          )}
+          ) : null}
           <Pressable testID="welcome-privacy" accessibilityRole="link" onPress={() => router.navigate('/privacy')} style={styles.link}>
             <Text style={styles.linkText}>Privacy</Text>
           </Pressable>

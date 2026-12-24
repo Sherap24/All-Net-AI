@@ -144,6 +144,15 @@ start
 flow film-open
 flow film-kept
 
+step "Send my results opens the share screen, and Back returns"
+flow film-send
+sleep 3
+shot 25-film-send
+adb shell dumpsys activity activities | grep -E "(topResumedActivity|ResumedActivity)" | tee "$OUT/share.txt"
+grep -qiE "chooser|resolver" "$OUT/share.txt" || { echo "The share screen did not open" >&2; exit 1; }
+adb shell input keyevent KEYCODE_BACK
+flow film-kept
+
 step "Choose a video from the gallery, find its shot, and call it"
 flow film-pick
 sleep 2

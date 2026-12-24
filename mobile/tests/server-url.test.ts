@@ -94,3 +94,7 @@ test('same-origin web media resolves against the page', () => {
 test('hostOf drops the scheme only', () => {
   assert.equal(hostOf('https://a.example.com:8443'), 'a.example.com:8443');
 });
+
+test('"none" is a build without a server, on the web too', () => {
+  for (const web of [true, false]) for (const dev of [true, false]) assert.equal(resolveBuildOrigin(' None ', { web, dev }), null);
+});
