@@ -30,12 +30,20 @@ const SETTLE_S = 1.5;
 /** More than this much changing at once is the camera or the light, not a ball. */
 const TOO_MUCH = 0.5;
 const BALL_CELLS = 3;
+/** While the camera moves, sharp edges flicker. A cell must change by this share of the step to its neighbours more. */
+const EDGE = 0.15;
+/** The rim out of view for longer than this ends the shot, and what is usual there is learned again. */
+const AWAY_S = 0.5;
+/** The first pictures with the rim back are blurred by the turn. Only look again after this long. */
+const BACK_S = 0.5;
 /** Quieter for this long, and the next one is another shot. A ball bouncing on the rim stays one. */
 const APART_S = 1.2;
 /** A ball that passed the rim on its way up may be out of sight above it for longer than that. */
 const FLIGHT_S = 2;
 /** People tap a moment after the ball arrives. Marks made here use the same convention. */
 const LAG_S = 0.4;
+/** For a mark made by the search: when the ball was first seen at the rim. */
+export const seenAt = (t: number): number => Math.max(0, t - LAG_S);
 
 interface Visit {
   first: number;
@@ -52,16 +60,32 @@ interface Visit {
   way: 'rising' | 'up' | 'down';
 }
 
+/** The largest difference between a cell and the ones beside it. */
+function step(cells: Float32Array, i: number): number {
+  const c = i % COLS;
+  const beside = [c > 0 ? i - 1 : -1, c < COLS - 1 ? i + 1 : -1, i - COLS, i + COLS];
+  return Math.max(...beside.map((j) => (cells[j] ? Math.abs(cells[j] - cells[i]) : 0)));
+}
+
 export class RimScan {
   private usual: Float32Array | null = null;
   private lastT = 0;
+  private from = -Infinity;
   private visit: Visit | null = null;
   /** Times to use for marks, in order. */
   readonly found: number[] = [];
 
-  /** One picture: ROWS x COLS grey values, top row first. */
-  push(t: number, grid: ArrayLike<number>): void {
-    if (!this.usual) {
+  /**
+   * One picture: ROWS x COLS grey values, top row first, 0 where the area is outside the picture. `moving` says that the
+   * camera moves, and the area with it. Leave out pictures without the rim.
+   */
+  push(t: number, grid: ArrayLike<number>, moving = false): void {
+    if (this.usual && t - this.lastT > AWAY_S) {
+      this.close();
+      this.usual = null;
+      this.from = t + BACK_S;
+    }
+    if (!this.usual || t < this.from) {
       this.usual = Float32Array.from(grid);
       this.lastT = t;
       return;
@@ -73,10 +97,16 @@ export class RimScan {
     let above = 0;
     let aboveRows = 0;
     const mid = (COLS - 1) / 2;
+    const before = moving ? this.usual.slice() : this.usual;
     for (let i = 0; i < ROWS * COLS; i++) {
+      // Came into the picture, or left it.
+      if (!grid[i] || !this.usual[i]) {
+        this.usual[i] = grid[i];
+        continue;
+      }
       const d = grid[i] - this.usual[i];
       this.usual[i] += d * k;
-      if (Math.abs(d) < CHANGED) continue;
+      if (Math.abs(d) < CHANGED || (moving && Math.abs(d) < CHANGED + EDGE * step(before, i))) continue;
       all++;
       const dy = Math.floor(i / COLS) - RIM_ROW;
       const dx = Math.abs((i % COLS) - mid);
@@ -121,14 +151,20 @@ export class RimScan {
   }
 }
 
+/** A shot the search found, and where the rim was then if the camera has moved. */
+export interface Found {
+  t: number;
+  rim?: Rim;
+}
+
 /**
  * Adds found shots, without a call, to the ones the player called. A shot already called is not added again.
  * Shots without a call, or with only the app's, came from an earlier search, perhaps with the rim in the wrong place, so
  * this one replaces them. What the player took out stays out.
  */
-export function withFound(marks: Mark[], times: number[], removed: Mark[] = []): Mark[] {
+export function withFound(marks: Mark[], found: Found[], removed: Mark[] = []): Mark[] {
   const out = marks.filter((m) => m.call !== null && m.call !== m.app);
   let id = [...marks, ...removed].reduce((n, m) => Math.max(n, m.id), 0);
-  for (const t of times) if (![...out, ...removed].some((m) => Math.abs(m.t - t) < 1.5)) out.push({ id: ++id, t, call: null });
+  for (const f of found) if (![...out, ...removed].some((m) => Math.abs(m.t - f.t) < 1.5)) out.push({ id: ++id, t: f.t, call: null, ...(f.rim ? { rim: f.rim } : {}) });
   return out.sort((a, b) => a.t - b.t);
 }

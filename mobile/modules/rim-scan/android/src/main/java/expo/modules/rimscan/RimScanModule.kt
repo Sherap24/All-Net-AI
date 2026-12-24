@@ -17,17 +17,20 @@ class RimScanModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("RimScan")
 
-    /** `area` is x, y, width, height as fractions of the picture as shown. */
-    AsyncFunction("open") { path: String, area: List<Double>, cols: Int, rows: Int, fps: Double ->
+    /**
+     * `area` is x, y, width, height as fractions of the picture as shown. `rim` is x, y and radius, and the time at
+     * which it is there.
+     */
+    AsyncFunction("open") { path: String, area: List<Double>, cols: Int, rows: Int, fps: Double, rim: List<Double> ->
       val id = nextId.getAndIncrement()
-      readers[id] = AreaReader(path, area, cols, rows, fps)
+      readers[id] = AreaReader(path, area, cols, rows, fps, rim)
       id
     }
 
-    /** The next pictures: their times, and rows x cols bytes for each. No times means the end. */
+    /** The next pictures: their times, rows x cols bytes for each, and where the rim is. No times means the end. */
     AsyncFunction("next") { id: Int, count: Int ->
-      val batch = readers[id]?.next(count) ?: AreaReader.Batch(emptyList(), ByteArray(0))
-      mapOf("times" to batch.times, "cells" to Base64.encodeToString(batch.cells, Base64.NO_WRAP))
+      val batch = readers[id]?.next(count) ?: AreaReader.Batch(emptyList(), ByteArray(0), emptyList())
+      mapOf("times" to batch.times, "cells" to Base64.encodeToString(batch.cells, Base64.NO_WRAP), "rims" to batch.rims)
     }
 
     AsyncFunction("close") { id: Int ->
@@ -40,8 +43,8 @@ class RimScanModule : Module() {
     }
 
     /** Reads the area during one shot. Gives the moments it has pictures of. */
-    AsyncFunction("openShot") { path: String, area: List<Double>, from: Double, to: Double, fps: Double, side: Int, across: Int ->
-      val finder = BallFinder(path, area, from, to, fps, side, across)
+    AsyncFunction("openShot") { path: String, area: List<Double>, from: Double, to: Double, fps: Double, side: Int, across: Int, rim: List<Double> ->
+      val finder = BallFinder(path, area, from, to, fps, side, across, rim)
       val id = nextId.getAndIncrement()
       finders[id] = finder
       mapOf("id" to id, "times" to finder.times)

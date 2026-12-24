@@ -172,6 +172,20 @@ if [ "${CALLS:-0}" = 1 ]; then
   sleep 1
   shot 31-film-calls-recap
   flow film-recap-close
+
+  step "The same with the camera in the hand"
+  adb shell rm /sdcard/Movies/shots.mp4
+  adb push "$(dirname "$0")/calls/moving.mp4" /sdcard/Movies/moving.mp4
+  adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null
+  adb shell am force-stop "$PKG"
+  start
+  flow film-open
+  flow film-pick
+  sleep 2
+  flow film-rim-calls
+  shot 34-film-moving
+  flow film-calls-recap
+  flow film-recap-close
 fi
 check_logs
 

@@ -73,10 +73,12 @@ class BallModel(assets: AssetManager) {
 
 /**
  * The area around the rim during one shot. Keeps a small colour picture of each moment, and lays several side by side
- * for the detector, which takes one large square. See src/film/look.ts.
+ * for the detector, which takes one large square. The area moves with the rim. `rim` is where it is at one time in the
+ * shot: x, y, radius and that time. See src/film/look.ts.
  */
-class BallFinder(path: String, private val area: List<Double>, from: Double, to: Double, fps: Double, private val side: Int, private val across: Int) {
+class BallFinder(path: String, private val area: List<Double>, from: Double, to: Double, fps: Double, private val side: Int, private val across: Int, private val rim: List<Double>) {
   private val tile = side / across
+  private val follower = RimFollower.open(path, rim)
   private val pictures = ArrayList<ByteArray>()
   val times = ArrayList<Double>()
 
@@ -94,8 +96,12 @@ class BallFinder(path: String, private val area: List<Double>, from: Double, to:
           !past && t >= dueUs
         }) { t, image ->
           dueUs = t + stepUs * 3 / 4
-          pictures.add(cut(image, video.rotation, video.colours()))
-          times.add(t / 1_000_000.0)
+          val seconds = t / 1_000_000.0
+          // A moment in which the rim cannot be seen says nothing about where the ball is from it.
+          follower.next(seconds, Luma(image, video.rotation))?.let {
+            pictures.add(cut(image, video.rotation, video.colours(), it))
+            times.add(seconds)
+          }
         }
         if (!more) break
       }
@@ -154,7 +160,7 @@ class BallFinder(path: String, private val area: List<Double>, from: Double, to:
   }
 
   /** The area as `tile` x `tile` colour pixels. What lies outside the picture stays the detector's average grey. */
-  private fun cut(image: Image, rotation: Int, format: MediaFormat?): ByteArray {
+  private fun cut(image: Image, rotation: Int, format: MediaFormat?, place: Place): ByteArray {
     val crop = image.cropRect
     val w = crop.width()
     val h = crop.height()
@@ -166,7 +172,10 @@ class BallFinder(path: String, private val area: List<Double>, from: Double, to:
     val toRgb = Colours.of(format, min(w, h))
     // More than one sample a pixel when the area is much larger than the tile, as in 4K.
     val turned = rotation == 90 || rotation == 270
-    val n = min(4, max(1, ceil(area[2] * (if (turned) h else w) / tile - 0.25).toInt()))
+    val shownW = if (turned) h else w
+    val shownH = if (turned) w else h
+    val n = min(4, max(1, ceil(area[2] * shownW / tile - 0.25).toInt()))
+    val spots = Spots(area, rim, tile * n, tile * n)
     val rgb = FloatArray(3)
     for (y in 0 until tile) for (x in 0 until tile) {
       var ySum = 0f
@@ -174,8 +183,10 @@ class BallFinder(path: String, private val area: List<Double>, from: Double, to:
       var vSum = 0f
       var count = 0
       for (a in 0 until n) for (b in 0 until n) {
-        val u = area[0] + area[2] * (x + (b + 0.5) / n) / tile
-        val v = area[1] + area[3] * (y + (a + 0.5) / n) / tile
+        val across = spots.across(x * n + b, shownW)
+        val down = spots.down(y * n + a, shownW, shownH)
+        val u = place.across(across, down) / shownW
+        val v = place.down(across, down) / shownH
         if (u < 0 || u >= 1 || v < 0 || v >= 1) continue
         val (su, sv) = VideoReader.stored(rotation, u, v)
         val px = max(0.0, su * w - 0.5)

@@ -65,13 +65,15 @@ test('the area is square cells around the rim, also in upright video', () => {
   }
 });
 
+const at = (...times: number[]) => times.map((t) => ({ t }));
+
 test('found shots join the marked ones without doubling them', () => {
-  const marks = withFound([{ id: 4, t: 10, call: 'made' }], [3, 10.6, 20]);
+  const marks = withFound([{ id: 4, t: 10, call: 'made' }], at(3, 10.6, 20));
   assert.deepEqual(marks, [{ id: 5, t: 3, call: null }, { id: 4, t: 10, call: 'made' }, { id: 6, t: 20, call: null }]);
 });
 
 test('searching again replaces what the last search found, but never a call', () => {
-  const marks = withFound([{ id: 1, t: 5, call: null }, { id: 2, t: 9, call: 'missed' }, { id: 3, t: 14, call: null }], [9.3, 20]);
+  const marks = withFound([{ id: 1, t: 5, call: null }, { id: 2, t: 9, call: 'missed' }, { id: 3, t: 14, call: null }], at(9.3, 20));
   assert.deepEqual(marks, [{ id: 2, t: 9, call: 'missed' }, { id: 4, t: 20, call: null }]);
   assert.deepEqual(withFound([{ id: 1, t: 5, call: null }], []), []);
 });
@@ -81,5 +83,40 @@ test("a new search replaces the app's calls, and keeps what the player said", ()
   const changed = { id: 2, t: 20, call: 'made' as const, app: 'missed' as const };
   const settled = { id: 3, t: 30, call: 'missed' as const, app: 'unsure' as const };
   const removed = [{ id: 4, t: 40, call: 'missed' as const, app: 'missed' as const }];
-  assert.deepEqual(withFound([app, changed, settled], [10, 20, 30, 40, 50], removed), [{ id: 5, t: 10, call: null }, changed, settled, { id: 6, t: 50, call: null }]);
+  assert.deepEqual(withFound([app, changed, settled], at(10, 20, 30, 40, 50), removed), [{ id: 5, t: 10, call: null }, changed, settled, { id: 6, t: 50, call: null }]);
+});
+
+test('a found shot remembers where the rim was', () => {
+  const rim = { x: 0.4, y: 0.3, r: 0.02 };
+  assert.deepEqual(withFound([], [{ t: 3, rim }, { t: 9 }]), [{ id: 1, t: 3, call: null, rim }, { id: 2, t: 9, call: null }]);
+});
+
+/** A wall with bright stripes that shake by `shake` of a cell, and shots at `shots`. */
+function stripes(seconds: number, shake: number, shots: Thing[], moving: boolean): number[] {
+  const scan = new RimScan();
+  for (let f = 0; f < seconds * 30; f++) {
+    const t = f / 30;
+    const off = shake * Math.sin(t * 9);
+    const g = Float32Array.from({ length: ROWS * COLS }, (_, i) => {
+      const [c, r] = [i % COLS, Math.floor(i / COLS)];
+      if (shots.some((s) => { const p = s(t); return p && Math.hypot(c - p.x, r - p.y) < p.r; })) return 250;
+      return c % 4 === 0 ? 180 - 120 * Math.abs(off) : c % 4 === 1 ? 60 + 120 * Math.max(0, off) : 60;
+    });
+    scan.push(t, g, moving);
+  }
+  return scan.end();
+}
+
+test('edges that flicker as the camera moves are not a ball, and do not hide one', () => {
+  assert.equal(stripes(12, 0.2, [shot(3), shot(8)], true).length, 2);
+  assert.notEqual(stripes(12, 0.2, [shot(3), shot(8)], false).length, 2);
+});
+
+test('the rim leaving the picture ends the shot, and what comes back is not one', () => {
+  const scan = new RimScan();
+  const plain = (v: number) => new Float32Array(ROWS * COLS).fill(v);
+  for (let f = 0; f < 60; f++) scan.push(f / 30, plain(100), true);
+  // Back after three seconds, in another light and partly outside the picture.
+  for (let f = 150; f < 240; f++) scan.push(f / 30, plain(170).fill(0, 0, f < 200 ? COLS * 8 : COLS * 2), true);
+  assert.deepEqual(scan.end(), []);
 });
