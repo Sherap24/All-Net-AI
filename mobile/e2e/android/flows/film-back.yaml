@@ -1,0 +1,8 @@
+appId: com.airballhoops.app
+---
+- tapOn:
+    id: "film-back"
+- extendedWaitUntil:
+    visible:
+      id: "film-row-0"
+    timeout: 15000

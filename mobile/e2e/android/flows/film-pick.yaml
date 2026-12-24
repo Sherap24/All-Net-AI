@@ -1,0 +1,18 @@
+appId: com.airballhoops.app
+---
+# The system photo picker holds one video, put there by run.sh.
+- tapOn:
+    id: "film-pick"
+- extendedWaitUntil:
+    visible: "(?i).*(video|media) taken on.*"
+    timeout: 30000
+- tapOn: "(?i).*(video|media) taken on.*"
+- runFlow:
+    when:
+      visible: "(?i)(add|done).*"
+    commands:
+      - tapOn: "(?i)(add|done).*"
+- extendedWaitUntil:
+    visible:
+      id: "screen-film-rim"
+    timeout: 60000

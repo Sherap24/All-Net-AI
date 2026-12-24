@@ -3,7 +3,7 @@ import { AccessibilityInfo, Animated, Easing, View } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 
 /**
- * Bounce, the All Net AI mascot: a stitched plush basketball with mismatched
+ * Bounce, the Airball mascot: a stitched plush basketball with mismatched
  * button eyes, felt seams and a patch. Drawn by hand as SVG so it scales and
  * costs nothing to ship. Use it for small moments (empty states, a finished
  * review, a missed streak), never as decoration on every screen.

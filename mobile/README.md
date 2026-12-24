@@ -1,4 +1,4 @@
-# All Net AI — mobile app (beta)
+# Airball: mobile app (beta)
 
 Expo (SDK 58) + expo-router + TypeScript. Runs on iOS/Android (Expo Go or a dev build) and on the web.
 It talks to the FastAPI backend in `../server` using the contract in `../server/API.md`.
@@ -12,16 +12,22 @@ app/                    expo-router routes
   (tabs)/               index (Today: streak, week, daily goal, sessions), trends (Progress), new (record), profile (You)
   session/[id]/         hoop (confirm hoop), processing, index (session detail + shot review), review (quick Make/Miss review)
   sample/               offline sample workout: Today, film review, recap (no account, no server)
+  film/                 "Your shots": film or choose a video, mark the rim, slow motion, close-up, recap (no account, no server)
   server.tsx            choose the server this phone talks to (https only in a release build)
   privacy.tsx           privacy & beta terms
 src/api/                typed client (types.ts mirrors API.md), upload with progress, media URL resolving
 src/auth/               auth context, token storage (SecureStore on native, localStorage on web)
 src/sample/             the sample's shots, clips and calls, kept only on this phone
+src/film/               the player's own videos: rules (model.ts), finding shots (scan.ts), make or miss (look.ts, judge.ts), private storage (store.ts)
+modules/rim-scan/       Android module that reads the area around the rim from a video and runs the ball detector on it
 src/components/         UI kit, court/ (Today), review/ (film review), recap/, capture/, session card, shot row/review sheet, hoop editor, line chart, Bounce mascot
 src/lib/                formatting, dialogs/share, video picking, polling hooks, day/streak helpers
 scripts/mock-api.mjs    dependency-free mock of the API for UI work
 scripts/serve-dist.mjs  static server with SPA fallback for the web export
 e2e/smoke.mjs           Playwright smoke test of the full flow
+e2e/film.mjs            Playwright walk through "Your shots" with a real video
+e2e/film-taps.mjs       the same screens under double taps and impatient ones
+e2e/film-calls.mjs      the same, with shots the app calls itself (stand-in for the ball detector)
 e2e/android/            walk through the installed Android app (adb + Maestro)
 tests/                  unit tests for the arithmetic and storage rules (Node, no device)
 ```
@@ -101,6 +107,14 @@ scripts/android/fetch.sh /tmp/ci            # newest CI build; check the commit 
 scripts/android/sign.sh /tmp/ci <output>    # key folder: ALLNET_SIGNING_DIR
 ```
 
+`sign.sh` also puts the trained ball detector in the app (`BALL_MODEL`). It is private, so CI builds do not have it: in
+those the player calls every shot. Make the phone's version of it with `training/shrink_for_phone.py`, and try the app's
+calls on a video on a computer with `scripts/film-calls/call-shots.mjs`.
+
+The camera may move: `RimFollower.kt` follows the rim by what is around it, and the search, the calls and the close-up
+go with it. `scripts/film-calls/follow-rim.mjs` is the same thing for a computer, so change both. On a background with
+nothing to hold on to, such as a bare wall, the camera has to stand still.
+
 Never commit the key folder. Raise `android.versionCode` in `app.json` for every Play upload. A copy installed by
 hand must be uninstalled before installing from Play, because Play signs with its own key.
 
@@ -116,10 +130,12 @@ eas submit --platform ios     # uploads to App Store Connect -> TestFlight
 eas update --branch production --message "..."   # over-the-air JS updates
 ```
 
-Bundle ids are set in `app.json` (`ai.allnet.app`); change them before the first store build if needed.
+Bundle ids are set in `app.json` (`com.airballhoops.app`); they cannot change once the app is created in a store.
 
 ## Notes
 
-- Recording uses the system camera via `expo-image-picker` (no in-app camera UI yet).
+- "Your shots" (`app/film`) films with `react-native-vision-camera` at 1080p, asking for 60 frames a second, without sound.
+  Slow motion only changes the playback speed, so it shows the frames the camera caught and no invented ones.
+- Recording for upload still uses the system camera via `expo-image-picker`.
 - Uploads use `XMLHttpRequest` for progress; native sends `{uri, name, type}`, web sends the picked `File`.
 - Analytics go only to the API's `POST /events` (fire-and-forget).

@@ -3,6 +3,8 @@
 #   sign.sh <folder with allnet-ci.apk and allnet-ci.aab> <output folder>
 # The key lives in ALLNET_SIGNING_DIR and is created on first use only. Losing it means the
 # installed app can no longer be updated, so keep a backup of that folder.
+# The trained ball detector goes in here too, because it is private: BALL_MODEL, made with
+# training/shrink_for_phone.py. Set BALL_MODEL=none for an app in which the player calls every shot.
 # Needs: a JDK 17+, zip, and `apt-get install apksigner` (for Google's apksig library).
 set -euo pipefail
 umask 077
@@ -10,11 +12,14 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 IN=$1
 OUT=$2
 KEYS=${ALLNET_SIGNING_DIR:-/mnt/project-files/android-signing}
+MODEL=${BALL_MODEL:-/mnt/project-files/phone-calls/model/ball-finder.onnx}
 APKSIG=${APKSIG_JAR:-/usr/share/java/apksig.jar}
 KS=$KEYS/allnet-upload.jks
 PROPS=$KEYS/keystore.properties
 [ -z "${CI:-}" ] || { echo "Refusing to use the private key in CI" >&2; exit 1; }
 [ -f "$APKSIG" ] || { echo "Missing $APKSIG: apt-get install apksigner" >&2; exit 1; }
+
+[ "$MODEL" = none ] || [ -s "$MODEL" ] || { echo "Missing the ball detector $MODEL (or set BALL_MODEL=none)" >&2; exit 1; }
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -39,12 +44,18 @@ CERT=$(keytool -exportcert -keystore "$KS" -alias "$ALIAS" -storepass:file "$TMP
 mkdir -p "$OUT"
 tool() { java -cp "$APKSIG" "$HERE/ApkTool.java" "$@" 2> >(grep -v '^Picked up ' >&2); }
 
+# The app as built, with the ball detector in it.
+with_model() {
+  if [ "$MODEL" = none ]; then cp "$1" "$2"; else "$HERE/add-model.sh" "$1" "$MODEL" "$2"; fi
+}
+
 echo "== APK"
-tool sign "$IN/allnet-ci.apk" "$TMP/app.apk" "$KS" "$PROPS"
+with_model "$IN/allnet-ci.apk" "$TMP/in.apk"
+tool sign "$TMP/in.apk" "$TMP/app.apk" "$KS" "$PROPS"
 tool verify "$TMP/app.apk" "$CERT"
 
 echo "== AAB"
-cp "$IN/allnet-ci.aab" "$TMP/app.aab"
+with_model "$IN/allnet-ci.aab" "$TMP/app.aab"
 # Play accepts one signer only, so CI's debug signature goes first.
 zip -q -d "$TMP/app.aab" 'META-INF/MANIFEST.MF' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.DSA' 'META-INF/*.EC' || [ $? = 12 ]
 jarsigner -keystore "$KS" -storepass:file "$TMP/pw" -sigalg SHA256withRSA -digestalg SHA-256 \

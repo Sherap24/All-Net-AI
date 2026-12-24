@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- The net, a beat after a clean make. The whole mark sits inside r=312 of the centre (Android's 66dp safe circle). -->
-  <g id="mark" transform="translate(531 525) rotate(-10) scale(.95) translate(-517 -533)">
-    <path class="rim" fill="#F27A2A" fill-rule="evenodd" d="M246 340A254 119 0 1 1 754 340A254 119 0 1 1 246 340ZM326 338A174 50 0 1 0 674 338A174 50 0 1 0 326 338Z"/>
-    <path class="net" fill="#D7FF3F" fill-rule="evenodd" d="M300 452C318 560 344 644 392 706C450 780 566 806 728 752C672 712 656 600 700 452Q666 474 632 481L588 622L516 500L440 618L374 481Q336 474 300 452ZM518 592L572 682L526 744L462 679Z"/>
-  </g>
-</svg>

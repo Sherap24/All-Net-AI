@@ -39,7 +39,7 @@ export default function Signup() {
       return;
     }
     if (!consentAnalysis) {
-      setError('Please allow All Net AI to analyze your videos. The app cannot work without it.');
+      setError('Please allow Airball to analyze your videos. The app cannot work without it.');
       return;
     }
     setError(null);
@@ -99,7 +99,7 @@ export default function Signup() {
           testID="signup-consent-training"
           checked={consentTraining}
           onChange={setConsentTraining}
-          label="Help improve the model by letting All Net AI use my videos and corrections for training"
+          label="Help improve the model by letting Airball use my videos and corrections for training"
           description="Optional. If on, we keep your full videos and corrections to retrain the model. You can turn this off anytime in Profile."
         />
         <Pressable testID="signup-privacy-link" accessibilityRole="link" onPress={() => router.push('/privacy')} style={{ minHeight: 48, justifyContent: 'center', marginVertical: space.xs }}>

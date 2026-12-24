@@ -11,7 +11,7 @@ const icon = (on: IconName, off: IconName) =>
     return <Ionicons name={focused ? on : off} color={color as string} size={24} />;
   };
 
-/** Quiet on purpose: each screen has one volt action, and the tab bar does not compete with it. */
+/** Quiet on purpose: each screen has one yellow action, and the tab bar does not compete with it. */
 export default function TabsLayout() {
   const { bottom } = useSafeAreaInsets();
   return (

@@ -37,6 +37,9 @@ cache/
 
 # Large media and model artifacts
 *.mp4
+# Drawn pink balls for the Android walk, made by make.py beside them; not anyone's video
+!mobile/e2e/android/calls/shots.mp4
+!mobile/e2e/android/calls/moving.mp4
 *.mov
 *.avi
 *.mkv

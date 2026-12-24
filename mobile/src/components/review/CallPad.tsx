@@ -4,15 +4,19 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { colors, display } from '../../theme';
 
+const REVIEW_IDS = { miss: 'review-missed', make: 'review-made', middle: 'review-skip' };
+
 /**
- * The centre circle, split into the two calls: Miss on the left, Make on the right, Skip in the
- * middle. All three sit in one thumb's reach and are drawn as shapes, labels and icons, so
+ * The centre circle, split into the two calls: Miss on the left, Make on the right, and a
+ * third answer in the middle. All three sit in one thumb's reach and are drawn as shapes, labels and icons, so
  * colour is never the only cue.
  */
-export function CallPad({ radius: R, disabled, onMiss, onMake, onSkip }: { radius: number; disabled: boolean; onMiss: () => void; onMake: () => void; onSkip: () => void }) {
+export function CallPad({ radius: R, disabled, onMiss, onMake, onSkip, middle = { title: 'Skip', label: 'Skip for now' }, ids = REVIEW_IDS }: { radius: number; disabled: boolean; onMiss: () => void; onMake: () => void; onSkip: () => void; middle?: { title: string; label: string }; ids?: typeof REVIEW_IDS }) {
   const r = Math.max(R * 0.45, 56); // keeps Skip 48 high on small phones
   const g = 4;
   const w = R * 2;
+  /** Small pads have a relatively big middle, so the words shrink to stay clear of it. */
+  const word = Math.min(R * 0.21, (R - r) * 0.38);
   const quarter = (dir: -1 | 1) =>
     `M${R + dir * g} ${R - Math.sqrt(R * R - g * g)} A${R} ${R} 0 0 ${dir === 1 ? 1 : 0} ${R + dir * R} ${R} H${R + dir * r} A${r} ${r} 0 0 ${dir === 1 ? 0 : 1} ${R + dir * g} ${R - Math.sqrt(r * r - g * g)} Z`;
   const inner = r - 8;
@@ -32,7 +36,7 @@ export function CallPad({ radius: R, disabled, onMiss, onMake, onSkip }: { radiu
           </Svg>
           <View style={[styles.label, dir === -1 ? { left: R * 0.1, right: R * 0.22 } : { right: R * 0.1, left: R * 0.22 }, { top: R * 0.34 }]} pointerEvents="none">
             <Ionicons name={icon} size={22} color={colors.onAccent} />
-            <Text allowFontScaling={false} style={[styles.word, { fontSize: R * 0.21, lineHeight: R * 0.25 }]}>{label}</Text>
+            <Text allowFontScaling={false} style={[styles.word, { fontSize: word, lineHeight: word * 1.19 }]}>{label}</Text>
           </View>
         </>
       )}
@@ -40,12 +44,12 @@ export function CallPad({ radius: R, disabled, onMiss, onMake, onSkip }: { radiu
   );
   return (
     <View style={{ width: w, height: R }}>
-      {side(-1, 'Miss', 'close', 'review-missed', colors.missed, onMiss)}
-      {side(1, 'Make', 'checkmark', 'review-made', colors.made, onMake)}
+      {side(-1, 'Miss', 'close', ids.miss, colors.missed, onMiss)}
+      {side(1, 'Make', 'checkmark', ids.make, colors.made, onMake)}
       <Pressable
-        testID="review-skip"
+        testID={ids.middle}
         accessibilityRole="button"
-        accessibilityLabel="Skip for now"
+        accessibilityLabel={middle.label}
         disabled={disabled}
         onPress={onSkip}
         style={({ pressed }) => [
@@ -54,7 +58,7 @@ export function CallPad({ radius: R, disabled, onMiss, onMake, onSkip }: { radiu
           pressed && { backgroundColor: colors.surfaceAlt },
         ]}
       >
-        <Text allowFontScaling={false} style={styles.skipText}>Skip</Text>
+        <Text allowFontScaling={false} style={[styles.skipText, middle.title.length > 6 && { fontSize: 14 }]}>{middle.title}</Text>
       </Pressable>
     </View>
   );

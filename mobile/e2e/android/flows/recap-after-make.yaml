@@ -1,5 +1,5 @@
 # 12 of 20 judged plus one Make is 13 of 21, which is 62%.
-appId: ai.allnet.app
+appId: com.airballhoops.app
 ---
 - tapOn:
     id: "review-close"

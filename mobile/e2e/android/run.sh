@@ -3,11 +3,12 @@
 # it starts on its own (no Metro, no server). If the welcome screen offers the sample workout it
 # also walks through it with Maestro. Usage: run.sh <apk> <output folder>
 #
+# CALLS=1 also checks the app's own calls. The APK must have calls/finder.bin in it as its ball detector.
 # REQUIRE_SAMPLE=1 fails when the sample button is missing instead of stopping after the cold start.
 set -euo pipefail
 APK=$1
 OUT=$2
-PKG=ai.allnet.app
+PKG=com.airballhoops.app
 FLOWS=$(cd "$(dirname "$0")/flows" && pwd)
 export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
 mkdir -p "$OUT"
@@ -117,6 +118,90 @@ sleep 3
 start
 flow pending-11
 shot 11-resumed
+
+step "Record a video, slow it down, mark a make"
+adb push "$(dirname "$0")/../../assets/sample/shot-04.mp4" /sdcard/Movies/clip.mp4
+adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null
+adb shell am force-stop "$PKG"
+start
+flow film-open
+shot 20-film-home
+flow film-record-start
+sleep 6
+shot 21-film-recording
+flow film-record-stop
+sleep 2
+shot 22-film-rim
+flow film-rim-skip
+flow film-watch
+shot 24-film-marked
+flow film-back
+shot 25-film-list
+
+step "The video and its mark survive a force stop"
+adb shell am force-stop "$PKG"
+start
+flow film-open
+flow film-kept
+
+step "Choose a video from the gallery, find its shot, and call it"
+flow film-pick
+sleep 2
+shot 26-film-picked
+flow film-rim-find
+shot 27-film-shot-found
+flow film-call
+sleep 1
+shot 28-film-recap
+flow film-recap-shot
+shot 29-film-home-two
+
+if [ "${CALLS:-0}" = 1 ]; then
+  step "The app calls a make and a miss, and asks about the one it could not see"
+  adb shell rm /sdcard/Movies/clip.mp4
+  adb push "$(dirname "$0")/calls/shots.mp4" /sdcard/Movies/shots.mp4
+  adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null
+  adb shell am force-stop "$PKG"
+  start
+  flow film-open
+  flow film-pick
+  sleep 2
+  flow film-rim-calls
+  shot 30-film-unsure
+  flow film-calls-recap
+  sleep 1
+  shot 31-film-calls-recap
+  flow film-recap-close
+
+  step "The same with the camera in the hand"
+  adb shell rm /sdcard/Movies/shots.mp4
+  adb push "$(dirname "$0")/calls/moving.mp4" /sdcard/Movies/moving.mp4
+  adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null
+  adb shell am force-stop "$PKG"
+  start
+  flow film-open
+  flow film-pick
+  sleep 2
+  flow film-rim-calls
+  shot 34-film-moving
+  flow film-calls-recap
+  flow film-recap-close
+fi
+check_logs
+
+step "A recording survives the app being killed halfway"
+flow film-record-again
+sleep 25
+adb shell am force-stop "$PKG"
+start
+flow film-open
+shot 32-film-after-kill
+flow film-killed-kept
+sleep 2
+shot 33-film-killed-video
+check_logs
+adb shell am force-stop "$PKG"
+start
 
 step "Large text"
 adb shell settings put system font_scale 1.3

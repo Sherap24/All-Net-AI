@@ -1,0 +1,8 @@
+appId: com.airballhoops.app
+---
+- tapOn:
+    id: "film-stop"
+- extendedWaitUntil:
+    visible:
+      id: "screen-film-rim"
+    timeout: 60000

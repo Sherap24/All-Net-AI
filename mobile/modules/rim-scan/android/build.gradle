@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.rimscan"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+    consumerProguardFiles "consumer-rules.pro"
+  }
+}
+
+dependencies {
+  // The newest version whose Android build does not report usage to Microsoft (1.29 to 1.32 were checked and do).
+  // Videos and what is found in them must stay on the phone, so look inside a newer one before moving to it.
+  implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.28.0'
+}

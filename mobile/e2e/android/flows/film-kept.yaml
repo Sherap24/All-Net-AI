@@ -1,0 +1,5 @@
+appId: com.airballhoops.app
+---
+- extendedWaitUntil:
+    visible: ".*1 of 1 went in.*"
+    timeout: 15000
