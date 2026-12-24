@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 
-import { PAINT, mark } from './scenes.mjs';
+import { ICON, mark } from './scenes.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -21,7 +21,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const assets = join(root, 'assets');
 const icons = join(root, 'public/icons');
 const play = process.argv[2];
-const BG = PAINT.sky;
+const BG = ICON.bg;
 
 const art = mark();
 const mono = mark({ flat: '#FFFFFF' });
@@ -101,20 +101,18 @@ if (play) {
   await addAlphaChannel(join(play, 'icon-512.png'), 512);
 
   const font = uri(
-    join(root, 'node_modules/@expo-google-fonts/sedgwick-ave-display/400Regular/SedgwickAveDisplay_400Regular.ttf'),
+    join(root, 'node_modules/@expo-google-fonts/barlow-condensed/700Bold/BarlowCondensed_700Bold.ttf'),
     'font/ttf',
   );
-  // Same two layers as Welcome, without the ball: Google may read a cartoon ball as an app for children.
+  // The icon's mark beside the name, on the same black as the app.
   await shot(
     join(play, 'feature-graphic-1024x500.png'),
     1024,
     500,
-    `<style>@font-face{font-family:Tag;src:url(${font})}
-      .city,.hoop,.name{position:absolute}
-      .city{left:0;bottom:-20px;transform:scale(.6);transform-origin:bottom left}
-      .hoop{right:0;top:16px;transform:scale(.5);transform-origin:top right}
-      .name{left:52px;top:40px;font:212px/1.1 Tag;color:${PAINT.ink}}</style>
-     <div class="city">${city(1720)}</div><div class="hoop">${hoop({ withBall: false })}</div><div class="name">Airball</div>`,
+    `<style>@font-face{font-family:Disp;src:url(${font})}
+      .row{display:flex;align-items:center;gap:24px;height:500px;padding-left:72px}
+      .name{font:180px/1 Disp;color:#F2F3EF}</style>
+     <div class="row">${svg(360)}<div class="name">Airball</div></div>`,
   );
 }
 await browser.close();
