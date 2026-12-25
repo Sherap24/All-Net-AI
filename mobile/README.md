@@ -100,7 +100,7 @@ Screenshots go to `/tmp/mobile-shots` (`SHOTS_DIR`). Against the real backend, b
 installs the APK on an emulator with the network off and walks through the sample workout. Run it by hand with the
 `api_url` input to build in a server address. Without it the build has no
 accounts: sign-up, log-in and "Connect to a server" are left out (`ACCOUNTS` in `src/api/config.ts`), and results only leave
-the phone as a file the player sends from "Your shots". `EXPO_PUBLIC_API_URL=none` gives the same on the web, and
+the phone when the player taps "Send feedback" (`feedback/README.md` says where that goes). `EXPO_PUBLIC_API_URL=none` gives the same on the web, and
 `e2e/no-accounts.mjs` checks it. The files are attached to a draft release named `ci-android-<run id>`
 and signed with the public debug key, so they are for testing only.
 

@@ -3,14 +3,36 @@ appId: com.airballhoops.app
 # Back is pressed here and not from run.sh: the share screen closes by itself when Maestro ends.
 - scrollUntilVisible:
     element:
-      id: "film-send-results"
+      id: "film-feedback"
 - tapOn:
-    id: "film-send-results"
+    id: "film-feedback"
+- tapOn:
+    id: "feedback-note"
+- inputText: "Nice app"
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: feedback-typing
+- tapOn:
+    id: "feedback-send"
 - waitForAnimationToEnd:
     timeout: 8000
-- takeScreenshot: share-screen
-- back
+- takeScreenshot: feedback-sent
+# A build that sends by itself is offline here, so it must say that nothing was sent.
+- runFlow:
+    when:
+      true: ${FEEDBACK == "1"}
+    commands:
+      - extendedWaitUntil:
+          visible: ".*didn't send.*"
+          timeout: 40000
+- runFlow:
+    when:
+      true: ${FEEDBACK != "1"}
+    commands:
+      - back
 - extendedWaitUntil:
     visible:
-      id: "film-send-results"
+      id: "feedback-send"
     timeout: 15000
+- tapOn:
+    id: "feedback-close"

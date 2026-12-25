@@ -51,6 +51,7 @@ jobs:
         working-directory: mobile/android
         env:
           EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+          EXPO_PUBLIC_FEEDBACK_URL: ${{ secrets.FEEDBACK_URL }}
           NODE_ENV: production
         run: |
           ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace \
@@ -129,7 +130,7 @@ jobs:
           disable-animations: false
           # The runner's own defaults, except for the camera: they turn it off, and we record with it.
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
-          script: CALLS=1 REQUIRE_SAMPLE=1 bash mobile/e2e/android/run.sh ${{ runner.temp }}/walk.apk shots
+          script: CALLS=1 REQUIRE_SAMPLE=1 FEEDBACK=${{ secrets.FEEDBACK_URL != '' && '1' || '0' }} bash mobile/e2e/android/run.sh ${{ runner.temp }}/walk.apk shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
