@@ -3,8 +3,8 @@ import { Platform } from 'react-native';
 import { API_PREFIX, normalizeServerUrl, resolveBuildOrigin, resolveMedia, type UrlCheck } from './serverUrl';
 
 /**
- * Which server the app talks to. The build's EXPO_PUBLIC_API_URL is the default; a tester can
- * save another address in app/server.tsx. See resolveBuildOrigin for what the build value means.
+ * Which server the app talks to. The build's EXPO_PUBLIC_API_URL is the default; a tester of
+ * a build that has one can save another address in app/server.tsx. See resolveBuildOrigin for what the build value means.
  *
  * Changing the server while signed in goes through useAuth().connectServer / disconnectServer,
  * which sign out first, so one server's token never reaches another.
@@ -24,6 +24,12 @@ export const BUILD_ORIGIN = resolveBuildOrigin(process.env.EXPO_PUBLIC_API_URL, 
   web: Platform.OS === 'web',
   dev: __DEV__,
 });
+
+/**
+ * Whether this build has accounts at all. Without a built-in server there is no sign-up, no log-in and
+ * no way to connect to a server, and nothing leaves the phone unless the player sends it.
+ */
+export const ACCOUNTS = BUILD_ORIGIN !== null;
 
 const describe = (saved: string | null): ServerInfo =>
   saved !== null
@@ -59,6 +65,8 @@ export function apiRoot(): string | null {
 /** Reads the saved address once. AuthProvider awaits this before the first request. */
 export function loadServer(): Promise<void> {
   loading ??= (async () => {
+    // An address saved by an earlier build stays unused.
+    if (!ACCOUNTS) return;
     try {
       const raw = await AsyncStorage.getItem(KEY);
       const r = raw ? checkAddress(raw) : null;

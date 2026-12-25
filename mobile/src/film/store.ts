@@ -1,11 +1,12 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import type { PickedVideo } from '../api/types';
 import { discardCopy } from '../lib/discardCopy';
-import { type FilmMeta, newMeta, parseMeta } from './model';
+import { type FilmMeta, newMeta, parseMeta, saveMeta } from './model';
 
 /**
  * The player's own videos. Each has a folder in the app's private storage with the video, a
- * picture and its details. Nothing here is ever sent anywhere; removing the app removes them.
+ * picture and its details. Removing the app removes them. Only the details, never the video or
+ * the picture, leave the phone, and only when the player sends them (lib/sendResults.ts).
  */
 export interface Film extends FilmMeta {
   id: string;
@@ -45,10 +46,9 @@ function read(id: string): Film | null {
 }
 
 function write(id: string, m: FilmMeta) {
-  const { createdAt, source, width, height, durationS, fps, rim, searched, marks, removed } = m;
   // Written beside the old file and then swapped, so closing the app halfway cannot leave half a file.
   const next = new File(folder(id), 'film.json.new');
-  next.writeSync(JSON.stringify({ createdAt, source, width, height, durationS, fps, rim, searched, marks, removed }));
+  next.writeSync(saveMeta(m));
   next.moveSync(new File(folder(id), 'film.json'), { overwrite: true });
 }
 

@@ -8,6 +8,7 @@ import { StatusBar } from 'expo-status-bar';
 import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ACCOUNTS } from '../src/api/config';
 import { AuthProvider, useAuth } from '../src/auth/AuthContext';
 import { colors, text } from '../src/theme';
 
@@ -64,7 +65,9 @@ function RootNavigator() {
       </Stack.Protected>
       <Stack.Screen name="sample" options={{ headerShown: false }} />
       <Stack.Screen name="film" options={{ headerShown: false }} />
-      <Stack.Screen name="server" options={{ title: 'Server' }} />
+      <Stack.Protected guard={ACCOUNTS}>
+        <Stack.Screen name="server" options={{ title: 'Server' }} />
+      </Stack.Protected>
       <Stack.Screen name="privacy" options={{ title: 'Privacy & beta terms', presentation: 'modal' }} />
     </Stack>
   );

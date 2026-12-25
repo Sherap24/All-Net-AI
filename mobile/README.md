@@ -13,7 +13,7 @@ app/                    expo-router routes
   session/[id]/         hoop (confirm hoop), processing, index (session detail + shot review), review (quick Make/Miss review)
   sample/               offline sample workout: Today, film review, recap (no account, no server)
   film/                 "Your shots": film or choose a video, mark the rim, slow motion, close-up, recap (no account, no server)
-  server.tsx            choose the server this phone talks to (https only in a release build)
+  server.tsx            choose the server this phone talks to (https only in a release build; not in a build without a server)
   privacy.tsx           privacy & beta terms
 src/api/                typed client (types.ts mirrors API.md), upload with progress, media URL resolving
 src/auth/               auth context, token storage (SecureStore on native, localStorage on web)
@@ -98,7 +98,10 @@ Screenshots go to `/tmp/mobile-shots` (`SHOTS_DIR`). Against the real backend, b
 
 `.github/workflows/android.yml` builds an APK and an AAB on every push, without a paid build service. It then
 installs the APK on an emulator with the network off and walks through the sample workout. Run it by hand with the
-`api_url` input to build in a server address. The files are attached to a draft release named `ci-android-<run id>`
+`api_url` input to build in a server address. Without it the build has no
+accounts: sign-up, log-in and "Connect to a server" are left out (`ACCOUNTS` in `src/api/config.ts`), and results only leave
+the phone as a file the player sends from "Your shots". `EXPO_PUBLIC_API_URL=none` gives the same on the web, and
+`e2e/no-accounts.mjs` checks it. The files are attached to a draft release named `ci-android-<run id>`
 and signed with the public debug key, so they are for testing only.
 
 To make the files for people, sign them on a private machine:
