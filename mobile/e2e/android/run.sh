@@ -144,6 +144,12 @@ start
 flow film-open
 flow film-kept
 
+step "Send my results opens the share screen, and Back returns"
+flow film-send
+mv share-screen.png "$OUT/25-film-send.png" || true
+adb logcat -d | grep "Displayed .*ChooserActivity" || { echo "The share screen did not open" >&2; exit 1; }
+flow film-kept
+
 step "Choose a video from the gallery, find its shot, and call it"
 flow film-pick
 sleep 2

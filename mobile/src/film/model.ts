@@ -118,6 +118,13 @@ export function parseMeta(raw: string | null, fallbackDate: string): FilmMeta {
   return out;
 }
 
+/** The details as they are saved. Goes through every field of FilmMeta, so a new one cannot be left out. */
+export function saveMeta(m: FilmMeta): string {
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(newMeta('', 'camera')) as Array<keyof FilmMeta>) out[k] = m[k];
+  return JSON.stringify(out);
+}
+
 /** Marks closer together than this are the same shot, tapped twice. */
 export const SAME_SHOT_S = 1;
 
