@@ -356,3 +356,108 @@ def _accepted_selection(box):
     from src.vision.hoop_selection import HoopSelection
 
     return HoopSelection(box=dict(box), status="accepted", reason="test", diagnostics={})
+
+
+# --- Two hoops in view: the ball's arcs pick the one being shot at ---------
+
+NEAR_HOOP = dict(cx=458, cy=100, w=27, h=13)
+FAR_HOOP = dict(cx=114, cy=200, w=14, h=4)
+
+
+def _two_hoops(near_step=1, far_step=1, frames=600):
+    return _hoop_rows(count=frames // near_step, step=near_step, **NEAR_HOOP) + _hoop_rows(
+        count=frames // far_step, step=far_step, **FAR_HOOP
+    )
+
+
+def _ball_falls(hoop, frames, size=None, x_offset=0.0):
+    """One ball falling past the hoop, starting at each of the given frames."""
+    size = size or 0.52 * hoop["w"]
+    rows = []
+    for start in frames:
+        for i in range(9):
+            y = hoop["cy"] + hoop["w"] * (-1.5 + 0.35 * i)
+            rows += _hoop_rows(hoop["cx"] + x_offset, y, 1, start_frame=start + i, w=size, h=size)
+    for row in rows:
+        row["class_name"] = "ball"
+    return rows
+
+
+def _select(rows):
+    return evaluate_auto_hoop_selection(
+        pd.DataFrame(rows), pd.DataFrame(), [], FRAME_W, FRAME_H, FPS
+    )
+
+
+def test_two_equally_visible_hoops_without_shots_are_rejected():
+    assert _select(_two_hoops()).box is None
+
+
+def test_arcs_pick_the_hoop_being_shot_at():
+    result = _select(_two_hoops() + _ball_falls(NEAR_HOOP, [50, 200, 350], x_offset=20))
+    assert result.diagnostics["arc_votes"] == [3, 0]
+    assert result.box["x1"] == NEAR_HOOP["cx"] - NEAR_HOOP["w"] / 2
+    assert result.box["calibration_status"] == CALIBRATION_AUTO_UNCONFIRMED
+
+
+def test_arcs_beat_a_far_hoop_that_is_detected_more_often():
+    rows = _two_hoops(near_step=5)
+    assert _select(rows).box["x1"] == FAR_HOOP["cx"] - FAR_HOOP["w"] / 2
+    result = _select(rows + _ball_falls(NEAR_HOOP, [50, 200, 350]))
+    assert result.box["x1"] == NEAR_HOOP["cx"] - NEAR_HOOP["w"] / 2
+
+
+def test_too_few_arcs_against_the_favourite_reject_it():
+    result = _select(_two_hoops(near_step=5) + _ball_falls(NEAR_HOOP, [50, 200]))
+    assert result.box is None
+    assert "falls toward" in result.reason
+
+
+def test_arcs_split_between_equal_hoops_do_not_decide():
+    rows = _two_hoops() + _ball_falls(NEAR_HOOP, [50, 200, 350]) + _ball_falls(FAR_HOOP, [90, 240, 390])
+    assert _select(rows).box is None
+
+
+def test_near_ball_in_front_of_a_far_hoop_does_not_vote():
+    result = _select(_two_hoops() + _ball_falls(FAR_HOOP, [50, 200, 350], size=15))
+    assert result.diagnostics["arc_votes"] == [0, 0]
+    assert result.box is None
+
+
+def test_still_ball_like_part_of_the_hoop_does_not_vote():
+    still = []
+    for y in (NEAR_HOOP["cy"] - 12, NEAR_HOOP["cy"] + 12):
+        still += _hoop_rows(NEAR_HOOP["cx"], y, 600, step=1, w=13, h=13)
+    for row in still:
+        row["class_name"] = "ball"
+    assert _select(_two_hoops() + still).diagnostics["arc_votes"] == [0, 0]
+
+
+def test_several_hoops_in_view_needs_them_in_the_same_frames():
+    from src.vision.hoop_selection import several_hoops_in_view
+
+    assert several_hoops_in_view(pd.DataFrame(_two_hoops()), FRAME_W, FPS)
+    # One hoop, camera moved halfway through.
+    moved = _hoop_rows(count=300, step=1, **NEAR_HOOP) + _hoop_rows(
+        count=300, step=1, start_frame=300, **{**NEAR_HOOP, "cx": 200}
+    )
+    assert not several_hoops_in_view(pd.DataFrame(moved), FRAME_W, FPS)
+    assert not several_hoops_in_view(pd.DataFrame(), FRAME_W, FPS)
+
+
+def test_model_hoops_are_never_mixed_into_one_box():
+    # The median over both hoops is an empty spot between them.
+    dets = pd.DataFrame(_two_hoops() + _ball_falls(NEAR_HOOP, [50, 200, 350]))
+    attempts = [_Attempt(1, 50, "right", 45, 60)]
+    picked = evaluate_auto_hoop_selection(dets, pd.DataFrame(), [], FRAME_W, FRAME_H, FPS)
+    out = detections_for_outcome_with_selected_hoop(
+        dets, picked.box, attempts, FPS, "rfdetr", session_hoop_only=True
+    )
+    hoops = out[out["class_name"] == "hoop"]
+    assert set(hoops["cx"]) == {float(NEAR_HOOP["cx"])}
+    none = detections_for_outcome_with_selected_hoop(
+        dets, None, attempts, FPS, "rfdetr", session_hoop_only=True
+    )
+    assert none[none["class_name"] == "hoop"].empty
+    rejected = _select(_two_hoops())
+    assert resolve_hoop_calibration_status(None, "rfdetr", rejected, True) == CALIBRATION_AUTO_REJECTED

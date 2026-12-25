@@ -75,6 +75,8 @@ video -> pose tracking -> shot candidates -> grouped attempts -> form metrics
                                                    \-> reports, CSVs, annotated video
 ```
 
+With a confirmed rim and a trained ball model, attempts are taken from the ball track instead: an attempt opens when the ball is seen above the rim, and the release is searched back along the ball's path (`src/analysis/ball_first.py`).
+
 | Area | Where |
 |---|---|
 | Pipeline entry point | `src/pipeline/run.py` |
@@ -204,7 +206,7 @@ False and missed attempts come from the pose-based shot detector, not the ball m
 - The trained detector is not distributed here. Without it, ball tracking relies on orange colour and rarely finds the ball near the rim.
 - If two hoops are in view, automatic rim selection can be rejected as ambiguous. Confirm or draw the rim.
 - It expects one shooter in frame, a fixed camera and reasonable light.
-- Dribbling, walking and pump fakes can be picked up as attempts.
+- With a confirmed rim and the trained ball model, an attempt is a ball tracked to the rim. A shot whose ball is never tracked above the rim is missed (a very short airball, for example). Without either, attempts come from arm motion alone, and dribbling, walking and pump fakes can be picked up.
 - Long videos are slow. The Streamlit app has a "Max frames" control.
 
 ## Next steps

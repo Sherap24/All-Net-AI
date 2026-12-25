@@ -6,14 +6,21 @@ dominate the session's hoop detections, persist over time, be spatially
 stable, and not sit on the shooter's release points. When that evidence is
 missing it returns no hoop, so outcomes stay ``uncertain`` instead of being
 computed against a guessed location.
+
+When several hoops persist in view (a second basket down the court), detection
+counts cannot tell which one is being shot at. There every ball that falls past
+a rim votes for that rim (``hoop_arc_votes``).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
+import numpy as np
 import pandas as pd
+
+from src.vision.hoop_zones import EXPECTED_BALL_TO_RIM_RATIO
 
 AUTO_HOOP_CLASSES = ("hoop", "rim", "basket")
 # Everything the outcome logic would treat as a hoop location.
@@ -25,6 +32,20 @@ MIN_SUPPORT_SHARE = 0.60
 MIN_DISTINCT_SECONDS = 3
 MAX_CENTER_IQR_FRACTION = 0.35
 MAX_RELEASE_POINTS_INSIDE_SHARE = 0.5
+
+# Arc votes: one hoop must win clearly, or the votes do not decide.
+MIN_ARC_VOTES = 3
+MIN_ARC_VOTE_SHARE = 0.75
+# A ball at the rim's depth is about half as wide as the rim. A near ball seen
+# in front of a distant rim is far too big for it, and does not vote.
+MIN_VOTE_BALL_TO_RIM = 0.5 * EXPECTED_BALL_TO_RIM_RATIO
+MAX_VOTE_BALL_TO_RIM = 1.5 * EXPECTED_BALL_TO_RIM_RATIO
+ARC_VOTE_REACH_RIM_WIDTHS = 2.0  # sideways, from the rim's centre
+ARC_VOTE_HEIGHT_RIM_WIDTHS = 3.0  # above the rim
+ARC_VOTE_FALL_SEC = 0.25  # from above the rim to below it
+ARC_VOTE_LOOKBACK_SEC = 0.1
+ARC_VOTE_MIN_FALL_RIM_WIDTHS = 0.1  # over the lookback: a still object never votes
+ARC_VOTE_COOLDOWN_SEC = 1.0  # bounces of one shot are one vote
 
 # How the hoop location used for outcomes was established.
 CALIBRATION_MANUAL = "manual_confirmed"
@@ -113,6 +134,107 @@ def _distinct_seconds(cluster: pd.DataFrame, fps: Optional[float]) -> int:
     return int((cluster["frame_index"].astype(float) // rate).nunique())
 
 
+def _median_box(cluster: pd.DataFrame) -> Dict[str, float]:
+    return {k: float(cluster[k].median()) for k in ("x1", "y1", "x2", "y2")}
+
+
+def _persistent_clusters(
+    clusters: List[pd.DataFrame], fps: Optional[float]
+) -> List[pd.DataFrame]:
+    return [
+        c
+        for c in clusters
+        if len(c) >= MIN_SUPPORT_DETECTIONS and _distinct_seconds(c, fps) >= MIN_DISTINCT_SECONDS
+    ]
+
+
+def _hoop_rows(detections_df: pd.DataFrame) -> pd.DataFrame:
+    if (
+        detections_df is None
+        or detections_df.empty
+        or "class_name" not in detections_df.columns
+    ):
+        return pd.DataFrame()
+    return detections_df[
+        detections_df["class_name"].str.lower().isin(AUTO_HOOP_CLASSES)
+    ].copy()
+
+
+def several_hoops_in_view(
+    detections_df: pd.DataFrame, frame_w: int, fps: Optional[float] = None
+) -> bool:
+    """
+    True when two persistent hoop locations are seen in the same frames.
+
+    One hoop seen by a moving camera also gives several locations, but never at
+    the same time.
+    """
+    hoops = _hoop_rows(detections_df)
+    if hoops.empty:
+        return False
+    frames = [
+        set(c["frame_index"].astype(int))
+        for c in _persistent_clusters(_hoop_detection_clusters(hoops, frame_w), fps)
+    ]
+    return any(
+        len(a & b) >= MIN_SUPPORT_DETECTIONS
+        for i, a in enumerate(frames)
+        for b in frames[i + 1 :]
+    )
+
+
+def hoop_arc_votes(
+    detections_df: pd.DataFrame, box: Dict[str, float], fps: Optional[float] = None
+) -> int:
+    """
+    How many separate times a ball fell past this rim.
+
+    A vote needs a ball of the right size for the rim, falling, seen above the
+    rim and then below it within ``ARC_VOTE_FALL_SEC``. Makes and misses both
+    count: either way the shot was aimed at this hoop.
+    """
+    balls = detections_df[detections_df["class_name"].str.lower() == "ball"]
+    rim_w = box["x2"] - box["x1"]
+    if balls.empty or rim_w <= 0:
+        return 0
+    rate = float(fps) if fps and fps > 0 else 30.0
+    size = np.minimum(balls["x2"] - balls["x1"], balls["y2"] - balls["y1"]) / rim_w
+    center_x = (box["x1"] + box["x2"]) / 2.0
+    near = balls[
+        size.between(MIN_VOTE_BALL_TO_RIM, MAX_VOTE_BALL_TO_RIM)
+        & ((balls["cx"] - center_x).abs() <= ARC_VOTE_REACH_RIM_WIDTHS * rim_w)
+        & (balls["cy"] >= box["y1"] - ARC_VOTE_HEIGHT_RIM_WIDTHS * rim_w)
+    ].sort_values("frame_index")
+    t = near["frame_index"].to_numpy(dtype=float) / rate
+    y = near["cy"].to_numpy(dtype=float)
+
+    votes = 0
+    last_vote = -np.inf
+    for i in np.flatnonzero(y < box["y1"]):
+        if t[i] - last_vote < ARC_VOTE_COOLDOWN_SEC:
+            continue
+        before = (t < t[i]) & (t >= t[i] - ARC_VOTE_LOOKBACK_SEC)
+        falling = (y[before] <= y[i] - ARC_VOTE_MIN_FALL_RIM_WIDTHS * rim_w).any()
+        after = (t > t[i]) & (t <= t[i] + ARC_VOTE_FALL_SEC)
+        if falling and (y[after] > box["y2"]).any():
+            votes += 1
+            last_vote = t[i]
+    return votes
+
+
+def _arc_vote_winner(
+    detections_df: pd.DataFrame, clusters: List[pd.DataFrame], fps: Optional[float]
+) -> Tuple[Optional[int], List[int]]:
+    """Index of the cluster the arcs clearly agree on (else ``None``), and all votes."""
+    votes = [hoop_arc_votes(detections_df, _median_box(c), fps) for c in clusters]
+    if not votes:
+        return None, votes
+    best = int(np.argmax(votes))
+    if votes[best] >= MIN_ARC_VOTES and votes[best] >= MIN_ARC_VOTE_SHARE * sum(votes):
+        return best, votes
+    return None, votes
+
+
 def evaluate_auto_hoop_selection(
     detections_df: pd.DataFrame,
     pose_df: Optional[pd.DataFrame],
@@ -124,19 +246,15 @@ def evaluate_auto_hoop_selection(
     """
     Decide whether automatic hoop detections support one session-level hoop box.
 
+    With several persistent hoops, a clear majority of arc votes picks the hoop;
+    votes for a different hoop than the detections favour, without a clear
+    majority, reject the estimate. Without votes the detections decide alone.
+
     Returns a ``HoopSelection`` whose ``box`` is ``None`` unless every evidence
     gate passes. An accepted box is still an unconfirmed automatic estimate and
     is labelled as such (``calibration_status``).
     """
-    if (
-        detections_df is None
-        or detections_df.empty
-        or "class_name" not in detections_df.columns
-    ):
-        return HoopSelection(None, STATUS_NO_DETECTIONS, "no automatic hoop detections")
-    hoops = detections_df[
-        detections_df["class_name"].str.lower().isin(AUTO_HOOP_CLASSES)
-    ].copy()
+    hoops = _hoop_rows(detections_df)
     total = len(hoops)
     if total == 0:
         return HoopSelection(None, STATUS_NO_DETECTIONS, "no automatic hoop detections")
@@ -144,18 +262,21 @@ def evaluate_auto_hoop_selection(
     clusters = _hoop_detection_clusters(hoops, frame_w)
     clusters.sort(key=len, reverse=True)
     top = clusters[0]
+    runner_up = len(clusters[1]) if len(clusters) > 1 else 0
+    persistent = _persistent_clusters(clusters, fps)
+    winner: Optional[int] = None
+    votes: List[int] = []
+    if len(persistent) > 1:
+        winner, votes = _arc_vote_winner(detections_df, persistent, fps)
+        if winner is not None:
+            top = persistent[winner]
+            runner_up = max(len(c) for c in clusters if c is not top)
     support = len(top)
     share = support / total
-    runner_up = len(clusters[1]) if len(clusters) > 1 else 0
     seconds = _distinct_seconds(top, fps)
     width = float(top["width"].median())
     height = float(top["height"].median())
-    box = {
-        "x1": float(top["x1"].median()),
-        "y1": float(top["y1"].median()),
-        "x2": float(top["x2"].median()),
-        "y2": float(top["y2"].median()),
-    }
+    box = _median_box(top)
     release_points = release_points_from_pose(pose_df, grouped_attempts)
     inside = sum(
         1
@@ -173,6 +294,8 @@ def evaluate_auto_hoop_selection(
         "release_points_checked": len(release_points),
         "release_points_inside_box": inside,
         "candidate_box": {k: round(v, 2) for k, v in box.items()},
+        "arc_votes": votes,
+        "chosen_by_arc_votes": winner is not None,
     }
 
     def _reject(reason: str) -> HoopSelection:
@@ -183,7 +306,12 @@ def evaluate_auto_hoop_selection(
             f"automatic rim estimate rejected: only {support} supporting "
             f"detections (need {MIN_SUPPORT_DETECTIONS})"
         )
-    if share < MIN_SUPPORT_SHARE:
+    if winner is None and votes and max(votes) > 0 and persistent[int(np.argmax(votes))] is not top:
+        return _reject(
+            "automatic rim estimate rejected: the most detected hoop is not the "
+            f"one the ball falls toward (arc votes {votes})"
+        )
+    if winner is None and share < MIN_SUPPORT_SHARE:
         return _reject(
             "automatic rim estimate rejected: no dominant hoop location "
             f"({len(clusters)} competing clusters, largest holds {share:.0%} of "
@@ -220,7 +348,11 @@ def evaluate_auto_hoop_selection(
         selected,
         STATUS_ACCEPTED,
         "automatic rim estimate accepted as unconfirmed "
-        f"({support} of {total} detections agree)",
+        + (
+            f"({max(votes)} of {sum(votes)} ball arcs fall toward it)"
+            if winner is not None
+            else f"({support} of {total} detections agree)"
+        ),
         diagnostics,
     )
 
@@ -249,7 +381,8 @@ def resolve_hoop_calibration_status(
     Label how the hoop used for outcomes was established.
 
     An automatic or detector hoop becomes ``*_user_confirmed`` only when the
-    user explicitly confirmed it for this run (``user_confirmed``).
+    user explicitly confirmed it for this run (``user_confirmed``). A detector
+    hoop has a ``selection`` only when several hoops were in view.
     """
     if manual_hoop_box is not None:
         return CALIBRATION_MANUAL
@@ -260,6 +393,8 @@ def resolve_hoop_calibration_status(
         return CALIBRATION_AUTO_REJECTED
     if method == "none":
         return CALIBRATION_NONE
+    if selection is not None and selection.box is None:
+        return CALIBRATION_AUTO_REJECTED
     return CALIBRATION_DETECTOR_CONFIRMED if user_confirmed else CALIBRATION_DETECTOR_UNCONFIRMED
 
 
@@ -330,17 +465,19 @@ def detections_for_outcome_with_selected_hoop(
     grouped_attempts,
     fps: float,
     hoop_detection_method: str,
+    session_hoop_only: bool = False,
 ) -> pd.DataFrame:
     """
     Build the detections the outcome logic may use for the hoop.
 
-    With the automatic rim fallback, raw per-frame hoop rows are never passed
+    With the automatic rim fallback, or when ``session_hoop_only`` is set
+    because the model saw several hoops, raw per-frame hoop rows are never passed
     on: they are replaced by the accepted session-level box, or removed
     entirely when no box was accepted (so no hoop is available for outcomes).
     The raw rows stay untouched in ``ball_hoop_detections.csv``.
     """
     if (
-        "auto_rim_fallback" not in (hoop_detection_method or "")
+        not (session_hoop_only or "auto_rim_fallback" in (hoop_detection_method or ""))
         or detections_df is None
         or detections_df.empty
         or "class_name" not in detections_df.columns

@@ -75,3 +75,51 @@ def test_hoop_box_kind_keeps_previous_behaviour_for_a_rim_bounce():
     _, hoop_row = evaluate(ball_detections(path), hoop_box=RIM_BOX)
     assert rim_row["outcome"] == "missed"
     assert hoop_row["scoring_span_x1"] != rim_row["scoring_span_x1"]
+
+
+def _free_fall_below_rim(fall_factor, fps=60.0):
+    """Ball rolls on the rim, pops up a little and drops inside the rim's ends.
+
+    ``fall_factor`` scales the time axis below the rim: 1.0 is free fall for a
+    60 px (0.457 m) rim, 0.5 is half the free-fall speed.
+    """
+    g = 9.81 * (60.0 / 0.4572) / fps**2
+    path = densify([(405, 190), (430, 60), (455, 96), (465, 84), (470, 78)], max_step=4.0)
+    y, x, t = 78.0, 470.0, 0.0
+    while y < 260:
+        t += 1.0 if y < 100 else fall_factor
+        y = 78.0 + 0.5 * g * t * t
+        path.append((x, y))
+    return ball_detections(path, fps=fps)
+
+
+def test_ball_in_free_fall_below_the_rim_is_not_made():
+    # Rolls off the front of the rim and drops in front of the net: from this
+    # side it stays inside the rim's ends, but nothing slows it.
+    _, row = _rim(_free_fall_below_rim(1.0), fps=60.0, end_frame=200)
+    assert row["outcome"] == "uncertain", row["make_miss_reason"]
+    assert "free-fall speed" in row["make_miss_reason"]
+
+
+def test_free_fall_below_the_rim_is_caught_at_30fps():
+    _, row = _rim(_free_fall_below_rim(1.0, fps=30.0), fps=30.0, end_frame=200)
+    assert row["outcome"] == "uncertain", row["make_miss_reason"]
+    assert "free-fall speed" in row["make_miss_reason"]
+
+
+def test_same_drop_slowed_by_the_net_is_made():
+    _, row = _rim(_free_fall_below_rim(0.5), fps=60.0, end_frame=200)
+    assert row["outcome"] == "made", row["make_miss_reason"]
+
+
+def test_net_fall_ratio_needs_an_observed_high_point():
+    from src.analysis.make_miss_detector import _build_geometry, _net_fall_ratio
+
+    geom = _build_geometry(dict(RIM_BOX, cx=470.0, cy=100.0), 16.0, "ball_diameters")
+    fall = [(f, 470.0, 78.0 + 0.18 * f * f) for f in range(0, 40)]
+    cross_i = max(i for i, p in enumerate(fall) if p[2] < RIM_BOX["y1"])
+    # Already falling when first seen: the true high point is unknown.
+    assert _net_fall_ratio(fall[2:], cross_i - 2, geom, 60.0) is None
+    rise = [(f, 470.0, 78.0 + 0.18 * f * f) for f in range(-8, 0)]
+    ratio = _net_fall_ratio(rise + fall, cross_i + 8, geom, 60.0)
+    assert 0.95 < ratio < 1.05
