@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import { Missing } from '../../../src/components/film/Missing';
 import { useFilm } from '../../../src/components/film/useFilm';
@@ -12,6 +12,7 @@ export default function WatchFilm() {
   const { film, missing, error, change } = useFilm(id);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/film'));
   if (!film) return <Missing gone={missing} />;
+  if (film.freed) return <Redirect href={`/film/${id}/recap`} />;
   return (
     <Watch
       film={film}

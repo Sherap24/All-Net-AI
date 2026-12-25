@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addMark, closeUp, fit, type Mark, isChanged, neighbour, nextWaiting, removeMark, setAppCall, tallyLine, toCall, whoCalled, newMeta, parseMeta, recordLimit, saveMeta, setCall, shotWindow, speedsFor, tally } from '../src/film/model.ts';
+import { addMark, clipWindow, closeUp, fit, type Mark, isChanged, neighbour, nextWaiting, removeMark, setAppCall, tallyLine, toCall, whoCalled, newMeta, parseMeta, recordLimit, saveMeta, setCall, shotWindow, speedsFor, tally } from '../src/film/model.ts';
 
 const NOW = '2026-12-22T20:00:00.000Z';
 
 test('details survive a save, and damaged ones never lose the video', () => {
-  const m = { ...newMeta(NOW, 'library'), width: 270, height: 480, durationS: 12.5, fps: 59.9, rim: { x: 0.7, y: 0.3, r: 0.04 }, rimAt: 2.5, searched: true, marks: [{ id: 1, t: 3, call: 'made' as const, rim: { x: 0.6, y: 0.35, r: 0.05 } }, { id: 2, t: 8, call: null }] };
+  const m = { ...newMeta(NOW, 'library'), width: 270, height: 480, durationS: 12.5, fps: 59.9, rim: { x: 0.7, y: 0.3, r: 0.04 }, rimAt: 2.5, searched: true, marks: [{ id: 1, t: 3, call: 'made' as const, rim: { x: 0.6, y: 0.35, r: 0.05 } }, { id: 2, t: 8, call: null }], kind: 'three' as const, note: 'tired, "left" hand', freed: true };
   assert.deepEqual(parseMeta(saveMeta(m), 'x'), m);
   // Only the details are saved, not what the store adds to them.
   assert.deepEqual(Object.keys(JSON.parse(saveMeta({ ...m, uri: 'file:///x', id: 'a' } as typeof m))).sort(), Object.keys(m).sort());
   for (const bad of [null, '', '{', '[]', '7', 'null']) assert.deepEqual(parseMeta(bad, NOW), newMeta(NOW, 'camera'));
-  const odd = parseMeta(JSON.stringify({ createdAt: 'soon', width: -1, rim: { x: 9, y: 0.5, r: 5 }, marks: [{ id: 2, t: 9, call: 'made' }, { id: 1, t: 4, call: 'missed' }, { id: 1, t: 5, call: 'made' }, { id: 3, t: -1, call: 'made' }, { id: 4, t: 1, call: 'dunk' }, null] }), NOW);
+  const odd = parseMeta(JSON.stringify({ createdAt: 'soon', width: -1, rim: { x: 9, y: 0.5, r: 5 }, marks: [{ id: 2, t: 9, call: 'made' }, { id: 1, t: 4, call: 'missed' }, { id: 1, t: 5, call: 'made' }, { id: 3, t: -1, call: 'made' }, { id: 4, t: 1, call: 'dunk' }, null], kind: 'dunks', note: 7, freed: 'yes' }), NOW);
+  assert.deepEqual([odd.kind, odd.note, odd.freed], [null, '', false]);
   assert.equal(odd.createdAt, NOW);
   assert.equal(odd.width, null);
   assert.deepEqual(odd.rim, { x: 1, y: 0.5, r: 0.2 });
@@ -65,6 +66,9 @@ test('previous and next work from a shot and from any moment', () => {
 test('a replay stays inside the video', () => {
   assert.deepEqual(shotWindow(1, 60), { start: 0, end: 1.7 });
   assert.deepEqual(shotWindow(59.8, 60), { start: 56.8, end: 60 });
+  // A saved clip runs a second longer, also inside the video.
+  assert.deepEqual(clipWindow(10, 60), { start: 7, end: 11.7 });
+  assert.deepEqual(clipWindow(59.8, 60), { start: 56.8, end: 60 });
 });
 
 test('an eighth is only offered when the camera caught enough frames', () => {

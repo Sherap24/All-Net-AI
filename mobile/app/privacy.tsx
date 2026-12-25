@@ -10,12 +10,14 @@ const SENDING: [string, string[]] = ['"Send feedback"', [
   SENDS_ITSELF
     ? 'Nothing is sent until you tap Send. Then what you wrote and your shot results go to us by email, through a Google service.'
     : 'This makes a file and opens your phone\'s share screen. You choose the app and the person it goes to. Nothing is sent until you do.',
-  'Your shot results are the date, length and picture size of each of your videos, where you marked the rim, and the time and call of every shot, including calls you changed or removed. The app version, your phone\'s system version and a random number made for this copy of the app go with them.',
+  'Your shot results are the date, length and picture size of each of your videos, where you marked the rim, and the time and call of every shot, including calls you changed or removed. Shot types and session notes are not part of it. The app version, your phone\'s system version and a random number made for this copy of the app go with them.',
   SENDS_ITSELF
     ? 'We never get your videos or pictures, your name (unless you write it) or your location. Google handles the message and can see your internet address.'
     : 'It has no video, no picture, no location, and no name unless you write it. The app or email you send it with may show us your name or address.',
   'We use it to see who keeps playing, to fix problems and to improve the shot calls.',
 ]];
+
+const CLIPS = 'A clip you save goes to your phone\'s gallery, where other apps can see it. A spreadsheet you export goes where you send it, with your notes in it. We receive neither.';
 
 // Every sentence here describes what the code does today. When you change what is stored, sent or
 // deleted (server/app/worker.py, server/app/routes, server/export_labels.py), change this too.
@@ -59,7 +61,8 @@ const WITH_ACCOUNTS: Array<[string, string[]]> = [
   ['Videos you film under "Your shots"', [
     'These videos are recorded without sound and saved in the app\'s own storage on your phone. Videos you choose from your library are copied there as they are.',
     'We do not receive the videos. The rim you mark and the shots you call stay on your phone too, unless you send them with "Send feedback".',
-    'Delete a video in the app to remove it. Removing the app removes all of them, and we cannot get them back.',
+    'Delete a video in the app to remove it. You can also delete only the video and keep its results. Removing the app removes all of them, and we cannot get them back.',
+    CLIPS,
   ]],
   SENDING,
   ['What stays on your phone', [
@@ -94,7 +97,8 @@ const PHONE_ONLY: Array<[string, string[]]> = [
   ]],
   SENDING,
   ['Deleting and losing data', [
-    'Delete a video in the app to remove it and its shots.',
+    'Delete a video in the app to remove it and its shots, or delete only the video and keep its results.',
+    CLIPS,
     'Everything is only on this phone. If you remove the app, or lose the phone, your videos and results are gone and we cannot get them back.',
     'Copies of videos you picked, pictures of shots and the last results files can stay in the app\'s temporary storage. Your phone may clear it when space runs low. Removing the app clears it too.',
     SENDS_ITSELF

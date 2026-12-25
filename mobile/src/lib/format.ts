@@ -48,3 +48,5 @@ export function parseTimeInput(v: string): number | null {
   if (nums.some((n) => !isFinite(n) || n < 0)) return null;
   return parts.length === 2 ? nums[0] * 60 + nums[1] : nums[0];
 }
+
+export const fmtBytes = (bytes: number): string => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`);
