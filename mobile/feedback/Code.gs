@@ -41,6 +41,8 @@ function doGet() {
 
 /** Run this once by hand: it asks for permission and sends you a first email. */
 function test() {
+  // Asks again if a permission was left out: doPost catches that error, so Google would not ask by itself.
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   var d = { format: 'airball-results', install: 'testtesttesttest', note: 'It works!', app: 'test', system: 'test', sessions: [] };
   console.log(doPost({ postData: { contents: JSON.stringify(d) } }).getContent());
 }

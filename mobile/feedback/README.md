@@ -8,7 +8,7 @@ emails it to that account: the message, a short summary, and the results as a fi
 
 1. Open <https://script.google.com/home/projects/create>, signed in to the account that should get the emails.
 2. Replace everything in the editor with `Code.gs`, and save.
-3. Pick `test` in the function list, press **Run**, and allow it. Google may warn that it has not verified the app: it is your
+3. Pick `test` in the function list, press **Run**, and allow it. Tick every permission box. Google may warn that it has not verified the app: it is your
    own script, so choose Advanced and go on. An email that says "It works!" should arrive.
 4. **Deploy > New deployment**, type **Web app**. Execute as **Me**, access **Anyone**. Deploy, and copy the address that
    ends in `/exec`.
