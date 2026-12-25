@@ -131,16 +131,21 @@ try {
   await page.waitForTimeout(300);
   await pic('07-list');
 
-  // The results go in a file with the calls in it and nothing about where the video is.
+  // Without an address to send to, the feedback goes in a file with the calls in it and nothing about where the video is.
   const download = page.waitForEvent('download');
-  await id('film-send-results').click();
+  await id('film-feedback').click();
+  await id('feedback-note').fill('Nice app');
+  await id('feedback-send').click();
   const sent = await download;
   assert.match(sent.suggestedFilename(), /^airball-results-\d{4}-\d\d-\d\d\.json$/);
   const raw = fs.readFileSync(await sent.path(), 'utf8');
   const results = JSON.parse(raw);
+  assert.equal(results.note, 'Nice app');
   assert.match(results.install, /^[a-z0-9]{16}$/);
   assert.deepEqual(results.sessions.map((x) => x.shots.map((m) => m.call)), [['made']]);
   assert.doesNotMatch(raw, /blob:|file:|thumb/);
+  await id('feedback-close').click();
+  await id('film-row-0').waitFor();
 
   // Everything in it has a call, so it opens on the recap. A call changed from there changes the numbers.
   await id('film-row-0').click();

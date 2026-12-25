@@ -8,7 +8,6 @@ import { canCall } from '../../film/balls';
 import { type Mark, tally, tallyLine, toCall } from '../../film/model';
 import { type Film, films } from '../../film/store';
 import { fmtDate, fmtDateTime, fmtDuration } from '../../lib/format';
-import { sendResults } from '../../lib/sendResults';
 import { CaptureError, pickFromLibrary, recoverPendingVideo, takeRecoveredVideo } from '../../lib/pickVideo';
 import { useOnFocus } from '../../lib/useOnFocus';
 import { colors, display, font, space, text, tnum } from '../../theme';
@@ -36,7 +35,6 @@ export function FilmHome({ onClose }: { /** Leave out where there is nothing to 
   const [error, setError] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [sending, setSending] = useState(false);
   const busy = useRef(false);
 
   useOnFocus(
@@ -72,21 +70,6 @@ export function FilmHome({ onClose }: { /** Leave out where there is nothing to 
     } finally {
       busy.current = false;
       setAdding(false);
-    }
-  };
-
-  const send = async () => {
-    if (busy.current || !list) return;
-    busy.current = true;
-    setError(null);
-    setSending(true);
-    try {
-      await sendResults(await films.list());
-    } catch {
-      setError('Your results could not be shared. Try again.');
-    } finally {
-      busy.current = false;
-      setSending(false);
     }
   };
 
@@ -134,14 +117,10 @@ export function FilmHome({ onClose }: { /** Leave out where there is nothing to 
           </View>
         ) : null}
         {list?.map((f, i) => (i === 0 ? <Latest key={f.id} f={f} width={width - 40} height={148 * (width / 390)} /> : <Row key={f.id} f={f} index={i} />))}
-        {list?.length ? (
-          <View style={styles.send} testID="film-send">
-            <Text style={font.h2} accessibilityRole="header">Help the beta</Text>
-            <Text style={[font.small, { marginTop: 4, marginBottom: space.md, lineHeight: 19 }]}>
-              Send us your dates, shots and calls. You pick how to send them. Your videos are not included.
-            </Text>
-            <Button testID="film-send-results" title="Send my results" variant="secondary" loading={sending} disabled={adding} onPress={() => void send()} />
-            {web ? null : (
+        {list ? (
+          <View style={styles.send}>
+            <Button testID="film-feedback" title="Send feedback" variant="secondary" onPress={() => router.navigate('/film/feedback')} />
+            {web || !list.length ? null : (
               <Text testID="film-only-here" style={[font.small, { marginTop: space.md, lineHeight: 19 }]}>
                 Your videos and results are only on this phone. Removing the app or losing the phone loses them.
               </Text>

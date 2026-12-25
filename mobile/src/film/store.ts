@@ -6,7 +6,7 @@ import { type FilmMeta, newMeta, parseMeta, saveMeta } from './model';
 /**
  * The player's own videos. Each has a folder in the app's private storage with the video, a
  * picture and its details. Removing the app removes them. Only the details, never the video or
- * the picture, leave the phone, and only when the player sends them (lib/sendResults.ts).
+ * the picture, leave the phone, and only when the player sends them (lib/feedback.ts).
  */
 export interface Film extends FilmMeta {
   id: string;

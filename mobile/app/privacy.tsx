@@ -1,15 +1,20 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import { ACCOUNTS } from '../src/api/config';
+import { SENDS_ITSELF } from '../src/lib/feedback';
 import { Screen } from '../src/components/ui';
 import { colors, font, space } from '../src/theme';
 
 // src/film/results.ts decides what is in the file.
-const SENDING: [string, string[]] = ['"Send my results"', [
-  'This makes a file and opens your phone\'s share screen. You choose the app and the person it goes to. Nothing is sent until you do.',
-  'The file holds the date, length and picture size of each of your videos, where you marked the rim, and the time and call of every shot, including calls you changed or removed. It also has the app version, your phone\'s system version and a random number made for this copy of the app.',
-  'It has no video, no picture, no name and no location. The app or email you send it with may show us your name or address.',
-  'We use the results you send us to see who keeps playing and to improve the shot calls.',
+const SENDING: [string, string[]] = ['"Send feedback"', [
+  SENDS_ITSELF
+    ? 'Nothing is sent until you tap Send. Then what you wrote and your shot results go to us by email, through a Google service.'
+    : 'This makes a file and opens your phone\'s share screen. You choose the app and the person it goes to. Nothing is sent until you do.',
+  'Your shot results are the date, length and picture size of each of your videos, where you marked the rim, and the time and call of every shot, including calls you changed or removed. The app version, your phone\'s system version and a random number made for this copy of the app go with them.',
+  SENDS_ITSELF
+    ? 'We never get your videos or pictures, your name (unless you write it) or your location. Google handles the message and can see your internet address.'
+    : 'It has no video, no picture, no location, and no name unless you write it. The app or email you send it with may show us your name or address.',
+  'We use it to see who keeps playing, to fix problems and to improve the shot calls.',
 ]];
 
 // Every sentence here describes what the code does today. When you change what is stored, sent or
@@ -53,7 +58,7 @@ const WITH_ACCOUNTS: Array<[string, string[]]> = [
   ]],
   ['Videos you film under "Your shots"', [
     'These videos are recorded without sound and saved in the app\'s own storage on your phone. Videos you choose from your library are copied there as they are.',
-    'We do not receive the videos. The rim you mark and the shots you call stay on your phone too, unless you send them with "Send my results".',
+    'We do not receive the videos. The rim you mark and the shots you call stay on your phone too, unless you send them with "Send feedback".',
     'Delete a video in the app to remove it. Removing the app removes all of them, and we cannot get them back.',
   ]],
   SENDING,
@@ -77,7 +82,7 @@ const WITH_ACCOUNTS: Array<[string, string[]]> = [
   ]],
 ];
 
-/** A build without a server: src/film, src/lib/sendResults.ts and the sample are all there is. */
+/** A build without a server: src/film, src/lib/feedback.ts and the sample are all there is. */
 const PHONE_ONLY: Array<[string, string[]]> = [
   ['In short', [
     'This version has no accounts and no server. Your videos stay on your phone, and we receive nothing unless you send it to us.',
@@ -92,7 +97,9 @@ const PHONE_ONLY: Array<[string, string[]]> = [
     'Delete a video in the app to remove it and its shots.',
     'Everything is only on this phone. If you remove the app, or lose the phone, your videos and results are gone and we cannot get them back.',
     'Copies of videos you picked, pictures of shots and the last results files can stay in the app\'s temporary storage. Your phone may clear it when space runs low. Removing the app clears it too.',
-    'To have results you sent us deleted, ask us in the same place you sent them.',
+    SENDS_ITSELF
+      ? 'To have feedback you sent deleted, send another one that asks for it from the same phone.'
+      : 'To have results you sent us deleted, ask us in the same place you sent them.',
   ]],
   ['The sample session', [
     'It is made up. The calls you make in it stay on this phone and are not part of the results you send.',

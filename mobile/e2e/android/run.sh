@@ -4,6 +4,7 @@
 # also walks through it with Maestro. Usage: run.sh <apk> <output folder>
 #
 # CALLS=1 also checks the app's own calls. The APK must have calls/finder.bin in it as its ball detector.
+# FEEDBACK=1 is for an APK that was built with the address feedback goes to.
 # REQUIRE_SAMPLE=1 fails when the sample button is missing instead of stopping after the cold start.
 set -euo pipefail
 APK=$1
@@ -144,10 +145,13 @@ start
 flow film-open
 flow film-kept
 
-step "Send my results opens the share screen, and Back returns"
-flow film-send
-mv share-screen.png "$OUT/25-film-send.png" || true
-adb logcat -d | grep "Displayed .*ChooserActivity" || { echo "The share screen did not open" >&2; exit 1; }
+step "Send feedback: the share screen, or a clear message when this build sends by itself and is offline"
+maestro test --debug-output "$OUT/maestro" -e FEEDBACK="${FEEDBACK:-0}" "$FLOWS/film-send.yaml"
+mv feedback-typing.png "$OUT/25-feedback-typing.png" || true
+mv feedback-sent.png "$OUT/25-feedback-sent.png" || true
+if [ "${FEEDBACK:-0}" != 1 ]; then
+  adb logcat -d | grep "Displayed .*ChooserActivity" || { echo "The share screen did not open" >&2; exit 1; }
+fi
 flow film-kept
 
 step "Choose a video from the gallery, find its shot, and call it"
