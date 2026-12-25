@@ -1,0 +1,54 @@
+SHOT ATTEMPTS FROM THE BALL, NET SLOWDOWN AND HOOP VOTES
+Date: 2026-12-24
+Data: the saved trained-model sessions for Horizontal 2, Horizontal V and
+Vertical 1, re-scored with scripts/rescore_outcomes.py --attempts ball. Same
+rim boxes as 2026-12-18_make_miss_rim_rules.txt.
+Truth: the by-eye calls, with the two corrections in section 5 of that file
+(h2 3 and v1 7 are misses, confirmed by the owner): 19 real shots, 6 makes and 13 misses.
+
+1) RESULT (19 real shots)
+                            before        after
+   real shots found         17            19
+   fake attempts            11            0
+   makes called made        4 of 6        4 of 6
+   misses called missed     9 of 13       10 of 13
+   wrong calls              1 (h2 3)      0
+   uncertain                3             5
+   not found                2             0
+   Release after the ball reached the rim: 2 shots before, 0 after.
+   Still uncertain: h2 3, v1 3 and v1 7 (misses), v1 5 and v1 ~1905 (makes).
+   Moving each end of the rim box by -2/0/+2 px and the box by 2 px (27 boxes
+   per clip): 0 wrong calls. Boxes 5 px off can still give wrong calls.
+
+   The rules were developed on these same shots, in one gym. These numbers are
+   optimistic and are NOT the accuracy gate.
+
+2) WHAT CHANGED
+   a) An attempt opens when the tracked ball is above the rim, and the release
+      is searched back along the ball's path (src/analysis/ball_first.py). The
+      pose attempts remain when there is no confirmed rim, no trained ball
+      detector, or too few ball sightings.
+   b) A made call is withheld when the ball falls at 90% or more of free-fall
+      speed below the rim (_net_fall_ratio). A slow fall is not evidence of a
+      make. A hoop without a net would turn makes into uncertain.
+      It rests on one real example, h2 3.
+   c) With several hoops in view and no box drawn, balls falling past a rim
+      vote for it (hoop_arc_votes). On h2 the old choice was a box on the wall
+      between two hoops; calls right went from 1 to 5 of 7 (pose attempts).
+
+3) TRIED AND LEFT OUT
+   - Arc must point at the rim: nothing left to remove after 2a, and it would
+     have rejected 2 real shots.
+   - Sound: a rule fixed before measuring got 0 of 8 makes and 9 of 11 misses
+     (original labels). No feature separated makes from misses (AUC 0.49-0.65).
+   - WASB three-frame ball tracker: not tested, weights not reachable. Three-
+     frame motion found 65 of 78 rim balls the track lacked; a straight line
+     across the gap found 74.
+   - OpenVINO: 1.12x at 32-bit precision. About 4x only on Intel AMX servers
+     with 16-bit floats, which changed some detections. It also sends usage
+     telemetry unless OPENVINO_TELEMETRY_OPTOUT=1 is set before import.
+
+4) KNOWN PROBLEM
+   On h2 shot 1 the ball tracker switches to a second ball for a few frames
+   while the shot is at the rim, although the rim ball was detected in 3 of
+   them. The call is still right.

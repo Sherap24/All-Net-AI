@@ -48,6 +48,18 @@ DESCENT_BASELINE_SEC = 0.035
 # Largest upward step tolerated between observed points of a made passage.
 UPWARD_JITTER_TOLERANCE_PX = 2.0
 MIN_BALL_SIZE_SAMPLES = 3
+# A net slows the ball. A ball still falling at about full free-fall speed one
+# rim width below the rim (a net is about that long) fell in front of or behind
+# the net, even when it looks inside the rim's ends from the camera's side.
+# 0.9 is the published upper end for balls that went through a net; it is not
+# fitted to our shots, where it falls in a wide empty stretch.
+MAX_NET_FALL_RATIO = 0.9
+# Speed is measured this far either side of that depth: wide enough for
+# MIN_NET_FALL_POINTS observations at 30 fps.
+NET_FALL_BAND_RIM_WIDTHS = 0.6
+MIN_NET_FALL_POINTS = 3
+RIM_DIAMETER_M = 0.4572
+GRAVITY_M_S2 = 9.81
 
 EVIDENCE_CLEAN = "clean"
 EVIDENCE_OCCLUDED = "occluded"
@@ -589,7 +601,13 @@ def _evaluate_shot(
     base["scoring_span_x1"] = round(geom.made_x1, 2)
     base["scoring_span_x2"] = round(geom.made_x2, 2)
 
-    release_pt = _release_point(pose_df, release_frame, shooting_side)
+    # A ball-first attempt knows where the ball itself was at the release. It
+    # needs no wrist, which may be missing or belong to someone else.
+    ball_x, ball_y = as_float(shot_row.get("release_ball_x")), as_float(shot_row.get("release_ball_y"))
+    if ball_x is not None and ball_y is not None:
+        release_pt: Optional[Tuple[float, float]] = (ball_x, ball_y)
+    else:
+        release_pt = _release_point(pose_df, release_frame, shooting_side)
     link = analyze_release_linkage(
         window_ball, release_frame, release_pt, rim_zone, hoop_box
     )
@@ -948,6 +966,54 @@ def _judge_rim_passage(
     return base
 
 
+def _net_fall_ratio(
+    obs: List[Obs], cross_i: int, geom: _RimGeometry, fps: float
+) -> Optional[float]:
+    """
+    Fall speed one rim width below the rim, divided by free-fall speed there.
+
+    Free fall starts at the ball's last observed high point before it crossed
+    the rim-top line (``obs[cross_i]``), so a bounce on the rim restarts it.
+    The rim's own width gives the scale (pixels per metre at the rim). About
+    1.0 means nothing slowed the ball below the rim. A low value does NOT prove
+    a make: touching the rim on the way down slows the ball too.
+
+    ``None`` when the high point or the fall was not observed well enough.
+    """
+    rim_w = geom.zone["x2"] - geom.zone["x1"]
+    if rim_w <= 0 or fps <= 0:
+        return None
+    max_gap = max_rim_occlusion_frames(fps)
+
+    top_i = cross_i
+    rise_seen = False
+    for k in range(cross_i - 1, -1, -1):
+        if obs[k + 1][0] - obs[k][0] > max_gap + 1:
+            break
+        if obs[k][2] > obs[top_i][2] + UPWARD_JITTER_TOLERANCE_PX:
+            rise_seen = True
+            break
+        if obs[k][2] < obs[top_i][2]:
+            top_i = k
+    if not rise_seen:
+        # The real high point may be earlier and higher: free fall unknown.
+        return None
+
+    depth_y = geom.bottom + rim_w
+    band = NET_FALL_BAND_RIM_WIDTHS * rim_w
+    fall: List[Obs] = []
+    for p, q in zip(obs[cross_i:], obs[cross_i + 1 :]):
+        if q[2] < p[2] - UPWARD_JITTER_TOLERANCE_PX or q[2] > depth_y + band:
+            break
+        if q[2] >= depth_y - band:
+            fall.append(q)
+    if len(fall) < MIN_NET_FALL_POINTS:
+        return None
+    speed = float(np.polyfit([p[0] for p in fall], [p[2] for p in fall], 1)[0]) * fps
+    gravity_px = GRAVITY_M_S2 * rim_w / RIM_DIAMETER_M
+    return speed / float(np.sqrt(2.0 * gravity_px * (depth_y - obs[top_i][2])))
+
+
 def _judge_rim_box(
     base: Dict[str, Any],
     obs: List[Obs],
@@ -1023,6 +1089,13 @@ def _judge_rim_box(
             return uncertain(
                 "uncertain: ambiguous ball trajectory (rim-top line crossed at the "
                 "edge of the rim, outside the span for a made call)"
+            )
+        fall_ratio = _net_fall_ratio(obs, cross_i, geom, fps)
+        if fall_ratio is not None and fall_ratio >= MAX_NET_FALL_RATIO:
+            return uncertain(
+                "uncertain: ball fell below the rim at full free-fall speed "
+                f"({fall_ratio:.0%}), so it may have dropped in front of or "
+                "behind the net"
             )
         return _judge_rim_passage(
             base, obs, cross_i, geom, link, ball_tracks, post_usable,
