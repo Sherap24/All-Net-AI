@@ -163,8 +163,20 @@ shot 27-film-shot-found
 flow film-call
 sleep 1
 shot 28-film-recap
+flow film-save-clip
+shot 28-film-clip-saved
+adb shell ls -l /sdcard/Movies/Airball
+adb pull /sdcard/Movies/Airball "$OUT/clips"
+python3 "$(dirname "$0")/check-clips.py" "$OUT/clips"
+# Out of the way of the picker, which must hold one video.
+adb shell rm -r /sdcard/Movies/Airball
+adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null
 flow film-recap-shot
 shot 29-film-home-two
+
+step "Delete the video, keep its results"
+flow film-free-up
+shot 29-film-freed
 
 if [ "${CALLS:-0}" = 1 ]; then
   step "The app calls a make and a miss, and asks about the one it could not see"

@@ -20,6 +20,12 @@ export const films = {
     const f = kept.get(id);
     if (f) kept.set(id, { ...f, thumb: uri });
   },
+  async dropVideo(id: string): Promise<void> {
+    const f = kept.get(id);
+    if (!f || f.freed) return;
+    URL.revokeObjectURL(f.uri);
+    kept.set(id, { ...f, freed: true, uri: '', bytes: 0 });
+  },
   async remove(id: string): Promise<void> {
     const f = kept.get(id);
     if (f) URL.revokeObjectURL(f.uri);

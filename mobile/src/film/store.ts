@@ -37,12 +37,15 @@ function read(id: string): Film | null {
   if (!dir.exists) return null;
   const files = dir.list().filter((f): f is File => f instanceof File);
   const video = files.find((f) => VIDEO.test(fileName(f.uri)));
-  if (!video || !video.size) return null;
   const details = files.find((f) => fileName(f.uri) === 'film.json');
   const thumb = files.find((f) => fileName(f.uri) === 'thumb.jpg');
+  if (!video || !video.size) {
+    const m = details ? parseMeta(details.textSync(), new Date().toISOString()) : null;
+    return m?.freed ? { ...m, id, uri: '', thumb: thumb?.uri ?? null, bytes: 0 } : null;
+  }
   // If the app was closed before it saved the details, the video still shows up.
   const date = new Date(video.modificationTime ?? Date.now()).toISOString();
-  return { ...parseMeta(details ? details.textSync() : null, date), id, uri: video.uri, thumb: thumb?.uri ?? null, bytes: video.size };
+  return { ...parseMeta(details ? details.textSync() : null, date), freed: false, id, uri: video.uri, thumb: thumb?.uri ?? null, bytes: video.size };
 }
 
 function write(id: string, m: FilmMeta) {
@@ -80,6 +83,13 @@ export const films = {
   /** Keeps a small picture for the list. */
   async setThumb(id: string, uri: string): Promise<void> {
     await new File(uri).move(new File(folder(id), 'thumb.jpg'), { overwrite: true });
+  },
+  /** Deletes only the video. The results are marked first, so closing the app halfway loses neither. */
+  async dropVideo(id: string): Promise<void> {
+    const f = read(id);
+    if (!f || f.freed) return;
+    write(id, { ...f, freed: true });
+    new File(f.uri).delete();
   },
   async remove(id: string): Promise<void> {
     const d = folder(id);
