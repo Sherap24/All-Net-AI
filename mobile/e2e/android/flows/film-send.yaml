@@ -1,7 +1,16 @@
 appId: com.airballhoops.app
 ---
+# Back is pressed here and not from run.sh: the share screen closes by itself when Maestro ends.
 - scrollUntilVisible:
     element:
       id: "film-send-results"
 - tapOn:
     id: "film-send-results"
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: share-screen
+- back
+- extendedWaitUntil:
+    visible:
+      id: "film-send-results"
+    timeout: 15000
