@@ -92,7 +92,8 @@ class RimFollower(small: Small, private val f: Int, place: Place) {
 
   /**
    * Nothing to hold on to, such as a plain wall: pushed aside, it mostly does not find the way back in the same picture.
-   * Then the camera has to stand still, as it always had to.
+   * Then the camera has to stand still, as it always had to. The busiest spot is left out: on a plain wall that is
+   * the rim itself, which the ball covers, or the ball, which does not stay.
    */
   private val plain: Boolean
 
@@ -103,10 +104,54 @@ class RimFollower(small: Small, private val f: Int, place: Place) {
     height = small.h * f
     view = remember(sizes, place)
     views.add(view)
+    val rest = withoutOneThing(view)
     plain = listOf(NUDGE to 0.0, -NUDGE to 0.0, 0.0 to NUDGE, 0.0 to -NUDGE).count { (u, v) ->
-      val back = settle(sizes, view, Place(place.x + u * place.k, place.y + v * place.k, place.k, place.a), PART)?.place
+      val back = settle(sizes, rest, Place(place.x + u * place.k, place.y + v * place.k, place.k, place.a), PART)?.place
       back == null || hypot(back.x - place.x, back.y - place.y) > STILL * place.k || abs(back.k / place.k - 1) > STILL_SIZE
     } > 1
+  }
+
+  /** The view without the square in which the brightness changes most. */
+  private fun withoutOneThing(view: View): View {
+    val n = POINTS_A_RIM[2]
+    val cols = (2 * SIDE * n).roundToInt() + 1
+    val rows = ((UP + DOWN) * n).roundToInt() + 1
+    val px = view.looks[2]
+    val size = (ONE_THING * n).roundToInt()
+    // Sums over everything above and to the left, so any square takes four of them.
+    val sums = DoubleArray((cols + 1) * (rows + 1))
+    for (j in 0 until rows) for (i in 0 until cols) {
+      val o = j * cols + i
+      val right = if (i + 1 < cols) px[o + 1].toDouble() - px[o] else 0.0
+      val down = if (j + 1 < rows) px[o + cols].toDouble() - px[o] else 0.0
+      val change = if ((right + down).isNaN()) 0.0 else right * right + down * down
+      val at = (j + 1) * (cols + 1) + i + 1
+      sums[at] = change + sums[at - 1] + sums[at - cols - 1] - sums[at - cols - 2]
+    }
+    var most = -1.0
+    var left = 0
+    var top = 0
+    for (j in 0..rows - size) for (i in 0..cols - size) {
+      val a = j * (cols + 1) + i
+      val b = a + size * (cols + 1)
+      val sum = sums[b + size] - sums[b] - sums[a + size] + sums[a]
+      if (sum > most) {
+        most = sum
+        left = i
+        top = j
+      }
+    }
+    val x = left.toDouble() / n - SIDE
+    val y = top.toDouble() / n - UP
+    return View(view.place, view.looks.mapIndexed { level, look ->
+      val spots = SPOTS[level]
+      FloatArray(look.size) {
+        val u = spots[it * 2]
+        val v = spots[it * 2 + 1]
+        val inside = u >= x - 1e-9 && u <= x + ONE_THING && v >= y - 1e-9 && v <= y + ONE_THING
+        if (inside) Float.NaN else look[it]
+      }
+    })
   }
 
   private fun sizes(small: Small): List<Small> = small.half().let { listOf(it, it, small) }
@@ -290,6 +335,9 @@ class RimFollower(small: Small, private val f: Int, place: Place) {
       if ((best?.match ?: -2.0) < NEW_VIEW) for (v in views) if (v !== view) attempt(v, best?.takeIf { it.match > MATCH }?.place ?: here)
     } else {
       for (v in views) {
+        // It is mostly still where it was. The search is coarse and can miss it.
+        attempt(v, v.place)
+        if ((best?.match ?: -2.0) > FINE) break
         for (z in doubleArrayOf(1.0, 0.85, 1.18)) attempt(v, search(sizes, v, Place(v.place.x, v.place.y, v.place.k * z, v.place.a), 1e6))
         if ((best?.match ?: -2.0) > FINE) break
       }
@@ -329,8 +377,11 @@ class RimFollower(small: Small, private val f: Int, place: Place) {
     private const val UP = 4.0
     private const val DOWN = 2.5
 
-    /** Across and down for each point, with this many points a rim width. */
-    private val SPOTS = listOf(2, 3, 6).map { n ->
+    /** Points a rim width, from a rough look to a fine one. */
+    private val POINTS_A_RIM = listOf(2, 3, 6)
+
+    /** Across and down for each point. */
+    private val SPOTS = POINTS_A_RIM.map { n ->
       val cols = (2 * SIDE * n).roundToInt() + 1
       val rows = ((UP + DOWN) * n).roundToInt() + 1
       DoubleArray(cols * rows * 2) { if (it % 2 == 0) (it / 2 % cols).toDouble() / n - SIDE else (it / 2 / cols).toDouble() / n - UP }
@@ -374,6 +425,9 @@ class RimFollower(small: Small, private val f: Int, place: Place) {
     /** A camera on a stand is trusted to stay where it was for this long while something hides the rim. */
     private const val COVERED_S = 3.0
     private const val NUDGE = 0.2
+
+    /** One thing in the picture, such as a ball with its blur, is within a square of this many rim widths. */
+    private const val ONE_THING = 1.6
 
     /** `rim` is x, y and radius in fractions of the picture as shown, and the time at which it is there. */
     fun open(path: String, rim: List<Double>): RimFollower {

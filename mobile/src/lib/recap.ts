@@ -34,3 +34,9 @@ export function judgedLine(made: number, judged: number): string {
   if (!judged) return 'No shots judged yet.';
   return `${made} of ${judged} judged ${judged === 1 ? 'shot' : 'shots'} went in`;
 }
+
+/** The short form for rows: "17 of 29 judged went in". */
+export function judgedShort(made: number, judged: number): string {
+  if (!judged) return 'No shots judged yet';
+  return `${made} of ${judged} judged went in`;
+}

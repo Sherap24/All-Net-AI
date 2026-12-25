@@ -17,16 +17,19 @@ import { fmtDateTime, fmtDuration, fmtPct, parseTimeInput } from '../../../src/l
 import { sessionStats } from '../../../src/lib/stats';
 import { needsCall } from '../../../src/lib/shots';
 import { useOnFocus } from '../../../src/lib/useOnFocus';
+import { dayRows } from '../../../src/lib/dayRows';
+import { useDailyGoal } from '../../../src/lib/useDailyGoal';
+import type { SessionSummary } from '../../../src/api/types';
 import { colors, font, space } from '../../../src/theme';
 
 const CAMERA_LABEL: Record<string, string> = { side: 'Side view', behind: 'Behind', baseline: 'Baseline', front: 'Front', other: 'Other angle' };
 
 function shareSummary(s: SessionDetail) {
   const st = s.stats;
-  const lines = [`🏀 ${sessionTitle(s)} — ${fmtDateTime(s.created_at)}`];
+  const lines = [`${sessionTitle(s)}, ${fmtDateTime(s.created_at)}`];
   if (st) {
-    lines.push(`${st.made}/${st.made + st.missed} judged shots made (${fmtPct(st.make_pct)}) · ${st.attempts} attempts`);
-    if (st.uncertain) lines.push(`${st.uncertain} shots uncertain`);
+    lines.push(`${st.made} of ${st.made + st.missed} judged went in (${fmtPct(st.make_pct)}) · ${st.attempts} shots`);
+    if (st.uncertain) lines.push(`${st.uncertain} can't tell`);
   }
   const top = s.insights?.[0]?.text;
   if (top) lines.push(top);
@@ -54,6 +57,8 @@ export default function SessionDetailScreen() {
   const [missedLabel, setMissedLabel] = useState<'made' | 'missed' | null>(null);
   const [missedErr, setMissedErr] = useState<string | null>(null);
   const [missedBusy, setMissedBusy] = useState(false);
+  const [all, setAll] = useState<SessionSummary[]>([]);
+  const [goal] = useDailyGoal();
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -61,6 +66,7 @@ export default function SessionDetailScreen() {
       const d = await api.session(id);
       setS(d);
       setError(null);
+      api.sessions().then((r) => setAll(r.sessions)).catch(() => {});
     } catch (e) {
       setError((e as Error).message);
     }
@@ -163,11 +169,10 @@ export default function SessionDetailScreen() {
   const toCall = s.status === 'done' ? needsCall(s.shots).length : 0;
 
   return (
-    <Screen testID="screen-session" edges={[]} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}>
+    <Screen testID="screen-session" edges={[]} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.textMuted} />}>
       <Stack.Screen options={{ title: sessionTitle(s) }} />
-      <Text style={font.h1} testID="session-title">{sessionTitle(s)}</Text>
-      <Text style={[font.small, { marginTop: 4 }]}>
-        {[fmtDateTime(s.created_at), fmtDuration(s.duration_s), s.camera_position ? CAMERA_LABEL[s.camera_position] : null].filter(Boolean).join(' · ')}
+      <Text style={font.small} testID="session-title">
+        {[st ? `${st.attempts} shots` : null, fmtDuration(s.duration_s), fmtDateTime(s.created_at), s.camera_position ? CAMERA_LABEL[s.camera_position] : null].filter(Boolean).join(' · ')}
       </Text>
       {s.notes ? <Text style={[font.body, { color: colors.textMuted, marginTop: space.sm }]}>{s.notes}</Text> : null}
       <ErrorBanner message={error} />
@@ -193,16 +198,17 @@ export default function SessionDetailScreen() {
             shots={s.shots}
             stats={st}
             celebrate={done === '1' && toCall === 0}
+            rows={dayRows(all, s.id, goal)}
             origin={callsLine(s)}
             primary={
               toCall > 0
                 ? { testID: 'session-review-cta', title: `Review ${toCall} ${toCall === 1 ? 'shot' : 'shots'}`, onPress: () => router.navigate(`/session/${s.id}/review`) }
-                : { testID: 'session-again', title: 'Start another workout', onPress: () => router.dismissTo('/new') }
+                : { testID: 'session-again', title: 'Record another session', onPress: () => router.dismissTo('/new') }
             }
-            secondary={toCall > 0 ? { testID: 'session-again', title: 'Start another workout', onPress: () => router.dismissTo('/new') } : undefined}
+            secondary={toCall > 0 ? { testID: 'session-again', title: 'Record another session', onPress: () => router.dismissTo('/new') } : undefined}
           />
           {!s.hoop_confirmed ? (
-            <Text style={[font.small, { marginTop: space.md, color: colors.warn }]}>
+            <Text style={[font.small, { marginTop: space.md, color: colors.text }]}>
               The hoop was skipped for this session, so every shot is left for you to call.
             </Text>
           ) : null}
@@ -220,11 +226,11 @@ export default function SessionDetailScreen() {
           <Card testID="session-insights">
             {s.insights.map((ins, i) => (
               <View key={ins.id || i} style={{ flexDirection: 'row', gap: space.sm, paddingVertical: 6 }}>
-                <Ionicons name="bulb-outline" size={18} color={colors.accent} style={{ marginTop: 1 }} />
+                <Ionicons name="bulb-outline" size={18} color={colors.textMuted} style={{ marginTop: 1 }} />
                 <Text style={[font.body, { flex: 1 }]}>{ins.text}</Text>
               </View>
             ))}
-            <Text style={[font.tiny, { marginTop: space.sm }]}>Beta estimates — tap a shot to fix anything we got wrong.</Text>
+            <Text style={[font.tiny, { marginTop: space.sm }]}>Beta estimates. Tap a shot to fix anything the app got wrong.</Text>
           </Card>
         </>
       ) : null}

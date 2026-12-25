@@ -164,7 +164,7 @@ export const api = {
   deleteMe: () => request<void>('DELETE', '/me'),
   plans: () => request<PlansResponse>('GET', '/meta/plans', undefined, { auth: false }),
   /** The time zone decides which day a workout belongs to, so late sessions count for the right streak day. */
-  summary: () => request<MeSummary>('GET', `/me/summary?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')}`),
+  summary: (goal?: number) => request<MeSummary>('GET', `/me/summary?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')}${goal ? `&goal=${goal}` : ''}`),
 
   sessions: () => request<{ sessions: SessionSummary[] }>('GET', '/sessions'),
   /** Same quota / busy checks as the upload, without sending the video. Throws ApiError (409/413/429/503). */

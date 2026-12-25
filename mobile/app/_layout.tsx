@@ -1,7 +1,7 @@
-import { BigShoulders_800ExtraBold } from '@expo-google-fonts/big-shoulders/800ExtraBold';
-import { BigShoulders_900Black } from '@expo-google-fonts/big-shoulders/900Black';
-import { BigShouldersStencil_900Black } from '@expo-google-fonts/big-shoulders-stencil/900Black';
-import { SedgwickAveDisplay_400Regular } from '@expo-google-fonts/sedgwick-ave-display/400Regular';
+import { Barlow_400Regular } from '@expo-google-fonts/barlow/400Regular';
+import { Barlow_500Medium } from '@expo-google-fonts/barlow/500Medium';
+import { Barlow_600SemiBold } from '@expo-google-fonts/barlow/600SemiBold';
+import { BarlowCondensed_600SemiBold } from '@expo-google-fonts/barlow-condensed/600SemiBold';
 import { useFonts } from 'expo-font';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -9,7 +9,7 @@ import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../src/auth/AuthContext';
-import { colors } from '../src/theme';
+import { colors, text } from '../src/theme';
 
 const theme = {
   ...DarkTheme,
@@ -21,23 +21,30 @@ const theme = {
     text: colors.text,
     border: colors.border,
   },
+  fonts: {
+    regular: { fontFamily: text.regular, fontWeight: '400' as const },
+    medium: { fontFamily: text.medium, fontWeight: '500' as const },
+    bold: { fontFamily: text.semibold, fontWeight: '600' as const },
+    heavy: { fontFamily: text.semibold, fontWeight: '600' as const },
+  },
 };
 
 const stackScreenOptions = {
   headerStyle: { backgroundColor: colors.bg },
   headerTintColor: colors.text,
+  headerTitleStyle: { fontFamily: text.semibold, fontSize: 17 },
   headerShadowVisible: false,
   contentStyle: { backgroundColor: colors.bg },
 } as const;
 
 function RootNavigator() {
   const { ready, token } = useAuth();
-  // If the display font fails to load, fall back to the system font rather than block the app.
-  const [fontsLoaded, fontError] = useFonts({ BigShoulders_800ExtraBold, BigShoulders_900Black, BigShouldersStencil_900Black, SedgwickAveDisplay_400Regular });
+  // If a font fails to load, fall back to the system font rather than block the app.
+  const [fontsLoaded, fontError] = useFonts({ Barlow_400Regular, Barlow_500Medium, Barlow_600SemiBold, BarlowCondensed_600SemiBold });
   if (!ready || (!fontsLoaded && !fontError)) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }} testID="boot">
-        <ActivityIndicator color={colors.accent} />
+        <ActivityIndicator color={colors.textMuted} />
       </View>
     );
   }

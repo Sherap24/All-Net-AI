@@ -1,73 +1,72 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
-import { colors, display } from '../../theme';
+import { colors, font, text } from '../../theme';
 
 const REVIEW_IDS = { miss: 'review-missed', make: 'review-made', middle: 'review-skip' };
 
 /**
- * The centre circle, split into the two calls: Miss on the left, Make on the right, and a
- * third answer in the middle. All three sit in one thumb's reach and are drawn as shapes, labels and icons, so
- * colour is never the only cue.
+ * Miss and Make as two equal buttons, 72 tall, with no accent on either so the screen never nudges a call. A third,
+ * quieter answer sits under them as text, between two optional slots (such as previous and next shot).
  */
-export function CallPad({ radius: R, disabled, onMiss, onMake, onSkip, middle = { title: 'Skip', label: 'Skip for now' }, ids = REVIEW_IDS }: { radius: number; disabled: boolean; onMiss: () => void; onMake: () => void; onSkip: () => void; middle?: { title: string; label: string }; ids?: typeof REVIEW_IDS }) {
-  const r = Math.max(R * 0.45, 56); // keeps Skip 48 high on small phones
-  const g = 4;
-  const w = R * 2;
-  /** Small pads have a relatively big middle, so the words shrink to stay clear of it. */
-  const word = Math.min(R * 0.21, (R - r) * 0.38);
-  const quarter = (dir: -1 | 1) =>
-    `M${R + dir * g} ${R - Math.sqrt(R * R - g * g)} A${R} ${R} 0 0 ${dir === 1 ? 1 : 0} ${R + dir * R} ${R} H${R + dir * r} A${r} ${r} 0 0 ${dir === 1 ? 0 : 1} ${R + dir * g} ${R - Math.sqrt(r * r - g * g)} Z`;
-  const inner = r - 8;
-  const side = (dir: -1 | 1, label: string, icon: 'close' | 'checkmark', testID: string, color: string, onPress: () => void) => (
+export function CallPad({
+  disabled,
+  onMiss,
+  onMake,
+  onSkip,
+  middle = { title: 'Skip', label: 'Skip for now' },
+  ids = REVIEW_IDS,
+  left,
+  right,
+}: {
+  /** Kept for older call sites; the buttons size to the screen. */
+  radius?: number;
+  disabled: boolean;
+  onMiss: () => void;
+  onMake: () => void;
+  onSkip: () => void;
+  middle?: { title: string; label: string };
+  ids?: typeof REVIEW_IDS;
+  left?: React.ReactNode;
+  right?: React.ReactNode;
+}) {
+  const button = (title: string, icon: 'close' | 'checkmark', testID: string, onPress: () => void) => (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={title}
+      accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={[styles.half, dir === -1 ? { left: 0 } : { right: 0 }, { width: R, height: R }]}
+      style={({ pressed }) => [styles.call, pressed && { transform: [{ scale: 0.97 }], backgroundColor: colors.surfaceAlt }]}
     >
-      {({ pressed }) => (
-        <>
-          <Svg width={R} height={R} viewBox={`${dir === -1 ? 0 : R} 0 ${R} ${R}`}>
-            <Path d={quarter(dir)} fill={pressed ? colors.text : color} />
-          </Svg>
-          <View style={[styles.label, dir === -1 ? { left: R * 0.1, right: R * 0.22 } : { right: R * 0.1, left: R * 0.22 }, { top: R * 0.34 }]} pointerEvents="none">
-            <Ionicons name={icon} size={22} color={colors.onAccent} />
-            <Text allowFontScaling={false} style={[styles.word, { fontSize: word, lineHeight: word * 1.19 }]}>{label}</Text>
-          </View>
-        </>
-      )}
+      <Ionicons name={icon} size={24} color={colors.text} />
+      <Text style={styles.callText} maxFontSizeMultiplier={1.15}>{title}</Text>
     </Pressable>
   );
   return (
-    <View style={{ width: w, height: R }}>
-      {side(-1, 'Miss', 'close', ids.miss, colors.missed, onMiss)}
-      {side(1, 'Make', 'checkmark', ids.make, colors.made, onMake)}
-      <Pressable
-        testID={ids.middle}
-        accessibilityRole="button"
-        accessibilityLabel={middle.label}
-        disabled={disabled}
-        onPress={onSkip}
-        style={({ pressed }) => [
-          styles.skip,
-          { left: R - inner, width: inner * 2, height: inner, borderTopLeftRadius: inner, borderTopRightRadius: inner },
-          pressed && { backgroundColor: colors.surfaceAlt },
-        ]}
-      >
-        <Text allowFontScaling={false} style={[styles.skipText, middle.title.length > 6 && { fontSize: 14 }]}>{middle.title}</Text>
-      </Pressable>
+    <View style={{ width: '100%', paddingHorizontal: 20 }}>
+      <View style={styles.row}>
+        {button('Miss', 'close', ids.miss, onMiss)}
+        {button('Make', 'checkmark', ids.make, onMake)}
+      </View>
+      <View style={styles.texts}>
+        <View style={styles.slot}>{left}</View>
+        <Pressable testID={ids.middle} accessibilityRole="button" accessibilityLabel={middle.label} disabled={disabled} onPress={onSkip} style={({ pressed }) => [styles.middle, pressed && { opacity: 0.45 }]}>
+          <Text style={styles.middleText} maxFontSizeMultiplier={1.3}>{middle.title}</Text>
+        </Pressable>
+        <View style={[styles.slot, { alignItems: 'flex-end' }]}>{right}</View>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  half: { position: 'absolute', top: 0 },
-  label: { position: 'absolute', alignItems: 'center' },
-  word: { fontFamily: display.heavy, color: colors.onAccent, textTransform: 'uppercase', includeFontPadding: false },
-  skip: { position: 'absolute', bottom: 0, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderBottomWidth: 0, borderColor: colors.text, backgroundColor: colors.bg },
-  skipText: { fontSize: 17, fontWeight: '700', color: colors.text, marginTop: 12 },
+  row: { flexDirection: 'row', gap: 12 },
+  call: { flex: 1, minHeight: 72, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.outline },
+  callText: { fontFamily: text.semibold, fontSize: 20, color: colors.text },
+  texts: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
+  slot: { flex: 1 },
+  middle: { minHeight: 48, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  middleText: { ...font.body, fontFamily: text.medium, color: colors.textMuted },
 });

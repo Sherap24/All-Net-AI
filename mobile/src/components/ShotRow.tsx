@@ -31,7 +31,7 @@ export function ShotRow({ shot, onPress }: { shot: Shot; onPress: () => void }) 
           <Text style={font.small}>{fmtTime(shot.release_time_s)}</Text>
           <OutcomeChip outcome={shot.final_outcome} testID={`shot-outcome-${shot.shot_id}`} />
           {shot.correction ? (
-            <Chip text="You corrected this" color={colors.accent} bg={colors.accentDim} icon="create" testID={`shot-corrected-${shot.shot_id}`} />
+            <Chip text="You corrected this" color={colors.text} bg={colors.surfaceAlt} icon="create-outline" testID={`shot-corrected-${shot.shot_id}`} />
           ) : null}
         </View>
         {shot.reason ? (

@@ -9,7 +9,6 @@ import { type FilmMeta, tally, toCall } from '../../film/model';
 import { withFound } from '../../film/scan';
 import type { Film } from '../../film/store';
 import { colors, display, font, space } from '../../theme';
-import { PaintNumber } from '../PaintNumber';
 import { Button, ProgressBar } from '../ui';
 import { Hoop } from './MarkRim';
 
@@ -101,7 +100,7 @@ export function FindShots({ film, change, onDone }: { film: Film; change: (c: Pa
       {searching ? (
         <>
           <View style={styles.count} accessible accessibilityLiveRegion="polite" accessibilityLabel={calling ? `${calling.done} of ${calling.of} called` : `${at.found} ${at.found === 1 ? 'shot' : 'shots'} so far`} testID="find-count">
-            <PaintNumber style={{ color: colors.accent, fontSize: big, lineHeight: big * 1.2, marginVertical: -big * 0.16, marginLeft: -big * 0.035 }}>{String(calling ? calling.done : at.found)}</PaintNumber>
+            <Text allowFontScaling={false} style={[font.hero, { fontSize: big, lineHeight: big * 0.96 }]}>{calling ? calling.done : at.found}</Text>
             <Text style={[styles.soFar, { marginBottom: big * 0.05 }]} allowFontScaling={false}>{calling ? `of ${calling.of} called` : 'so far'}</Text>
           </View>
           <ProgressBar value={calling ? calling.done / Math.max(1, calling.of) : at.part} testID="find-progress" />
@@ -116,7 +115,7 @@ export function FindShots({ film, change, onDone }: { film: Film; change: (c: Pa
     <View testID="screen-film-find" style={{ flex: 1, backgroundColor: colors.film, flexDirection: wide ? 'row' : 'column' }}>
       <View style={{ flex: 1, overflow: 'hidden' }} onLayout={(e) => setView({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {film.thumb && view.w > 0 ? <Image source={{ uri: film.thumb }} style={{ position: 'absolute', left, top, width: pic.w * k, height: pic.h * k }} accessible={false} /> : null}
-        {film.thumb && rim && view.w > 0 ? [9, 4].map((line) => <Hoop key={line} x={left + rim.x * pic.w * k} y={top + rim.y * pic.h * k} d={rim.r * 2 * pic.w * k} line={line} color={line === 9 ? colors.onSky : colors.accent} />) : null}
+        {film.thumb && rim && view.w > 0 ? [9, 4].map((line) => <Hoop key={line} x={left + rim.x * pic.w * k} y={top + rim.y * pic.h * k} d={rim.r * 2 * pic.w * k} line={line} color={line === 9 ? colors.bg : colors.accent} />) : null}
       </View>
       {panel}
     </View>
@@ -125,7 +124,7 @@ export function FindShots({ film, change, onDone }: { film: Film; change: (c: Pa
 
 const styles = StyleSheet.create({
   panel: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 20, paddingTop: space.xl, backgroundColor: colors.bg },
-  title: { fontFamily: display.heavy, fontSize: 38, lineHeight: 42, color: colors.text, textTransform: 'uppercase' },
+  title: { fontFamily: display.heavy, fontSize: 38, lineHeight: 42, color: colors.text },
   count: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, marginTop: space.md, marginBottom: space.sm },
-  soFar: { fontFamily: display.heavy, fontSize: 30, lineHeight: 36, color: colors.text, textTransform: 'uppercase', includeFontPadding: false },
+  soFar: { fontFamily: display.heavy, fontSize: 30, lineHeight: 36, color: colors.text, includeFontPadding: false },
 });

@@ -50,7 +50,7 @@ const ITEMS: Array<[string, string[]]> = [
     'In the phone app, a video you record or pick can be copied into the app\'s temporary storage. We do not delete that copy for you. Your phone may clear it when space runs low. Removing the app clears it too.',
     'Pictures of your shots can stay in the app\'s temporary storage after you sign out or delete a session. Removing the app clears them.',
     'Your sign-in, name, email, daily goal and server address are saved on this phone.',
-    'The sample workout is made up. The calls you make in it stay on this phone and are not sent to us.',
+    'The sample session is made up. The calls you make in it stay on this phone and are not sent to us.',
   ]],
   ['Other servers', [
     'The app lets you connect to a server you choose. If someone else runs that server, they hold your data and their rules apply.',
@@ -72,7 +72,7 @@ export default function Privacy() {
       <Text style={[font.h1, { marginBottom: space.lg }]}>Privacy & beta terms</Text>
       {ITEMS.map(([h, paragraphs]) => (
         <View key={h} style={{ marginBottom: space.lg }}>
-          <Text accessibilityRole="header" style={[font.h3, { color: colors.accent, marginBottom: 4 }]}>{h}</Text>
+          <Text accessibilityRole="header" style={[font.h3, { marginBottom: 4 }]}>{h}</Text>
           {paragraphs.map((p) => (
             <Text key={p} style={[font.body, { color: colors.textMuted, lineHeight: 22, marginBottom: space.sm }]}>{p}</Text>
           ))}

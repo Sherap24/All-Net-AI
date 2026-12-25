@@ -103,7 +103,7 @@ export default function Signup() {
           description="Optional. If on, we keep your full videos and corrections to retrain the model. You can turn this off anytime in Profile."
         />
         <Pressable testID="signup-privacy-link" accessibilityRole="link" onPress={() => router.push('/privacy')} style={{ minHeight: 48, justifyContent: 'center', marginVertical: space.xs }}>
-          <Text style={{ color: colors.accent, textDecorationLine: 'underline' }}>Read the privacy & beta terms</Text>
+          <Text style={{ color: colors.text, textDecorationLine: 'underline' }}>Read the privacy & beta terms</Text>
         </Pressable>
         <Button testID="signup-submit" title="Create account" onPress={submit} loading={busy} style={{ marginTop: space.sm }} />
         <Button testID="signup-to-login" title="I already have an account" variant="ghost" onPress={() => router.replace('/login')} style={{ marginTop: space.sm }} />

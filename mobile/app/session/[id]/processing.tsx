@@ -93,5 +93,5 @@ export default function Processing() {
 
 const styles = StyleSheet.create({
   body: { color: colors.textMuted, lineHeight: 22, marginTop: space.sm },
-  pct: { fontFamily: display.heavy, fontSize: 112, lineHeight: 116, color: colors.accent, marginTop: space.lg },
+  pct: { fontFamily: display.num, fontSize: 96, lineHeight: 96, color: colors.text, marginTop: space.lg, fontVariant: ['tabular-nums'] },
 });

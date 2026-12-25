@@ -155,13 +155,16 @@ export function park() {
  * The app icon on a 1024 grid: a rim and a chain net, no ball. It stays inside r=312 of the centre
  * (Android's 66dp safe circle). `flat` is the one-colour version for themed icons.
  */
+/** The launcher icon's colours: the black tile, orange rim and volt net of the quiet scoreboard look. */
+export const ICON = { bg: '#0B0D10', rim: '#E8762C', net: '#D7FF3F' };
+
 export function mark({ flat = null } = {}) {
   const p = PAINT;
   const net = 'M292 428L357 580L402 462L457 600L512 470L567 600L622 462L667 580L732 428M357 580L392 725L457 600L512 745L567 600L632 725L667 580';
   const strands = (color, width) => `<path d="${net}" stroke="${color}" stroke-width="${width}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
   const ring = (color, width) => `<ellipse cx="512" cy="392" rx="244" ry="78" stroke="${color}" stroke-width="${width}" fill="none"/>`;
   if (flat) return `<g transform="translate(512 512) rotate(-8) scale(.95) translate(-512 -536)">${strands(flat, 30)}${ring(flat, 58)}</g>`;
-  return `<g transform="translate(512 512) rotate(-8) scale(.95) translate(-512 -536)">${strands(p.ink, 70)}${strands(p.line, 34)}${ring(p.ink, 104)}${ring(p.key, 60)}</g>`;
+  return `<g transform="translate(512 512) rotate(-8) scale(.95) translate(-512 -536)">${strands(ICON.bg, 70)}${strands(ICON.net, 40)}${ring(ICON.bg, 104)}${ring(ICON.rim, 64)}</g>`;
 }
 
 /** Welcome, far layer: the block behind the park, down to the rolled edge of the painted floor (y 440 of 520). */

@@ -17,7 +17,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#FF8F2E",
+        "backgroundColor": "#0B0D10",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -42,8 +42,8 @@
       "name": "Airball",
       "shortName": "Airball",
       "description": "Film your shooting sessions and get shot-by-shot analysis.",
-      "themeColor": "#17397F",
-      "backgroundColor": "#17397F",
+      "themeColor": "#0B0D10",
+      "backgroundColor": "#0B0D10",
       "display": "standalone",
       "lang": "en"
     },
@@ -62,7 +62,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FF8F2E",
+          "backgroundColor": "#0B0D10",
           "image": "./assets/splash-icon.png",
           "imageWidth": 144
         }
@@ -71,7 +71,7 @@
       "./plugins/withOptionalCamera"
     ],
     "scheme": "airball",
-    "backgroundColor": "#17397F",
+    "backgroundColor": "#0B0D10",
     "experiments": {
       "typedRoutes": false
     }

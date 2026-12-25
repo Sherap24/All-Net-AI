@@ -13,7 +13,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, display, font, maxContentWidth, radius, space } from '../theme';
+import { MARGIN, colors, font, maxContentWidth, radius, space, text } from '../theme';
 
 export type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -78,6 +78,7 @@ export function Button({
 }) {
   const isDisabled = disabled || loading;
   const fg = variant === 'primary' ? colors.onAccent : variant === 'danger' ? colors.danger : colors.text;
+  // One volt button per screen: the main action.
   return (
     <Pressable
       testID={testID}
@@ -93,7 +94,7 @@ export function Button({
         variant === 'secondary' && styles.btnSecondary,
         variant === 'ghost' && styles.btnGhost,
         variant === 'danger' && styles.btnDanger,
-        pressed && { opacity: 0.8 },
+        pressed && { transform: [{ scale: 0.97 }] },
         isDisabled && { opacity: 0.45 },
         style,
       ]}
@@ -102,10 +103,37 @@ export function Button({
         <ActivityIndicator color={fg} />
       ) : (
         <View style={styles.btnRow}>
-          {icon ? <Ionicons name={icon} size={small ? 16 : 18} color={fg} /> : null}
-          <Text style={[styles.btnText, variant === 'primary' && !small && styles.btnTextPrimary, small && { fontSize: 14 }, { color: fg }]}>{title}</Text>
+          {icon ? <Ionicons name={icon} size={small ? 18 : 20} color={fg} /> : null}
+          <Text style={[styles.btnText, small && { fontSize: 15 }, variant === 'ghost' && { fontFamily: text.medium, color: colors.textMuted }, { color: variant === 'ghost' ? colors.textMuted : fg }]} maxFontSizeMultiplier={1.15}>
+            {title}
+          </Text>
         </View>
       )}
+    </Pressable>
+  );
+}
+
+/** The fixed area under a screen's scroll view, for its one or two actions. */
+export function Footer({ children, row, testID, style }: { children: React.ReactNode; row?: boolean; testID?: string; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[styles.footer, style]} testID={testID}>
+      <View style={[styles.footerInner, row && { flexDirection: 'row' }]}>{children}</View>
+    </View>
+  );
+}
+
+/** A round 48 icon button, such as close or the profile initials. */
+export function IconButton({ icon, onPress, testID, accessibilityLabel, plain, children }: { icon?: IconName; onPress: () => void; testID: string; accessibilityLabel: string; plain?: boolean; children?: React.ReactNode }) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      hitSlop={4}
+      style={({ pressed }) => [styles.iconBtn, plain && { backgroundColor: 'transparent' }, pressed && { transform: [{ scale: 0.97 }], backgroundColor: colors.surfaceAlt }]}
+    >
+      {icon ? <Ionicons name={icon} size={22} color={colors.text} /> : children}
     </Pressable>
   );
 }
@@ -211,7 +239,7 @@ export function ErrorBanner({ message, testID = 'error-banner' }: { message: str
   return (
     <View style={styles.errorBanner} testID={testID} accessibilityRole="alert">
       <Ionicons name="alert-circle" size={18} color={colors.danger} />
-      <Text style={{ color: colors.text, flex: 1 }}>{message}</Text>
+      <Text style={[font.body, { flex: 1 }]}>{message}</Text>
     </View>
   );
 }
@@ -220,10 +248,10 @@ export function LockedCard({ title, description, testID }: { title: string; desc
   return (
     <Card style={styles.locked} testID={testID}>
       <View style={styles.btnRow}>
-        <Ionicons name="lock-closed" size={16} color={colors.accent} />
+        <Ionicons name="lock-closed-outline" size={16} color={colors.text} />
         <Text style={[font.h3, { marginLeft: 6 }]}>{title}</Text>
         <View style={{ flex: 1 }} />
-        <Chip text="Pro feature" color={colors.accent} bg={colors.accentDim} />
+        <Chip text="Pro" color={colors.text} bg={colors.surfaceAlt} />
       </View>
       {description ? <Text style={[font.small, { marginTop: space.sm }]}>{description}</Text> : null}
     </Card>
@@ -242,7 +270,7 @@ export function SectionTitle({ children, right }: { children: React.ReactNode; r
 export function Loading({ label = 'Loading…' }: { label?: string }) {
   return (
     <View style={{ padding: space.xxl, alignItems: 'center' }} testID="loading">
-      <ActivityIndicator color={colors.accent} />
+      <ActivityIndicator color={colors.textMuted} />
       <Text style={[font.small, { marginTop: space.sm }]}>{label}</Text>
     </View>
   );
@@ -251,81 +279,87 @@ export function Loading({ label = 'Loading…' }: { label?: string }) {
 export const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   scrollContent: { flexGrow: 1, alignItems: 'center' },
-  column: { width: '100%', maxWidth: maxContentWidth, padding: space.lg, paddingBottom: space.xxl * 2 },
+  column: { width: '100%', maxWidth: maxContentWidth, paddingHorizontal: MARGIN, paddingTop: space.lg, paddingBottom: space.xxl * 2 },
   btn: {
-    minHeight: 52,
-    borderRadius: 16,
+    minHeight: 56,
+    borderRadius: radius.md,
     paddingHorizontal: space.lg,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  btnSmall: { minHeight: 48, paddingHorizontal: space.md, borderRadius: radius.md },
-  btnRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  btnSmall: { minHeight: 48, paddingHorizontal: space.md, borderRadius: radius.sm },
+  btnRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   btnPrimary: { backgroundColor: colors.accent },
-  btnSecondary: { backgroundColor: colors.surfaceAlt },
-  btnGhost: { backgroundColor: 'transparent' },
-  btnDanger: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.missedDim },
-  btnText: { fontSize: 16, fontWeight: '700' },
-  btnTextPrimary: { fontFamily: display.heavy, fontSize: 20, fontWeight: 'normal', textTransform: 'uppercase', letterSpacing: 0.3 },
-  label: { color: colors.textMuted, fontSize: 13, fontWeight: '600', marginBottom: 6 },
+  btnSecondary: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  btnGhost: { backgroundColor: 'transparent', minHeight: 48 },
+  btnDanger: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border },
+  btnText: { fontFamily: text.semibold, fontSize: 17 },
+  footer: { width: '100%', alignItems: 'center', backgroundColor: colors.bg, borderTopWidth: 1, borderColor: colors.border },
+  footerInner: { width: '100%', maxWidth: maxContentWidth, paddingHorizontal: MARGIN, paddingTop: 12, paddingBottom: 12, gap: 10 },
+  iconBtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  label: { fontFamily: text.medium, color: colors.textMuted, fontSize: 14, marginBottom: 6 },
   input: {
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
+    borderColor: colors.outline,
+    borderRadius: radius.sm,
     color: colors.text,
     paddingHorizontal: space.md,
     paddingVertical: 12,
+    minHeight: 48,
     fontSize: 16,
+    fontFamily: text.regular,
   },
-  fieldError: { color: colors.danger, fontSize: 13, marginTop: 4 },
-  checkRow: { flexDirection: 'row', gap: space.md, alignItems: 'flex-start', paddingVertical: space.sm },
+  fieldError: { fontFamily: text.medium, color: colors.danger, fontSize: 14, marginTop: 4 },
+  checkRow: { flexDirection: 'row', gap: space.md, alignItems: 'flex-start', paddingVertical: space.sm, minHeight: 48 },
   checkbox: {
     width: 24,
     height: 24,
     borderRadius: 6,
     borderWidth: 2,
-    borderColor: colors.textFaint,
+    borderColor: colors.outline,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
   },
-  checkboxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  checkboxOn: { backgroundColor: colors.text, borderColor: colors.text },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
     padding: space.lg,
   },
-  progressTrack: { height: 8, borderRadius: 4, backgroundColor: colors.surfaceAlt, overflow: 'hidden' },
-  progressFill: { height: '100%', backgroundColor: colors.accent, borderRadius: 4 },
+  progressTrack: { height: 6, borderRadius: 3, backgroundColor: colors.surfaceAlt, overflow: 'hidden' },
+  progressFill: { height: '100%', backgroundColor: colors.text, borderRadius: 3 },
   stat: { flex: 1, alignItems: 'flex-start', minWidth: 64 },
-  statValue: { fontFamily: display.heavy, fontSize: 28, lineHeight: 30, color: colors.text },
-  statLabel: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+  statValue: { fontFamily: font.d3.fontFamily, fontSize: 26, lineHeight: 30, color: colors.text, fontVariant: ['tabular-nums'] },
+  statLabel: { fontFamily: text.medium, fontSize: 14, color: colors.textMuted, marginTop: 2 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.sm,
     alignSelf: 'flex-start',
   },
-  chipText: { fontSize: 12, fontWeight: '700' },
+  chipText: { fontFamily: text.semibold, fontSize: 13 },
   errorBanner: {
     flexDirection: 'row',
     gap: space.sm,
     alignItems: 'center',
-    backgroundColor: colors.missedDim,
-    borderRadius: radius.md,
+    backgroundColor: colors.dangerDim,
+    borderRadius: radius.sm,
     padding: space.md,
     marginBottom: space.lg,
   },
-  locked: { borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border },
+  locked: { borderStyle: 'dashed', borderColor: colors.outline },
   sectionTitle: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: space.xl,
-    marginBottom: space.md,
+    marginBottom: space.sm,
   },
 });

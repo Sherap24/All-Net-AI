@@ -14,6 +14,8 @@ const PORT = Number(process.env.PORT || 8000);
 const PLAN = process.env.MOCK_PLAN === 'free' ? 'free' : 'pro';
 const ANALYZE_MS = Number(process.env.MOCK_ANALYZE_MS || 8000);
 const PREVIEW_MS = Number(process.env.MOCK_PREVIEW_MS || 1500);
+/** MOCK_HISTORY=1 gives every new account three weeks of finished sessions, for looking at Today and Progress. */
+const HISTORY = process.env.MOCK_HISTORY === '1';
 const P = '/api/v1';
 
 const FEATURES = ['upload_analysis', 'session_history', 'basic_insights', 'shot_review', 'form_metrics', 'trends', 'shot_clips', 'advanced_insights'];
@@ -129,6 +131,34 @@ function buildShots(s) {
   }));
 }
 
+// Days ago -> [attempts, judged, made] per session. Shaped like the design's December, ending yesterday.
+const HISTORY_DAYS = {
+  23: [[34, 31, 15]], 22: [[52, 47, 24]], 21: [[41, 37, 19]], 19: [[38, 35, 16]], 18: [[55, 50, 27]], 17: [[22, 20, 9]],
+  15: [[48, 44, 23]], 14: [[30, 27, 13]], 13: [[26, 24, 11]], 10: [[44, 40, 19]], 9: [[44, 40, 26]], 8: [[12, 11, 5]],
+  6: [[50, 46, 22]], 5: [[36, 33, 16]], 4: [[58, 53, 26]], 2: [[41, 38, 20]], 1: [[40, 36, 17]], 0: [[32, 29, 17]],
+};
+function seedHistory(u) {
+  for (const [ago, list] of Object.entries(HISTORY_DAYS)) {
+    list.forEach(([n, judged, made], k) => {
+      const at = new Date();
+      at.setDate(at.getDate() - Number(ago));
+      at.setHours(Number(ago) === 0 ? Math.max(0, Math.min(at.getHours(), 9)) : 18, 10 + k, 0, 0);
+      const shots = Array.from({ length: n }, (_, i) => {
+        const outcome = i < made ? 'made' : i < judged ? 'missed' : 'uncertain';
+        return { shot_id: i + 1, release_time_s: 4 + i * 9, release_frame: (4 + i * 9) * 30, outcome, outcome_confidence: 0.8, reason: 'Seeded.', thumbnail_url: null, clip_url: null, form: null };
+      });
+      // Spread makes through the session instead of all first.
+      shots.sort((a, b) => ((a.shot_id * 7919) % n) - ((b.shot_id * 7919) % n)).forEach((x, i) => { x.shot_id = i + 1; });
+      const s = {
+        id: uid(), user_id: u.id, title: null, created_at: at.toISOString(), status: 'done', progress: 1, error: null,
+        camera_position: 'side', orientation: 'landscape', notes: '', uploadedAt: 0, analyzeAt: null, hoop: HOOP, shots,
+        corrections: new Map(), missedReports: [], retained: false, file: null, duration_s: n * 25,
+      };
+      sessions.set(s.id, s);
+    });
+  }
+}
+
 function finalShot(s, shot) {
   const c = s.corrections.get(shot.shot_id) || null;
   let final = shot.outcome;
@@ -167,15 +197,40 @@ function dayIn(tz, date) {
     return date.toISOString().slice(0, 10);
   }
 }
-/** Days in a row with a shot attempt, ending today (or yesterday if none today yet). */
-function streakDays(done, tz) {
-  const days = new Set(done.filter((s) => stats(s).attempts > 0).map((s) => dayIn(tz, new Date(s.created_at))));
-  const before = (day) => new Date(Date.parse(day) - 864e5).toISOString().slice(0, 10);
-  let day = dayIn(tz, new Date());
-  if (!days.has(day)) day = before(day);
-  let n = 0;
-  for (; days.has(day); day = before(day)) n++;
-  return n;
+/**
+ * Streak rules, the same as server/app/streaks.py: a session of 10+ attempts keeps the day, closing the goal keeps it
+ * and banks a rest day (max 2), a missed day spends one while a streak runs, and today stays open.
+ */
+function streakState(done, tz, goal) {
+  const g = [30, 50, 100].includes(Number(goal)) ? Number(goal) : 50;
+  const total = new Map();
+  const kept = new Set();
+  for (const s of done) {
+    const n = stats(s).attempts;
+    if (!n) continue;
+    const day = dayIn(tz, new Date(s.created_at));
+    total.set(day, (total.get(day) || 0) + n);
+    if (n >= 10 || total.get(day) >= g) kept.add(day);
+  }
+  const today = dayIn(tz, new Date());
+  const out = { streak_days: 0, best_streak: 0, rest_days: 0, streak_kept_today: kept.has(today) };
+  if (!total.size) return out;
+  const next = (day) => new Date(Date.parse(day) + 864e5).toISOString().slice(0, 10);
+  let bank = 0;
+  for (let day = [...total.keys()].sort()[0]; day <= today; day = next(day)) {
+    if (kept.has(day)) {
+      out.streak_days++;
+      if (total.get(day) >= g) bank = Math.min(2, bank + 1);
+    } else if (day === today) {
+      // still open
+    } else if (out.streak_days > 0 && bank > 0) {
+      bank--;
+      out.streak_days++;
+    } else out.streak_days = 0;
+    out.best_streak = Math.max(out.best_streak, out.streak_days);
+  }
+  out.rest_days = bank;
+  return out;
 }
 
 /** The reported shot nearest to `t`, if it is close enough to be the same shot. */
@@ -329,6 +384,7 @@ const server = http.createServer(async (req, res) => {
     for (const u of users.values()) if (u.email.toLowerCase() === b.email.toLowerCase()) return err(res, 409, 'An account with this email already exists.');
     const u = { id: uid(), email: b.email, password: b.password, display_name: b.display_name || 'Hooper', created_at: now(), consent_training: !!b.consent_training };
     users.set(u.id, u);
+    if (HISTORY) seedHistory(u);
     const token = 'tok_' + uid();
     tokens.set(token, u.id);
     return send(res, 201, { token, user: publicUser(u) });
@@ -368,7 +424,7 @@ const server = http.createServer(async (req, res) => {
     const done = mine().map((s) => (tick(s), s)).filter((s) => s.status === 'done');
     const t = done.reduce((a, s) => { const st = stats(s); a.attempts += st.attempts; a.made += st.made; a.missed += st.missed; return a; }, { attempts: 0, made: 0, missed: 0 });
     const j = t.made + t.missed;
-    return send(res, 200, { sessions: done.length, ...t, make_pct: j ? Math.round((t.made / j) * 1000) / 10 : null, streak_days: streakDays(done, url.searchParams.get('tz')) });
+    return send(res, 200, { sessions: done.length, ...t, make_pct: j ? Math.round((t.made / j) * 1000) / 10 : null, ...streakState(done, url.searchParams.get('tz'), url.searchParams.get('goal')) });
   }
   if (path === `${P}/events` && method === 'POST') {
     events.push({ user_id: user.id, ...(json || {}), at: now() });

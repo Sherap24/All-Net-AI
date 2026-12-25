@@ -7,8 +7,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addMark, type Call, clock, type FilmMeta, isChanged, type Mark, neighbour, nextWaiting, removeMark, setCall, shotWindow, type Speed, speedsFor, tally, tallyLine } from '../../film/model';
 import type { Film } from '../../film/store';
 import { fmtDate } from '../../lib/format';
-import { colors, display } from '../../theme';
+import { colors, display, text } from '../../theme';
 import { CallPad } from '../review/CallPad';
+import { ShotMark } from '../score/ShotMarks';
 import { FilmStage } from './FilmStage';
 import { ChangedMark, IconButton, Pill, Scrim, TextButton } from './parts';
 import { Timeline } from './Timeline';
@@ -278,7 +279,6 @@ export function Watch({
     />
   ) : null;
   const recapButton = called ? <TextButton testID="film-recap" title="Recap" onPress={onRecap} /> : null;
-  const R = Math.min(168, panelW / 2 - 20, win.height * (wide ? 0.32 : 0.2));
 
   const controls = (
     <View style={{ paddingBottom: asking ? insets.bottom : insets.bottom + 10 }}>
@@ -309,9 +309,7 @@ export function Watch({
             {undoButton ?? recapButton}
           </View>
           <View style={{ alignItems: 'center' }}>
-            <CallPad radius={R} disabled={rests} onMiss={() => void call('missed')} onMake={() => void call('made')} onSkip={() => void removeShot()} middle={{ title: 'Not a shot', label: 'Not a shot' }} ids={{ miss: 'film-missed', make: 'film-made', middle: 'film-remove-shot' }} />
-            <View style={[styles.shoulder, { left: 12 }]}>{skipTo(-1)}</View>
-            <View style={[styles.shoulder, { right: 12 }]}>{skipTo(1)}</View>
+            <CallPad disabled={rests} onMiss={() => void call('missed')} onMake={() => void call('made')} onSkip={() => void removeShot()} middle={{ title: 'Not a shot', label: 'Not a shot' }} ids={{ miss: 'film-missed', make: 'film-made', middle: 'film-remove-shot' }} left={skipTo(-1)} right={skipTo(1)} />
           </View>
         </>
       ) : (
@@ -384,7 +382,7 @@ function ShotStrip({ marks, listed, current, onOpen }: { marks: Mark[]; listed: 
             style={[styles.chip, m.id === current && styles.chipOn]}
           >
             <Text style={styles.chipNum} allowFontScaling={false}>{n}</Text>
-            {m.call ? <Ionicons name={ICON[m.call]} size={16} color={m.call === 'made' ? colors.made : colors.missed} /> : <View style={styles.dash} />}
+            <ShotMark mark={m.call ?? 'open'} size={12} />
             {isChanged(m) ? <ChangedMark /> : null}
           </Pressable>
         );
@@ -412,8 +410,7 @@ function SpeedButton({ s, on, onPress }: { s: Speed; on: boolean; onPress: () =>
 
 /** Filled while it can be tapped as an answer, or when it is the call this shot has. */
 function CallButton({ call, on, selected, onPress }: { call: Call; on: boolean; selected: boolean; onPress: () => void }) {
-  const fill = call === 'made' ? colors.made : colors.missed;
-  const ink = on ? colors.onAccent : fill;
+  const ink = colors.text;
   return (
     <Pressable
       testID={`film-${call}`}
@@ -421,14 +418,10 @@ function CallButton({ call, on, selected, onPress }: { call: Call; on: boolean; 
       accessibilityLabel={SAID[call]}
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={({ pressed }) => [styles.call, { backgroundColor: pressed ? colors.text : on ? fill : colors.surfaceAlt }]}
+      style={({ pressed }) => [styles.call, selected && { borderColor: colors.text, backgroundColor: colors.surfaceAlt }, !on && !selected && { opacity: 0.6 }, pressed && { transform: [{ scale: 0.97 }] }]}
     >
-      {({ pressed }) => (
-        <>
-          <Ionicons name={ICON[call]} size={24} color={pressed ? colors.onAccent : ink} />
-          <Text style={[styles.callText, { color: pressed ? colors.onAccent : ink }]} maxFontSizeMultiplier={1.2}>{SAID[call]}</Text>
-        </>
-      )}
+      <Ionicons name={ICON[call]} size={24} color={ink} />
+      <Text style={[styles.callText, { color: ink }]} maxFontSizeMultiplier={1.15}>{SAID[call]}</Text>
     </Pressable>
   );
 }
@@ -436,26 +429,24 @@ function CallButton({ call, on, selected, onPress }: { call: Call; on: boolean; 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.film },
   head: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 6, paddingTop: 2, paddingBottom: 8 },
-  title: { fontFamily: display.heavy, fontSize: 44, lineHeight: 48, color: colors.text, textTransform: 'uppercase' },
+  title: { fontFamily: display.num, fontSize: 40, lineHeight: 44, color: colors.text },
   of: { fontSize: 24 },
-  sub: { fontSize: 14, fontWeight: '600', color: colors.text },
+  sub: { fontFamily: text.medium, fontSize: 14, color: colors.text },
   tools: { position: 'absolute', left: 12, right: 12, bottom: 10, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 },
   transport: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingTop: 8 },
   speeds: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end', gap: 2 },
-  speed: { flex: 1, maxWidth: 54, minHeight: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
-  speedText: { fontSize: 16, fontWeight: '700', color: colors.text },
+  speed: { flex: 1, maxWidth: 58, minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
+  speedText: { fontFamily: text.semibold, fontSize: 15, color: colors.text },
   say: { flexDirection: 'row', alignItems: 'center', minHeight: 60, paddingLeft: 20, paddingRight: 12 },
-  question: { fontFamily: display.heavy, fontSize: 32, lineHeight: 36, color: colors.text, textTransform: 'uppercase' },
-  line: { flex: 1, fontSize: 15, color: colors.text },
-  shoulder: { position: 'absolute', top: -6 },
-  calls: { flexDirection: 'row', gap: 2, paddingHorizontal: 20 },
-  call: { flex: 1, minHeight: 66, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  callText: { fontFamily: display.heavy, fontSize: 28, lineHeight: 32, textTransform: 'uppercase' },
+  question: { fontFamily: display.num, fontSize: 28, lineHeight: 32, color: colors.text },
+  line: { flex: 1, fontFamily: text.regular, fontSize: 16, color: colors.text },
+  calls: { flexDirection: 'row', gap: 12, paddingHorizontal: 20 },
+  call: { flex: 1, minHeight: 72, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.outline },
+  callText: { fontFamily: text.semibold, fontSize: 20 },
   around: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 4 },
   aroundButton: { minHeight: 48, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  aroundText: { fontSize: 15, fontWeight: '600', color: colors.text },
-  chip: { width: CHIP, height: 60, alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: colors.surface, borderWidth: 3, borderColor: colors.surface },
-  chipOn: { backgroundColor: colors.film, borderColor: colors.accent },
-  chipNum: { fontFamily: display.heavy, fontSize: 22, lineHeight: 26, color: colors.text },
-  dash: { width: 12, height: 3, marginVertical: 6, backgroundColor: colors.uncertain },
+  aroundText: { fontFamily: text.medium, fontSize: 15, color: colors.textMuted },
+  chip: { width: CHIP, height: 60, borderRadius: 10, alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.surface },
+  chipOn: { backgroundColor: colors.surfaceAlt, borderColor: colors.text },
+  chipNum: { fontFamily: display.num, fontSize: 20, lineHeight: 24, color: colors.text, fontVariant: ['tabular-nums'] },
 });

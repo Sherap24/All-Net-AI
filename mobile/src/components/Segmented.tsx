@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, radius, space } from '../theme';
+import { colors, radius, space, text } from '../theme';
 
 export function Segmented<T extends string>({
   label,
@@ -41,7 +41,7 @@ export function Segmented<T extends string>({
 }
 
 const styles = StyleSheet.create({
-  label: { color: colors.textMuted, fontSize: 13, fontWeight: '600', marginBottom: 6 },
+  label: { color: colors.textMuted, fontSize: 13, fontFamily: text.semibold, marginBottom: 6 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   opt: {
     paddingHorizontal: space.md,
@@ -53,6 +53,6 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
-  optOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  optText: { color: colors.text, fontWeight: '600', fontSize: 14 },
+  optOn: { backgroundColor: colors.text, borderColor: colors.text },
+  optText: { color: colors.text, fontFamily: text.semibold, fontSize: 14 },
 });

@@ -5,13 +5,11 @@ import type { VideoSource } from 'expo-video';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Image, ImageSourcePropType, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import type { CorrectionLabel, SessionDetail, Shot } from '../../api/types';
 import { fmtPct } from '../../lib/format';
 import { finalOutcome, isPending, sessionStats } from '../../lib/stats';
-import { colors, display, font, space } from '../../theme';
+import { colors, font, space, text } from '../../theme';
 import { Button, ErrorBanner, Loading, Screen } from '../ui';
-import { CallPad } from './CallPad';
 import { ContactStrip } from './ContactStrip';
 import { FilmPlayer } from './FilmPlayer';
 import { nextIndex } from './queue';
@@ -186,14 +184,15 @@ export function FilmReview({ source, only, onDone }: { source: ReviewSource; onl
 
   const busy = saving || resting;
   const wide = win.width > win.height;
-  const panelW = wide ? Math.min(400, win.width * 0.48) : Math.min(win.width, 520);
-  const R = Math.min(176, panelW / 2 - 18, win.height * (wide ? 0.32 : 0.215));
-  const filmW = wide ? win.width - panelW - insets.left - insets.right : Math.min(win.width, 520);
-  const filmH = wide ? win.height : source.portrait ? Math.min((filmW * 16) / 9, win.height) : win.height * 0.6;
+  const panelW = wide ? Math.min(420, win.width * 0.5) : Math.min(win.width, 520);
+  const filmW = wide ? win.width - panelW - insets.left - insets.right - 40 : Math.min(win.width, 520) - 40;
+  // The film takes what the buttons leave, between a third and a half of the screen.
+  const filmH = wide ? win.height - insets.top - insets.bottom - 32 : Math.max(200, Math.min(source.portrait ? (filmW * 16) / 9 : (filmW * 3) / 4, win.height * 0.42));
   const why = source.why?.(shot) ?? null;
+  const pos = only != null ? 'Change this call' : `${index + 1} of ${ids.length}`;
 
   const film = (
-    <View style={{ width: wide && source.portrait ? (filmH * 9) / 16 : filmW, height: filmH, alignSelf: 'center', backgroundColor: colors.film }} testID="review-media">
+    <View style={[styles.film, { width: filmW, height: filmH }]} testID="review-media">
       {clip ? (
         <FilmPlayer
           key={shot.shot_id}
@@ -207,148 +206,156 @@ export function FilmReview({ source, only, onDone }: { source: ReviewSource; onl
       ) : (
         <View style={styles.noClip}>
           {thumb ? <Image source={thumb} style={{ width: filmW, height: filmW * 0.5625, marginBottom: 12 }} resizeMode="contain" accessibilityLabel={`One frame from shot ${shot.shot_id}`} /> : null}
-          <Text style={[font.body, { textAlign: 'center', paddingHorizontal: 40 }]}>There is no clip for this shot. Skip it if you don't remember it.</Text>
+          <Text style={[font.body, { textAlign: 'center', paddingHorizontal: 32 }]}>There is no clip for this shot. Skip it if you don't remember it.</Text>
         </View>
       )}
-    </View>
-  );
-
-  const tools = (
-    <View style={styles.tools}>
-      {source.rim && clip ? <Tool testID="review-zoom" on={close} icon={close ? 'contract' : 'expand'} label={close ? 'Full court' : 'Rim'} onPress={() => setClose((v) => !v)} /> : null}
-      {clip ? <Tool testID="review-slow" on={slow} icon="timer-outline" label="Slow" onPress={() => setSlow((v) => !v)} /> : null}
+      <View style={styles.tools} pointerEvents="box-none">
+        {clip ? <Tool testID="review-slow" on={slow} label={slow ? '0.5×' : '1×'} a11y="Slow motion" onPress={() => setSlow((v) => !v)} /> : null}
+        {source.rim && clip ? <Tool testID="review-zoom" on={close} label={close ? 'Full court' : 'Rim'} a11y="Close-up on the rim" onPress={() => setClose((v) => !v)} /> : null}
+      </View>
     </View>
   );
 
   const panel = (
-    <View style={[styles.panel, { width: panelW, paddingBottom: insets.bottom }]}>
+    <View style={{ width: wide ? panelW : '100%', paddingHorizontal: 20, paddingBottom: insets.bottom + 8 }}>
       {failed ? (
         <View style={styles.failed} testID="review-error" accessibilityRole="alert">
-          <Text style={{ color: colors.text, flex: 1, fontSize: 14 }}>{failed.message}</Text>
+          <Text style={[font.small, { color: colors.text, flex: 1 }]}>{failed.message}</Text>
           <Pressable testID="review-retry" accessibilityRole="button" onPress={failed.retry} style={styles.retry}>
-            <Text style={{ color: colors.text, fontWeight: '700', textDecorationLine: 'underline' }}>Try again</Text>
+            <Text style={[font.bodyStrong, { textDecorationLine: 'underline' }]}>Try again</Text>
           </Pressable>
         </View>
       ) : null}
-      {ids.length > 1 ? (
-        <ContactStrip
-          frames={ids.map((id) => ({ id, thumb: source.media(byId.get(id)!).thumb, call: byId.get(id)!.correction }))}
-          index={index}
-          disabled={busy}
-          onSelect={(i) => {
-            setFailed(null);
-            setIndex(i);
-          }}
-        />
-      ) : null}
-      <View style={styles.ask}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.question} maxFontSizeMultiplier={1.2} accessibilityRole="header">Did it go in?</Text>
-          {why ? <Text style={[font.small, { color: colors.text }]} numberOfLines={2} maxFontSizeMultiplier={1.3} testID="review-reason">{why}</Text> : null}
-        </View>
-        <TextButton testID="review-cant-tell" title="Can't tell" disabled={busy} dim={saving} onPress={() => void call('cant_tell')} />
+      <View style={styles.meta}>
+        <Text style={font.small} testID="review-pending" maxFontSizeMultiplier={1.3}>
+          {stats.pending} to call{source.tag ? ` · ${source.tag}` : ''}
+        </Text>
+        <Text style={font.small} testID="review-tally" maxFontSizeMultiplier={1.3}>
+          {stats.judged ? `${stats.made} of ${stats.judged} judged · ${fmtPct(stats.make_pct)}` : 'No shots judged yet'}
+        </Text>
       </View>
-      <View style={{ alignItems: 'center' }}>
-        <CallPad radius={R} disabled={busy} onMiss={() => void call('missed')} onMake={() => void call('made')} onSkip={skip} />
-        <View style={[styles.shoulder, { left: 12 }]}>
-          {only != null ? (
-            shot.correction != null ? <TextButton testID="review-clear" title="Clear call" disabled={busy} dim={saving} onPress={() => void clear()} /> : null
-          ) : (
-            <TextButton testID="review-undo" title="Undo" disabled={busy || !history.length} dim={saving || !history.length} onPress={() => void undo()} />
-          )}
-        </View>
-        <View style={[styles.shoulder, { right: 12 }]}>
-          <TextButton testID="review-not-a-shot" title="Not a shot" disabled={busy} dim={saving} onPress={() => void call('not_a_shot')} />
-        </View>
+      <Text style={[font.title, { marginTop: 14 }]} maxFontSizeMultiplier={1.2} accessibilityRole="header">
+        {why ? <Text testID="review-reason">{`${why.replace(/\.$/, '')}. `}</Text> : null}
+        Did it go in?
+      </Text>
+      <View style={styles.calls}>
+        <CallButton testID="review-missed" title="Miss" icon="close" disabled={busy} onPress={() => void call('missed')} />
+        <CallButton testID="review-made" title="Make" icon="checkmark" disabled={busy} onPress={() => void call('made')} />
+      </View>
+      <View style={styles.texts}>
+        {only != null ? (
+          shot.correction != null ? <TextButton testID="review-clear" title="Clear call" disabled={busy} dim={saving} onPress={() => void clear()} /> : <View style={{ flex: 1 }} />
+        ) : (
+          <TextButton testID="review-undo" title="Undo" icon="arrow-undo-outline" disabled={busy || !history.length} dim={saving || !history.length} onPress={() => void undo()} />
+        )}
+        {only == null && ids.length > 1 ? <TextButton testID="review-skip" title="Skip" disabled={busy} dim={saving} onPress={skip} /> : null}
+        <TextButton testID="review-cant-tell" title="Can't tell" disabled={busy} dim={saving} onPress={() => void call('cant_tell')} />
+        <TextButton testID="review-not-a-shot" title="Not a shot" disabled={busy} dim={saving} onPress={() => void call('not_a_shot')} />
       </View>
     </View>
   );
 
   const head = (
-    <View style={[styles.head, { top: insets.top + 4, left: insets.left, width: filmW }]} pointerEvents="box-none">
-      <View style={{ flex: 1 }}>
-        <Text style={styles.title} maxFontSizeMultiplier={1.2} testID="review-title">Shot {shot.shot_id}</Text>
-        <Text style={styles.sub} maxFontSizeMultiplier={1.3}>
-          {ids.length > 1 ? `${index + 1} of ${ids.length}` : 'Change this call'}
-          {source.tag ? `  ·  ${source.tag}` : ''}
-        </Text>
-      </View>
-      <View style={{ alignItems: 'flex-end' }}>
-        <Pressable testID="review-close" accessibilityRole="button" accessibilityLabel="Done, see the recap" onPress={() => onDone(false)} style={styles.done}>
-          <Text style={{ color: colors.text, fontWeight: '700', fontSize: 16 }}>Done</Text>
-        </Pressable>
-        <Text style={styles.sub} maxFontSizeMultiplier={1.3} testID="review-tally">
-          {stats.judged ? `${stats.made} of ${stats.judged}, ${fmtPct(stats.make_pct)}` : 'No shots judged yet'}
-        </Text>
-        <Text style={styles.sub} maxFontSizeMultiplier={1.3} testID="review-pending">{stats.pending} pending</Text>
-      </View>
+    <View style={styles.head}>
+      <Pressable testID="review-close" accessibilityRole="button" accessibilityLabel="Done, see the recap" onPress={() => onDone(false)} style={styles.close}>
+        <Ionicons name="close" size={22} color={colors.text} />
+      </Pressable>
+      <Text style={[font.h3, { flex: 1, textAlign: 'center' }]} maxFontSizeMultiplier={1.2} testID="review-title" accessibilityLabel={`Shot ${shot.shot_id}`}>
+        Call the shot
+      </Text>
+      <Text style={[font.small, { minWidth: 48, textAlign: 'right' }]} maxFontSizeMultiplier={1.2}>{pos}</Text>
     </View>
   );
 
+  const strip =
+    ids.length > 1 ? (
+      <ContactStrip
+        frames={ids.map((id) => ({ id, thumb: source.media(byId.get(id)!).thumb, call: byId.get(id)!.correction }))}
+        index={index}
+        disabled={busy}
+        onSelect={(i) => {
+          setFailed(null);
+          setIndex(i);
+        }}
+      />
+    ) : null;
+
   if (wide) {
     return (
-      <View style={[styles.root, { flexDirection: 'row', paddingLeft: insets.left, paddingRight: insets.right }]} testID="screen-review">
-        <View style={{ width: filmW }}>
-          {film}
-          <View style={{ position: 'absolute', bottom: 12, left: 12 }}>{tools}</View>
+      <View style={[styles.root, { flexDirection: 'row', paddingLeft: insets.left + 20, paddingRight: insets.right, paddingTop: insets.top + 16 }]} testID="screen-review">
+        {film}
+        <View style={{ flex: 1 }}>
+          <View style={{ paddingHorizontal: 20 }}>
+            {head}
+            {strip}
+          </View>
+          <View style={{ flex: 1 }} />
+          {panel}
         </View>
-        <View style={{ flex: 1, justifyContent: 'flex-end', alignItems: 'center' }}>{panel}</View>
-        {head}
       </View>
     );
   }
   return (
-    <View style={[styles.root, { alignItems: 'center' }]} testID="screen-review">
-      <View style={{ position: 'absolute', top: source.portrait ? insets.top + 16 : insets.top + 40 }}>{film}</View>
-      <Svg style={styles.scrimTop} width="100%" height={150} pointerEvents="none">
-        <Defs>
-          <LinearGradient id="t" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={colors.film} stopOpacity="0.85" />
-            <Stop offset="1" stopColor={colors.film} stopOpacity="0" />
-          </LinearGradient>
-        </Defs>
-        <Rect width="100%" height="150" fill="url(#t)" />
-      </Svg>
-      {head}
-      <View style={{ flex: 1 }} pointerEvents="none" />
-      <View style={{ width: panelW, alignItems: 'flex-end', paddingRight: 14, paddingBottom: 8 }} pointerEvents="box-none">{tools}</View>
+    <View style={[styles.root, { paddingTop: insets.top }]} testID="screen-review">
+      <View style={{ paddingHorizontal: 20 }}>
+        {head}
+        {strip}
+      </View>
+      <View style={{ alignItems: 'center', marginTop: 14 }}>{film}</View>
+      <View style={{ flex: 1 }} />
       {panel}
     </View>
   );
 }
 
-function Tool({ testID, icon, label, on, onPress }: { testID: string; icon: React.ComponentProps<typeof Ionicons>['name']; label: string; on: boolean; onPress: () => void }) {
+function CallButton({ testID, title, icon, disabled, onPress }: { testID: string; title: string; icon: React.ComponentProps<typeof Ionicons>['name']; disabled: boolean; onPress: () => void }) {
   return (
-    <Pressable testID={testID} accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={onPress} style={[styles.tool, on && { backgroundColor: colors.text }]}>
-      <Ionicons name={icon} size={18} color={on ? colors.bg : colors.text} />
-      <Text style={{ color: on ? colors.bg : colors.text, fontWeight: '700', fontSize: 14 }} maxFontSizeMultiplier={1.3}>{label}</Text>
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.call, pressed && { transform: [{ scale: 0.97 }], backgroundColor: colors.surfaceAlt }]}
+    >
+      <Ionicons name={icon} size={24} color={colors.text} />
+      <Text style={styles.callText} maxFontSizeMultiplier={1.15}>{title}</Text>
     </Pressable>
   );
 }
 
-function TextButton({ testID, title, onPress, disabled, dim }: { testID: string; title: string; onPress: () => void; disabled?: boolean; dim?: boolean }) {
+function Tool({ testID, label, a11y, on, onPress }: { testID: string; label: string; a11y: string; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable testID={testID} accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel={a11y} onPress={onPress} style={[styles.tool, on && { backgroundColor: colors.text }]}>
+      <Text style={[font.bodyStrong, { color: on ? colors.bg : '#FFFFFF' }]} maxFontSizeMultiplier={1.2}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function TextButton({ testID, title, icon, onPress, disabled, dim }: { testID: string; title: string; icon?: React.ComponentProps<typeof Ionicons>['name']; onPress: () => void; disabled?: boolean; dim?: boolean }) {
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.text, (pressed || dim) && { opacity: 0.45 }]}>
-      <Text style={{ color: colors.text, fontSize: 15, fontWeight: '600' }} maxFontSizeMultiplier={1.3}>{title}</Text>
+      {icon ? <Ionicons name={icon} size={16} color={colors.textMuted} /> : null}
+      <Text style={[font.body, { color: colors.textMuted, fontFamily: text.medium }]} maxFontSizeMultiplier={1.3}>{title}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.film },
-  scrimTop: { position: 'absolute', top: 0, left: 0, right: 0 },
-  head: { position: 'absolute', flexDirection: 'row', paddingHorizontal: 20 },
-  title: { fontFamily: display.heavy, fontSize: 46, lineHeight: 50, color: colors.text, textTransform: 'uppercase' },
-  sub: { fontSize: 14, fontWeight: '600', color: colors.text },
-  done: { minHeight: 48, minWidth: 56, alignItems: 'flex-end', justifyContent: 'center' },
+  root: { flex: 1, backgroundColor: colors.bg },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 64 },
+  close: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  film: { borderRadius: 16, overflow: 'hidden', backgroundColor: colors.film },
   noClip: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  tools: { flexDirection: 'row', gap: 8 },
-  tool: { minHeight: 48, paddingHorizontal: 14, borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(15,31,71,0.86)' },
-  panel: { backgroundColor: colors.bg },
-  failed: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.missedDim, paddingHorizontal: 20, paddingVertical: 4 },
+  tools: { position: 'absolute', top: 12, left: 12, flexDirection: 'row', gap: 6 },
+  tool: { minHeight: 48, minWidth: 48, paddingHorizontal: 16, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.6)' },
+  failed: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.dangerDim, borderRadius: 10, paddingHorizontal: 12, marginTop: 8 },
   retry: { minHeight: 48, justifyContent: 'center' },
-  ask: { flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 12, paddingTop: 8, paddingBottom: 10, minHeight: 64 },
-  question: { fontFamily: display.heavy, fontSize: 34, lineHeight: 38, color: colors.text, textTransform: 'uppercase' },
-  shoulder: { position: 'absolute', top: -6 },
-  text: { minHeight: 48, minWidth: 48, paddingHorizontal: 8, justifyContent: 'center', alignItems: 'center' },
+  meta: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  texts: { flexDirection: 'row', marginTop: 8 },
+  calls: { flexDirection: 'row', gap: 12, marginTop: 18 },
+  call: { flex: 1, minHeight: 72, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.outline },
+  callText: { fontFamily: text.semibold, fontSize: 20, color: colors.text },
+  text: { flex: 1, minHeight: 48, flexDirection: 'row', gap: 6, paddingHorizontal: 4, justifyContent: 'center', alignItems: 'center' },
 });

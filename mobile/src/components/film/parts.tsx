@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { colors } from '../../theme';
+import { colors, text } from '../../theme';
 import type { IconName } from '../ui';
 
 export function IconButton({ testID, icon, label, onPress, disabled, big }: { testID: string; icon: IconName; label: string; onPress: () => void; disabled?: boolean; big?: boolean }) {
@@ -26,7 +26,7 @@ export function Pill({ testID, icon, label, on, bare, onPress }: { testID: strin
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[styles.pill, on && { backgroundColor: colors.text }]}>
       <Ionicons name={icon} size={18} color={on ? colors.bg : colors.text} />
-      {bare ? null : <Text style={{ color: on ? colors.bg : colors.text, fontWeight: '700', fontSize: 14 }} maxFontSizeMultiplier={1.3}>{label}</Text>}
+      {bare ? null : <Text style={{ color: on ? colors.bg : colors.text, fontFamily: text.semibold, fontSize: 14 }} maxFontSizeMultiplier={1.3}>{label}</Text>}
     </Pressable>
   );
 }
@@ -67,7 +67,7 @@ export function Scrim({ edge, height }: { edge: 'top' | 'bottom'; height: number
 const styles = StyleSheet.create({
   icon: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   big: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.text },
-  pill: { minHeight: 48, paddingHorizontal: 14, borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(15,31,71,0.86)' },
+  pill: { minHeight: 48, paddingHorizontal: 14, borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.6)' },
   text: { minHeight: 48, minWidth: 48, paddingHorizontal: 8, justifyContent: 'center', alignItems: 'center' },
-  link: { fontSize: 15, fontWeight: '700', color: colors.text, textDecorationLine: 'underline' },
+  link: { fontSize: 15, fontFamily: text.semibold, color: colors.text, textDecorationLine: 'underline' },
 });

@@ -72,7 +72,9 @@ def test_free_user_session_is_gated(client, fake_pipeline):
     }
     # Free summary still works.
     summ = client.get("/api/v1/me/summary", headers=h).json()
-    assert summ["sessions"] == 1 and summ["attempts"] == 4 and summ["streak_days"] == 1
+    assert summ["sessions"] == 1 and summ["attempts"] == 4
+    # 4 attempts in a session are not enough to keep a streak (10 are).
+    assert summ["streak_days"] == 0 and summ["rest_days"] == 0 and summ["best_streak"] == 0
 
 
 def test_pro_user_session_has_pro_fields(pro_client, fake_pipeline):

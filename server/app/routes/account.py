@@ -30,6 +30,7 @@ from server.app.security import (
 )
 from server.app.serializers import session_stats, user_out
 from server.app.storage import LocalStorage, session_prefix, training_prefix
+from server.app.streaks import compute_streak, parse_goal
 
 router = APIRouter()
 log = logging.getLogger("allnet.account")
@@ -277,19 +278,6 @@ def done_sessions(db: DBSession, user: User):
     ).all()
 
 
-def streak_days(dates, today) -> int:
-    """Consecutive days with a shot attempt, ending today (or yesterday if none today yet)."""
-    days = set(dates)
-    if not days:
-        return 0
-    day = today if today in days else today - timedelta(days=1)
-    n = 0
-    while day in days:
-        n += 1
-        day -= timedelta(days=1)
-    return n
-
-
 def parse_tz(name: Optional[str]) -> tzinfo:
     """An IANA zone such as ``America/New_York``; anything else means UTC."""
     if not name or len(name) > 64:
@@ -303,11 +291,12 @@ def parse_tz(name: Optional[str]) -> tzinfo:
 @router.get("/me/summary")
 def me_summary(
     tz: Optional[str] = None,
+    goal: Optional[str] = None,
     user: User = Depends(current_user),
     db: DBSession = Depends(get_db),
 ):
     zone = parse_tz(tz)
-    days = []  # the player's calendar days with at least one attempt
+    days = []  # (the player's calendar day, attempts) per session
     sessions = done_sessions(db, user)
     attempts = made = missed = 0
     for sess in sessions:
@@ -316,13 +305,17 @@ def me_summary(
         made += st.get("made", 0)
         missed += st.get("missed", 0)
         if st.get("attempts"):
-            days.append(as_utc(sess.created_at).astimezone(zone).date())
+            days.append((as_utc(sess.created_at).astimezone(zone).date(), st["attempts"]))
     judged = made + missed
+    streak = compute_streak(days, parse_goal(goal), utcnow().astimezone(zone).date())
     return {
         "sessions": len(sessions),
         "attempts": attempts,
         "made": made,
         "missed": missed,
         "make_pct": round(100.0 * made / judged, 1) if judged else None,
-        "streak_days": streak_days(days, utcnow().astimezone(zone).date()),
+        "streak_days": streak.days,
+        "best_streak": streak.best,
+        "rest_days": streak.rest_days,
+        "streak_kept_today": streak.kept_today,
     }
