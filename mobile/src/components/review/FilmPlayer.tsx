@@ -3,13 +3,15 @@ import { useVideoPlayer, VideoView, type VideoSource } from 'expo-video';
 import React, { useEffect, useState } from 'react';
 import { AppState, Image, ImageSourcePropType, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, font } from '../../theme';
+import { frameClip } from './framing';
 
 /** One looping, silent clip. Tap to play it again from the start. */
 export function FilmPlayer({
   clip,
   poster,
   slow,
-  zoom,
+  rim,
+  close,
   portrait,
   label,
   onError,
@@ -17,8 +19,10 @@ export function FilmPlayer({
   clip: VideoSource;
   poster: ImageSourcePropType | null;
   slow: boolean;
-  /** Point to zoom in on, as a fraction of the frame. */
-  zoom: { x: number; y: number } | null;
+  /** Where the rim is, as a fraction of the clip. */
+  rim: { x: number; y: number } | null;
+  /** Close-up on the rim. */
+  close: boolean;
   portrait: boolean;
   label: string;
   onError?: () => void;
@@ -52,15 +56,12 @@ export function FilmPlayer({
     if (status === 'error') onError?.();
   }, [status, onError]);
 
-  const Z = 2.4;
-  const transform = zoom
-    ? [
-        // Keeps the frame covered while centring the rim as far as possible.
-        { translateX: Math.max(-1, Math.min(1, (0.5 - zoom.x) * Z / ((Z - 1) / 2))) * ((Z - 1) / 2) * size.w },
-        { translateY: Math.max(-1, Math.min(1, (0.42 - zoom.y) * Z / ((Z - 1) / 2))) * ((Z - 1) / 2) * size.h },
-        { scale: Z },
-      ]
-    : [];
+  // A clip on its side fits the frame whole, and has no rim to look for.
+  const f = portrait && size.w > 0 ? frameClip(size, rim, close) : null;
+  // Moved and scaled rather than laid out larger, so the switch to the close-up is instant. Scaling is around the centre.
+  const place = f
+    ? { left: 0, top: 0, width: f.w, height: f.h, transform: [{ translateX: f.x + (f.w * (f.zoom - 1)) / 2 }, { translateY: f.y + (f.h * (f.zoom - 1)) / 2 }, { scale: f.zoom }] }
+    : StyleSheet.absoluteFill;
 
   return (
     <Pressable
@@ -75,7 +76,7 @@ export function FilmPlayer({
       style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}
       onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
-      <View style={[StyleSheet.absoluteFill, { transform }]}>
+      <View style={[styles.clip, place]}>
         {status !== 'readyToPlay' && poster ? <Image source={poster} style={[StyleSheet.absoluteFill, styles.fill]} resizeMode={portrait ? 'cover' : 'contain'} blurRadius={2} /> : null}
         <VideoView player={player} style={[StyleSheet.absoluteFill, styles.fill]} contentFit={portrait ? 'cover' : 'contain'} nativeControls={false} surfaceType="textureView" pointerEvents="none" />
       </View>
@@ -89,6 +90,7 @@ export function FilmPlayer({
 }
 
 const styles = StyleSheet.create({
+  clip: { position: 'absolute' },
   fill: { width: '100%', height: '100%' },
   error: { ...StyleSheet.absoluteFill as object, alignItems: 'center', justifyContent: 'center', padding: 40, backgroundColor: colors.surface },
 });
