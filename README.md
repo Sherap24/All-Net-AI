@@ -2,28 +2,35 @@
 
 The app is called **Airball**. The repository and the server still use the earlier name, All Net AI.
 
-Film a shooting session on your phone, confirm where the rim is, and get the session back shot by shot: each detected attempt with a review clip, 2D form measurements (elbow and knee angle, release height, follow-through, drift) and a call of **made**, **missed** or **uncertain**. You can correct any call, and the session stats update.
+Film your shooting, mark the rim, and go through the session shot by shot. There are two ways to use it:
 
-It is a FastAPI server with an analysis worker, an Expo app for web, iPhone and Android, and a Python vision pipeline that also runs on its own in Streamlit.
+- **On the phone, with no account or server ("Your shots").** Film in the app or choose a video. On Android the app finds the shots, plays each one in slow motion close on the rim, and calls it **made** or **missed**. It asks you about the ones it can't tell. The phone can be handheld. The videos stay on the phone.
+- **With the full pipeline on a computer or server.** Upload a session and get each detected attempt with a review clip, 2D form measurements (elbow and knee angle, release height, follow-through, drift) and a call of **made**, **missed** or **uncertain**.
+
+You can correct any call, and the session stats update.
+
+The project is an Expo app for Android, iPhone and web, a FastAPI server with an analysis worker, and a Python vision pipeline that also runs on its own in Streamlit.
 
 ![Release frame of one shot, with the shooter's release point, the corridor toward the hoop, the hoop box and the scoring zone drawn on it](assets/release_frame_shot_001.jpg)
 
-## Where it stands (checked 18 December 2026)
+## Where it stands (checked 27 December 2026)
 
-**Make detection does not work yet.** With our trained ball and rim detector and a rim confirmed by hand, the pipeline was checked on 19 real shots:
+**Makes and misses are now called, but there is no accuracy figure for new courts yet.** The rules were built and checked on the same 19 real shots (6 makes, 13 misses): three clips, one gym, one shooter. Expect lower numbers elsewhere.
+
+With our trained ball and rim detector and a rim confirmed by hand, the full pipeline gives:
 
 | What happened | Result |
 |---|---|
-| Misses called "missed" | 9 of 11 |
-| Makes called "made" | **0 of 8** |
+| Real shots found | 19 of 19 |
+| False attempts (dribbling, walking, pump fakes) | 0 |
+| Makes called "made" | 4 of 6 |
+| Misses called "missed" | 10 of 13 |
 | Wrong calls (a make called missed, or the reverse) | 0 |
-| Real shots left "uncertain" | 8 (7 makes, 1 miss) |
-| Real shots with no attempt detected | 2 (1 make, 1 miss) |
-| False attempts (dribbling, walking, pump fakes) | 11, all marked "uncertain" |
+| Left "uncertain" | 5 (2 makes, 3 misses) |
 
-This is a small first read, not an accuracy figure: three clips, one gym, one shooter, and an AI reviewer instead of a person. [What was measured and why makes fail](#results-so-far).
+The Android app uses its own, lighter version. [Its results, and how these were measured](#results-so-far).
 
-**The trained model is not in this repository.** A fresh clone or Docker build falls back to orange colour detection, which left all 7 attempts uncertain on the one clip where it was compared.
+**The trained model is not in this repository.** Without it, a fresh clone or Docker build falls back to orange colour detection, which rarely finds the ball near the rim, and an Android build leaves every call to the player.
 
 ## Try it
 
@@ -48,6 +55,8 @@ python scripts/run_pipeline.py assets/demo_annotated_clip.mp4 --hoop 430,70,516,
 It writes a session folder under `sessions/`. Without the trained model it finds 2 attempts and marks both uncertain. The clip already has an older run's overlay drawn on it, so use it to check that the pipeline runs, not to judge its calls.
 
 ## How it works
+
+This is the full pipeline. "Your shots" on the phone does not use the server; its code is listed in the table below.
 
 ```mermaid
 flowchart TD
@@ -75,7 +84,7 @@ video -> pose tracking -> shot candidates -> grouped attempts -> form metrics
                                                    \-> reports, CSVs, annotated video
 ```
 
-With a confirmed rim and a trained ball model, attempts are taken from the ball track instead: an attempt opens when the ball is seen above the rim, and the release is searched back along the ball's path (`src/analysis/ball_first.py`).
+With a confirmed rim and the trained ball model, attempts are taken from the ball track instead: an attempt opens when the ball is seen above the rim, and the release is searched back along the ball's path (`src/analysis/ball_first.py`).
 
 | Area | Where |
 |---|---|
@@ -83,8 +92,9 @@ With a confirmed rim and a trained ball model, attempts are taken from the ball 
 | Pose and shooter region (MediaPipe) | `src/vision/pose_tracker.py`, `person_roi.py` |
 | Ball and hoop detection (RF-DETR through ONNX Runtime, optional YOLO, colour fallback) | `src/vision/ball_hoop_detector.py`, `rfdetr_backend.py` |
 | Hoop choice, zones and calibration | `src/vision/hoop_selection.py`, `hoop_zones.py`, `setup_preview.py` |
-| Attempts and form | `src/analysis/shot_detector.py`, `form_analyzer.py` |
+| Attempts and form | `src/analysis/ball_first.py`, `shot_detector.py` (from arm motion, the fallback), `form_analyzer.py` |
 | Ball track and outcomes | `src/analysis/ball_tracker.py`, `release_link.py`, `make_miss_detector.py` |
+| On-phone shot finding and calls | `mobile/src/film/`, `mobile/modules/rim-scan/` (Android only) |
 | Evaluation against labels | `src/eval/`, `scripts/evaluate.py` |
 | Detector training | `training/` |
 | API contract | [`server/API.md`](server/API.md) |
@@ -137,7 +147,7 @@ npm run serve:web         # http://localhost:8081
 
 Use `npm run web` instead for a development server.
 
-`ffmpeg` on the PATH is recommended so that clips play on phones. Set `SECRET_KEY` to keep logins valid across restarts. See [`server/README.md`](server/README.md) for configuration and [`mobile/README.md`](mobile/README.md) for running on a phone.
+`ffmpeg` on the PATH is recommended so that clips play on phones. Set `SECRET_KEY` to keep logins valid across restarts. See [`server/README.md`](server/README.md) for configuration and [`mobile/README.md`](mobile/README.md) for running on a phone and building the Android app.
 
 ### Docker
 
@@ -161,11 +171,11 @@ pip install -r server/requirements.txt pytest httpx
 python -m pytest -q
 ```
 
-CI runs these tests, type-checks and builds the client, and drives the web build through sign-up, upload, rim confirmation, results and a correction in a real browser against the mock API. That browser test covers the client, not the vision pipeline.
+CI runs these tests, type-checks and builds the client, and drives the web build through sign-up, upload, rim confirmation, results and a correction in a real browser against the mock API. That browser test covers the client, not the vision pipeline. A separate workflow builds the Android app and walks through it on an emulator, with a stand-in for the private ball detector.
 
 ## Results so far
 
-Full report: [`training/results/2026-12-18_trained_rfdetr.txt`](training/results/2026-12-18_trained_rfdetr.txt).
+Full reports: [ball and rim detector](training/results/2026-12-18_trained_rfdetr.txt), [make/miss rules](training/results/2026-12-18_make_miss_rim_rules.txt) and [shots from the ball](training/results/2026-12-24_ball_first_attempts.txt).
 
 **Finding the ball near the rim.** On 59 sampled frames with the ball near the rim:
 
@@ -177,20 +187,33 @@ Full report: [`training/results/2026-12-18_trained_rfdetr.txt`](training/results
 
 These labels were not made by a person. The one labeller was an AI reviewing enlarged crops, as the [17 December report](training/results/2026-12-17_pretrained_rfdetr_vs_hsv.txt) states. Frames from the same clip are also correlated, so treat the gap between detectors as more informative than the exact rates.
 
-**Calling makes and misses.** Outcomes were checked by eye on rim crops by an AI reviewer, not a person.
+**Calling makes and misses, full pipeline.** Scored on saved ball tracks with the current rules:
 
-| Clip | Real shots | Makes | Misses | Real shots detected | False attempts |
+| Clip | Real shots | Makes called right | Misses called right | Uncertain | False attempts |
 |---|---|---|---|---|---|
-| Horizontal 2 | 7 | 3 | 4 | 7 | 0 |
-| Horizontal V | 5 | 1 | 4 | 5 | 4 |
-| Vertical 1 | 7 | 4 | 3 | 5 | 7 |
-| Total | 19 | 8 | 11 | 17 | 11 |
+| Horizontal 2 | 7 | 2 of 2 | 4 of 5 | 1 | 0 |
+| Horizontal V | 5 | 1 of 1 | 4 of 4 | 0 | 0 |
+| Vertical 1 | 7 | 1 of 3 | 2 of 4 | 4 | 0 |
+| Total | 19 | 4 of 6 | 10 of 13 | 5 | 0 |
 
-**Why makes fail.** The detector is not the main problem. On one made shot the ball is seen in every frame as it drops through the net. The make/miss step treats the confirmed box as a loose box around the hoop and trims 28% off each side. When the box is already tight on the rim, the remaining zone is too narrow and the ball falls just outside it. Treating the box as the rim itself recovered a few makes but lost correct misses, so those rules need tuning against labelled shots.
+An AI reviewer judged the outcomes by eye. The project owner then confirmed two corrections, both from make to miss, so earlier reports list 8 makes and 11 misses.
 
-False and missed attempts come from the pose-based shot detector, not the ball model.
+**What changed since 18 December.** Then, no makes were recognised, 2 real shots were not found and there were 11 false attempts.
 
-**About the older demo media.** The [animated demo](assets/demo_annotated.gif), [demo clip](assets/demo_annotated_clip.mp4) and [shot 5 debug image](assets/shot_005_debug.jpg) come from an earlier run that estimated 6 makes and 1 uncertain. The later check found 3 makes and 4 misses on what appears to be the same 7-attempt clip. Do not trust the make counts and shooting percentage drawn on them.
+- The confirmed box is now treated as the rim itself. Before, it was trimmed so much that balls dropping through the net fell outside it.
+- A shot now starts from the ball reaching the rim, not from arm motion. This removed the false attempts and found the 2 missing shots.
+- A "made" becomes "uncertain" when the ball falls past the net at close to free-fall speed, because it probably passed in front of or behind it. This check rests on one real example.
+
+**On the phone (Android).** The app looks for movement around the rim, then runs a smaller version of the ball detector on those moments. On the same 19 shots:
+
+| Camera | Found | Called right | Wrong calls | Left to the player |
+|---|---|---|---|---|
+| Still | 17 | 15 | 0 | 2 |
+| Simulated shake, 4 versions | 17 each | 9 to 10 | 0 | 7 to 8 |
+
+These were measured on a computer, and the rules were tuned on these clips too. Real handheld video has not been scored yet, and neither has speed on a real phone.
+
+**About the older demo media.** The [animated demo](assets/demo_annotated.gif), [demo clip](assets/demo_annotated_clip.mp4) and [shot 5 debug image](assets/shot_005_debug.jpg) come from an earlier run that estimated 6 makes and 1 uncertain. The later check, with one label since corrected, found 2 makes and 5 misses on what appears to be the same 7-attempt clip. Do not trust the make counts and shooting percentage drawn on them.
 
 ## Validation rules
 
@@ -202,18 +225,21 @@ False and missed attempts come from the pose-based shot detector, not the ball m
 
 ## Limitations
 
-- Makes are not recognised yet, so the shooting percentage is not usable without corrections.
-- The trained detector is not distributed here. Without it, ball tracking relies on orange colour and rarely finds the ball near the rim.
-- If two hoops are in view, automatic rim selection can be rejected as ambiguous. Confirm or draw the rim.
-- It expects one shooter in frame, a fixed camera and reasonable light.
+- There is no accuracy figure for new courts, players or cameras. Check the calls before relying on a shooting percentage.
+- The trained detector is not distributed here. Without it, the full pipeline relies on orange colour and rarely finds the ball near the rim, and the phone app makes no calls.
+- The rim box has to be tight. A box 5 pixels off in these small videos can cause wrong calls.
+- On a hoop with no net, the full pipeline can mark makes as uncertain.
+- Finding and calling shots on the phone works on Android only. On iPhone and the web, you mark the shots in "Your shots" yourself.
+- If two hoops are in view, the full pipeline looks for the one that balls fall past, but it can pick wrong or give up. Confirm or draw the rim.
+- The full pipeline expects one shooter in frame, a fixed camera and reasonable light. The phone app follows the rim when the camera moves, but needs a still camera when there is only a bare wall behind the hoop.
 - With a confirmed rim and the trained ball model, an attempt is a ball tracked to the rim. A shot whose ball is never tracked above the rim is missed (a very short airball, for example). Without either, attempts come from arm motion alone, and dribbling, walking and pump fakes can be picked up.
 - Long videos are slow. The Streamlit app has a "Max frames" control.
 
 ## Next steps
 
-1. Label shot outcomes by hand on a held-out set split by session, then report false-make rate, recall and uncertain rate.
-2. Tune the rim-zone rules against those labels so that makes are recognised.
-3. Reduce false and missed attempts in the pose-based shot detector.
+1. Film and label shots on several new courts, keep them out of tuning, and report false-make rate, recall and uncertain rate on them.
+2. Test the Android app on real phones: speed, handheld video, and hoops without a net.
+3. Reduce the shots left uncertain without adding wrong calls.
 4. Use rim width for scale and estimate entry angle from the ball's path.
 5. Report each shooter's own consistency, and warn about bad framing before analysis.
 
