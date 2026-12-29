@@ -1,4 +1,4 @@
-# Airball (All Net AI)
+# Airball
 
 The app is called **Airball**. The repository and the server still use the earlier name, All Net AI.
 
