@@ -47,6 +47,21 @@ try {
   await playing();
   await labelled();
   await pic('03-review');
+  // The rim must be in the frame, both in the full view and close up.
+  const rim = () => page.evaluate(() => {
+    const v = [...document.querySelectorAll('video')].pop();
+    const c = v.getBoundingClientRect();
+    const f = document.querySelector('[data-testid="review-media"]').getBoundingClientRect();
+    return { x: (c.left + 0.806 * c.width - f.left) / f.width, y: (c.top + 0.242 * c.height - f.top) / f.height, shape: c.width / c.height, bottom: f.bottom };
+  });
+  for (const step of ['full', 'close']) {
+    if (step === 'close') await id('review-zoom').click();
+    await page.waitForTimeout(400);
+    const r = await rim();
+    assert.ok(r.x > 0.1 && r.x < 0.95 && r.y > 0.08 && r.y < 0.6 && Math.abs(r.shape - 9 / 16) < 0.02 && r.bottom <= height, `${step}: ${JSON.stringify(r)}`);
+    await pic(`03-review-${step}`);
+  }
+  await id('review-zoom').click();
   for (let i = 0; i < 12; i++) {
     await id('review-pending').getByText(`${12 - i} to call`).waitFor();
     if (i === 1) await playing();

@@ -54,6 +54,8 @@ export function FilmReview({ source, only, onDone }: { source: ReviewSource; onl
   // A ref, not state: two taps in the same frame must not both get through.
   const lock = useRef(false);
   const win = useWindowDimensions();
+  /** Less than the window when something sits above this screen, such as the demo's bar. */
+  const [rowH, setRowH] = useState(0);
   const insets = useSafeAreaInsets();
 
   const load = useCallback(() => {
@@ -185,9 +187,11 @@ export function FilmReview({ source, only, onDone }: { source: ReviewSource; onl
   const busy = saving || resting;
   const wide = win.width > win.height;
   const panelW = wide ? Math.min(420, win.width * 0.5) : Math.min(win.width, 520);
-  const filmW = wide ? win.width - panelW - insets.left - insets.right - 40 : Math.min(win.width, 520) - 40;
+  const room = wide ? win.width - panelW - insets.left - insets.right - 40 : Math.min(win.width, 520) - 40;
   // The film takes what the buttons leave, between a third and a half of the screen.
-  const filmH = wide ? win.height - insets.top - insets.bottom - 32 : Math.max(200, Math.min(source.portrait ? (filmW * 16) / 9 : (filmW * 3) / 4, win.height * 0.42));
+  const filmH = wide ? (rowH || win.height) - insets.top - insets.bottom - 32 : Math.max(200, Math.min(source.portrait ? (room * 16) / 9 : (room * 3) / 4, win.height * 0.42));
+  // Beside the buttons an upright clip is shown whole. On a phone held sideways that would be tiny, so there it is cut.
+  const filmW = wide && source.portrait ? Math.min(room, Math.max((filmH * 9) / 16, 400)) : room;
   const why = source.why?.(shot) ?? null;
   const pos = only != null ? 'Change this call' : `${index + 1} of ${ids.length}`;
 
@@ -199,7 +203,8 @@ export function FilmReview({ source, only, onDone }: { source: ReviewSource; onl
           clip={clip}
           poster={thumb}
           slow={slow}
-          zoom={close && source.rim ? source.rim : null}
+          rim={source.rim ?? null}
+          close={close}
           portrait={source.portrait}
           label={`Clip of shot ${shot.shot_id}`}
         />
@@ -282,9 +287,9 @@ export function FilmReview({ source, only, onDone }: { source: ReviewSource; onl
 
   if (wide) {
     return (
-      <View style={[styles.root, { flexDirection: 'row', paddingLeft: insets.left + 20, paddingRight: insets.right, paddingTop: insets.top + 16 }]} testID="screen-review">
+      <View onLayout={(e) => setRowH(e.nativeEvent.layout.height)} style={[styles.root, { flexDirection: 'row', justifyContent: 'center', paddingLeft: insets.left + 20, paddingRight: insets.right, paddingTop: insets.top + 16 }]} testID="screen-review">
         {film}
-        <View style={{ flex: 1 }}>
+        <View style={{ width: panelW }}>
           <View style={{ paddingHorizontal: 20 }}>
             {head}
             {strip}
