@@ -1,7 +1,7 @@
 import { useEvent } from 'expo';
 import { useVideoPlayer, VideoView, type VideoSource } from 'expo-video';
 import React, { useEffect, useState } from 'react';
-import { AppState, Image, ImageSourcePropType, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Image, ImageSourcePropType, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, font } from '../../theme';
 
 /** One looping, silent clip. Tap to play it again from the start. */
@@ -34,6 +34,11 @@ export function FilmPlayer({
   useEffect(() => {
     player.playbackRate = slow ? 0.35 : 1;
   }, [player, slow, status]);
+
+  // In a browser the player has no video element yet when it is set up, so that play() does nothing.
+  useEffect(() => {
+    if (Platform.OS === 'web') player.play();
+  }, [player]);
 
   // Pick the clip up again after a call or the home screen.
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import React, { useCallback, useState } from 'react';
-import { Animated, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { SessionDetail } from '../../src/api/types';
 import { Actions } from '../../src/components/Actions';
@@ -8,6 +8,7 @@ import { useServer } from '../../src/components/capture/useServer';
 import { useEnter } from '../../src/components/score/motion';
 import { marksOf, ShotStrip } from '../../src/components/score/ShotMarks';
 import { Footer } from '../../src/components/ui';
+import { CODE_URL, DEMO } from '../../src/lib/demo';
 import { needsCall } from '../../src/lib/shots';
 import { useOnFocus } from '../../src/lib/useOnFocus';
 import { sample } from '../../src/sample/store';
@@ -30,6 +31,7 @@ export default function Welcome() {
   const enter = useEnter(0, { run: !!s });
 
   const trySample = { testID: 'welcome-sample', title: started ? (left ? `Sample session, ${left} left` : 'Open the sample session') : 'Try a sample session', onPress: () => router.navigate('/sample') };
+  const code = { testID: 'welcome-code', title: 'See the code on GitHub', onPress: () => void Linking.openURL(CODE_URL) };
   const signup = { testID: 'welcome-signup', title: online ? 'Record a session' : 'Record your own session', onPress: () => router.navigate(online ? '/signup' : '/film') };
 
   return (
@@ -53,7 +55,9 @@ export default function Welcome() {
             Film your shots.{'\n'}See every one.
           </Text>
           <Text style={[font.body, { color: colors.textMuted, marginTop: space.md }]} maxFontSizeMultiplier={1.4}>
-            {online
+            {DEMO
+              ? 'Go through a made-up session here, shot by shot. In the real app, finding and calling shots works on Android only.'
+              : online
               ? 'Prop your phone up and shoot. Airball counts every attempt, and you call the close ones, so your numbers stay honest.'
               : 'Prop your phone up and shoot, or try a made-up session first. No account or internet needed.'}
           </Text>
@@ -61,7 +65,7 @@ export default function Welcome() {
         </View>
       </ScrollView>
       <Footer>
-        <Actions primary={online ? signup : trySample} secondary={online ? trySample : signup} />
+        <Actions primary={online ? signup : trySample} secondary={DEMO ? code : online ? trySample : signup} />
         <View style={styles.links}>
           {online ? (
             <Pressable testID="welcome-login" accessibilityRole="button" accessibilityLabel="I have an account. Log in" onPress={() => router.navigate('/login')} style={styles.link}>

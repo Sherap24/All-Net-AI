@@ -9,6 +9,7 @@ import { GoalRing } from '../../src/components/score/GoalRing';
 import { MarkLegend, marksOf, ShotStrip } from '../../src/components/score/ShotMarks';
 import { LastRow, ScreenHead } from '../../src/components/score/Today';
 import { ErrorBanner, Footer, IconButton, Loading, Screen } from '../../src/components/ui';
+import { DEMO, HERE } from '../../src/lib/demo';
 import { fmtPct } from '../../src/lib/format';
 import { judgedShort } from '../../src/lib/recap';
 import { needsCall } from '../../src/lib/shots';
@@ -42,7 +43,7 @@ export default function SampleToday() {
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']} testID="screen-sample-today">
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ alignItems: 'center' }}>
         <View style={styles.column}>
-          <ScreenHead over="Made-up shots, only on this phone" title="Sample session" right={<IconButton testID="sample-exit" icon="close" accessibilityLabel="Leave the sample" onPress={leave} />} />
+          <ScreenHead over={`Made-up shots, only ${HERE}`} title="Sample session" right={<IconButton testID="sample-exit" icon="close" accessibilityLabel="Leave the sample" onPress={leave} />} />
           <View style={{ marginTop: 14 }}>
             <GoalRing attempts={st.attempts} goal={SAMPLE_GOAL} numberTestID="today-attempts" />
           </View>
@@ -56,7 +57,7 @@ export default function SampleToday() {
             />
           </View>
           <Text style={[font.small, { marginTop: space.md }]} testID="today-detail">
-            {pending.length ? `${pending.length} ${pending.length === 1 ? 'shot is' : 'shots are'} too close for the app to call. You make the call.` : 'Every shot has a call.'}
+            {pending.length ? `${pending.length} ${DEMO ? (pending.length === 1 ? 'shot has no call yet' : 'shots have no call yet') : pending.length === 1 ? 'shot is too close for the app to call' : 'shots are too close for the app to call'}. You make the call.` : 'Every shot has a call.'}
           </Text>
           <View style={{ marginTop: space.lg, gap: 10 }}>
             <ShotStrip marks={marksOf(s.shots)} />
@@ -71,7 +72,7 @@ export default function SampleToday() {
               ? { testID: 'sample-review', title: `Review ${pending.length} ${pending.length === 1 ? 'shot' : 'shots'}`, onPress: () => router.navigate('/sample/review') }
               : { testID: 'sample-recap', title: 'See the recap', onPress: () => router.navigate('/sample/recap') }
           }
-          secondary={{ testID: 'sample-own', title: 'Record your own session', onPress: () => router.push(token ? '/new' : '/film') }}
+          secondary={DEMO ? undefined : { testID: 'sample-own', title: 'Record your own session', onPress: () => router.push(token ? '/new' : '/film') }}
         />
       </Footer>
     </SafeAreaView>

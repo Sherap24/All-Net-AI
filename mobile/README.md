@@ -25,6 +25,7 @@ src/lib/                formatting, dialogs/share, video picking, polling hooks,
 scripts/mock-api.mjs    dependency-free mock of the API for UI work
 scripts/serve-dist.mjs  static server with SPA fallback for the web export
 e2e/smoke.mjs           Playwright smoke test of the full flow
+e2e/demo.mjs            walk through the public web demo
 e2e/film.mjs            Playwright walk through "Your shots" with a real video
 e2e/film-taps.mjs       the same screens under double taps and impatient ones
 e2e/film-calls.mjs      the same, with shots the app calls itself (stand-in for the ball detector)
@@ -77,6 +78,21 @@ PORT=8001 MOCK_PLAN=free node scripts/mock-api.mjs # free plan: locked cards, tr
 The mock keeps everything in memory, makes the preview ready after ~1.5 s and finishes analysis after ~8 s
 (`MOCK_PREVIEW_MS`, `MOCK_ANALYZE_MS`). `GET /__events` lists received analytics events. `MOCK_HISTORY=1` gives
 every new account three weeks of finished sessions, so Today, Progress and the recap have something to show.
+
+## Public web demo
+
+```bash
+npm run export:demo                                        # into dist-demo/
+node scripts/serve-dist.mjs dist-demo 8081 /All-Net-AI     # http://localhost:8081/All-Net-AI/
+```
+
+Only the sample session, with a line above every screen that says the data is made up. No server, no accounts, and no way to
+add a video, because browsers do not find or call shots (`src/lib/demo.ts`). The build ignores `.env` files and stops if it
+holds a key, the feedback address, or a picture or clip that is not the app's own.
+
+`.github/workflows/web-demo.yml` puts it on GitHub Pages at `https://sherap24.github.io/All-Net-AI/`, only when started by
+hand. For another host, build it for the top of a site with `node scripts/build-demo.mjs /`; unknown paths must answer with
+`index.html`, and the host must answer byte ranges or Safari will not play the clips.
 
 ## Checks
 

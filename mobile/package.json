@@ -48,6 +48,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "export:web": "expo export -p web",
+    "export:demo": "node scripts/build-demo.mjs",
     "mock-api": "node scripts/mock-api.mjs",
     "serve:web": "node scripts/serve-dist.mjs",
     "smoke": "node e2e/smoke.mjs",
