@@ -1,6 +1,7 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import { ACCOUNTS } from '../src/api/config';
+import { DEMO } from '../src/lib/demo';
 import { SENDS_ITSELF } from '../src/lib/feedback';
 import { Screen } from '../src/components/ui';
 import { colors, font, space } from '../src/theme';
@@ -115,11 +116,25 @@ const PHONE_ONLY: Array<[string, string[]]> = [
   ]],
 ];
 
+/** The web demo: the sample is all there is. */
+const DEMO_ONLY: Array<[string, string[]]> = [
+  ['In short', [
+    'This is a demo of Airball. It has no accounts, and we receive nothing from it. You cannot add a video here.',
+  ]],
+  ['The sample session', [
+    'The player, the court, the shots and the numbers are made up. No video is analyzed.',
+    'The calls you make are saved in this browser only. "Start the sample over" clears them, and so does clearing this site\'s data.',
+  ]],
+  ['No ads and no trackers', [
+    'The demo shows no ads and has no analytics. As with any website, the company that hosts it can see your internet address.',
+  ]],
+];
+
 export default function Privacy() {
   return (
     <Screen testID="screen-privacy" edges={['bottom']}>
-      <Text style={[font.h1, { marginBottom: space.lg }]}>Privacy & beta terms</Text>
-      {(ACCOUNTS ? WITH_ACCOUNTS : PHONE_ONLY).map(([h, paragraphs]) => (
+      <Text style={[font.h1, { marginBottom: space.lg }]}>{DEMO ? 'Privacy' : 'Privacy & beta terms'}</Text>
+      {(DEMO ? DEMO_ONLY : ACCOUNTS ? WITH_ACCOUNTS : PHONE_ONLY).map(([h, paragraphs]) => (
         <View key={h} style={{ marginBottom: space.lg }}>
           <Text accessibilityRole="header" style={[font.h3, { marginBottom: 4 }]}>{h}</Text>
           {paragraphs.map((p) => (

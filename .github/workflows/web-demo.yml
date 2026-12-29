@@ -1,0 +1,40 @@
+# Puts the web demo (sample data only) on GitHub Pages. It runs only when someone starts it by hand, never on a push.
+# First time: Settings > Pages > Source: GitHub Actions. To take the demo down: Settings > Pages > Unpublish site.
+name: web demo
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: pages
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      # Also stops here if anything but the app and its drawn sample is in the build.
+      - run: npm run export:demo
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: mobile/dist-demo
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

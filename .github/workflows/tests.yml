@@ -60,6 +60,12 @@ jobs:
             curl -sSf --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null "$url"
           done
           npm run smoke
+      - name: Build the public web demo and walk through it
+        run: |
+          npm run export:demo
+          node scripts/serve-dist.mjs dist-demo 8082 /All-Net-AI &
+          curl -sSf --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://localhost:8082/All-Net-AI/
+          APP_URL=http://localhost:8082/All-Net-AI node e2e/demo.mjs
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

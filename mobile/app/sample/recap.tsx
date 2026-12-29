@@ -1,11 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { SessionDetail } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
 import { RecapHero } from '../../src/components/recap/RecapHero';
 import { ShotMark } from '../../src/components/score/ShotMarks';
 import { Button, ErrorBanner, IconButton, Loading, Screen, SectionTitle } from '../../src/components/ui';
+import { CODE_URL, DEMO, HERE } from '../../src/lib/demo';
 import { confirmAsync } from '../../src/lib/dialogs';
 import { needsCall } from '../../src/lib/shots';
 import { useOnFocus } from '../../src/lib/useOnFocus';
@@ -48,13 +49,15 @@ export default function SampleRecap() {
   if (!s) return <Screen testID="recap-loading">{error ? <ErrorBanner message={error} /> : <Loading />}</Screen>;
   const pending = needsCall(s.shots).length;
   const yours = s.shots.filter((x) => x.correction).length;
-  const own = { testID: 'recap-own', title: 'Record your own session', onPress: () => router.push(token ? '/new' : '/film') };
+  const own = DEMO
+    ? { testID: 'recap-code', title: 'See the code on GitHub', onPress: () => void Linking.openURL(CODE_URL) }
+    : { testID: 'recap-own', title: 'Record your own session', onPress: () => router.push(token ? '/new' : '/film') };
   return (
     <Screen testID="screen-recap" edges={['top', 'bottom']}>
       <View style={styles.bar}>
         <View style={{ flex: 1 }}>
           <Text style={font.h3} accessibilityRole="header">Sample session</Text>
-          <Text style={font.small}>{s.shots.length} shots · made-up, only on this phone</Text>
+          <Text style={font.small}>{s.shots.length} shots · made-up, only {HERE}</Text>
         </View>
         <IconButton testID="recap-close" icon="close" accessibilityLabel="Back to the sample" onPress={() => router.dismissTo('/sample')} />
       </View>

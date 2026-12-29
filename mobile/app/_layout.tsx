@@ -10,6 +10,8 @@ import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ACCOUNTS } from '../src/api/config';
 import { AuthProvider, useAuth } from '../src/auth/AuthContext';
+import { DemoBar } from '../src/components/DemoBar';
+import { DEMO } from '../src/lib/demo';
 import { colors, text } from '../src/theme';
 
 const theme = {
@@ -64,7 +66,9 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       </Stack.Protected>
       <Stack.Screen name="sample" options={{ headerShown: false }} />
-      <Stack.Screen name="film" options={{ headerShown: false }} />
+      <Stack.Protected guard={!DEMO}>
+        <Stack.Screen name="film" options={{ headerShown: false }} />
+      </Stack.Protected>
       <Stack.Protected guard={ACCOUNTS}>
         <Stack.Screen name="server" options={{ title: 'Server' }} />
       </Stack.Protected>
@@ -79,6 +83,7 @@ export default function RootLayout() {
       <ThemeProvider value={theme}>
         <AuthProvider>
           <StatusBar style="light" />
+          {DEMO ? <DemoBar /> : null}
           <RootNavigator />
         </AuthProvider>
       </ThemeProvider>
