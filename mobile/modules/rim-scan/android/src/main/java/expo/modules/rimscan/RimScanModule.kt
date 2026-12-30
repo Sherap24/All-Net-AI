@@ -1,12 +1,13 @@
 package expo.modules.rimscan
 
+import android.os.Build
 import android.util.Base64
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Reads a video on the phone: small grey pictures of one area for src/film/scan.ts, and where the ball is for src/film/look.ts. */
+/** Saves clips, and reads a video on the phone: small grey pictures of one area for src/film/scan.ts, and where the ball is for src/film/look.ts. */
 class RimScanModule : Module() {
   private val readers = ConcurrentHashMap<Int, AreaReader>()
   private val finders = ConcurrentHashMap<Int, BallFinder>()
@@ -66,6 +67,18 @@ class RimScanModule : Module() {
     /** The detector takes a lot of memory, so it is only kept while shots are being called. */
     AsyncFunction("closeBallModel") {
       dropModel()
+    }
+
+    /** Older versions of Android need permission to touch the gallery, which this app does not ask for. */
+    Function("canSaveClips") {
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+    }
+
+    /** `from` and `to` in seconds. `slower` 4 plays at a quarter of the speed. */
+    AsyncFunction("saveClip") { path: String, from: Double, to: Double, slower: Double, name: String ->
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) throw IllegalStateException("Needs Android 10")
+      val resolver = appContext.reactContext?.contentResolver ?: throw IllegalStateException("The app is closing")
+      ClipSaver.save(resolver, path, (from * 1e6).toLong(), (to * 1e6).toLong(), slower, name)
     }
 
     OnDestroy {

@@ -18,8 +18,8 @@ app/                    expo-router routes
 src/api/                typed client (types.ts mirrors API.md), upload with progress, media URL resolving
 src/auth/               auth context, token storage (SecureStore on native, localStorage on web)
 src/sample/             the sample's shots, clips and calls, kept only on this phone
-src/film/               the player's own videos: rules (model.ts), finding shots (scan.ts), make or miss (look.ts, judge.ts), private storage (store.ts)
-modules/rim-scan/       Android module that reads the area around the rim from a video and runs the ball detector on it
+src/film/               the player's own videos: rules (model.ts), progress and spreadsheet (progress.ts), clips for the gallery (clips.ts), finding shots (scan.ts), make or miss (look.ts, judge.ts), private storage (store.ts)
+modules/rim-scan/       Android module that saves clips to the gallery, reads the area around the rim from a video and runs the ball detector on it
 src/components/         UI kit, score/ (goal ring, shot marks, days, motion), review/ (film review), recap/, capture/, session row, shot row/review sheet, hoop editor, line chart
 src/lib/                formatting, dialogs/share, video picking, polling hooks, days, streak and rest-day rules (streak.ts)
 scripts/mock-api.mjs    dependency-free mock of the API for UI work

@@ -1,0 +1,48 @@
+appId: com.airballhoops.app
+---
+# Deletes the newest video but not its results, and leaves the list as it was. The numbers count in Progress.
+- tapOn:
+    id: "film-row-0"
+- scrollUntilVisible:
+    element:
+      id: "recap-free-up"
+- tapOn:
+    id: "recap-free-up"
+- extendedWaitUntil:
+    visible: "(?i)delete video"
+    timeout: 15000
+- tapOn: "(?i)delete video"
+- extendedWaitUntil:
+    visible:
+      id: "recap-freed"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "recap-kind-three"
+- tapOn:
+    id: "recap-kind-three"
+- scrollUntilVisible:
+    element:
+      id: "recap-close"
+    direction: UP
+- tapOn:
+    id: "recap-close"
+- extendedWaitUntil:
+    visible: "(?s).*video deleted.*"
+    timeout: 15000
+- tapOn:
+    id: "film-progress"
+- extendedWaitUntil:
+    visible: "1 of 2 judged shots went in"
+    timeout: 15000
+- tapOn:
+    id: "progress-kind-three"
+- extendedWaitUntil:
+    visible: "0 of 1 judged shot went in"
+    timeout: 15000
+- tapOn:
+    id: "progress-close"
+- extendedWaitUntil:
+    visible:
+      id: "film-row-0"
+    timeout: 15000

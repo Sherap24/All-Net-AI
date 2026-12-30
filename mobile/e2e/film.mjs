@@ -195,9 +195,37 @@ try {
   await pic('11-misses');
   await id('film-back').click();
   await id('screen-film-recap').waitFor();
+
+  // What was shot, a note, and the results without the video.
+  await id('recap-kind-three').click();
+  await id('recap-note').fill('Left, "tired" legs');
+  await page.waitForTimeout(700);
+  await id('recap-free-up').click();
+  await id('recap-freed').waitFor();
+  assert.equal(await id('recap-whole').count() + await id('recap-watch-made').count(), 0);
+  assert.equal(await id('recap-note').inputValue(), 'Left, "tired" legs');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(SHOTS, '12-recap-freed.png') });
   await id('recap-close').click();
   await page.waitForTimeout(500);
-  await pic('12-list');
+  await pic('13-list');
+
+  // All sessions together, and every shot as a spreadsheet.
+  const makes = total - misses;
+  await id('film-progress').click();
+  assert.match(await text('progress-tally'), new RegExp(`${makes} of ${total} judged`));
+  await id('progress-kind-three').click();
+  assert.match(await text('progress-tally'), new RegExp(`${makes} of ${total} judged`));
+  await pic('14-progress');
+  const sheet = page.waitForEvent('download');
+  await id('progress-export').click();
+  const csv = fs.readFileSync(await (await sheet).path(), 'utf8');
+  assert.equal(csv.trim().split('\r\n').length, total + 1);
+  assert.match(csv, /Threes,"Left, ""tired"" legs",1,[\d.]+,Miss/);
+  await id('progress-close').click();
+  // The results open again, and the screens that need the video lead back to them.
+  await id('film-row-0').click();
+  await id('recap-freed').waitFor();
   // Complaints only browsers have: a pause or a closed screen that overtakes a play, and headless Chromium refusing to keep the screen on.
   assert.deepEqual(errors.filter((e) => !/interrupted (by a call to pause|because the media was removed)|wake lock/i.test(e)), []);
   console.log('FILM OK');

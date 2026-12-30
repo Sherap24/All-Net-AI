@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PickedVideo } from '../../api/types';
 import { canCall } from '../../film/balls';
-import { type Mark, tally, tallyLine, toCall } from '../../film/model';
+import { kindLabel, type Mark, tally, tallyLine, toCall } from '../../film/model';
+import { progress } from '../../film/progress';
 import { type Film, films } from '../../film/store';
-import { fmtDate, fmtDateTime, fmtDuration } from '../../lib/format';
+import { fmtBytes, fmtDate, fmtDateTime, fmtDuration } from '../../lib/format';
 import { CaptureError, pickFromLibrary, recoverPendingVideo, takeRecoveredVideo } from '../../lib/pickVideo';
 import { useOnFocus } from '../../lib/useOnFocus';
 import { colors, display, font, space, text, tnum } from '../../theme';
@@ -15,12 +16,13 @@ import { ShotStrip } from '../score/ShotMarks';
 import { SetupTips } from '../SetupTips';
 import { Button, ErrorBanner, type IconName, Loading } from '../ui';
 
-const size = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`);
+const size = (f: Film) => (f.freed ? 'video deleted' : fmtBytes(f.bytes));
 const day = (iso: string) => (new Date(iso).toDateString() === new Date().toDateString() ? 'Today' : fmtDate(iso));
 const tape = (marks: Mark[]) => marks.map((m) => m.call ?? ('open' as const));
 
 /** Straight to what is next for a video: calling its shots, its recap, or marking shots by hand. */
 function open(f: Film) {
+  if (f.freed) return router.navigate(`/film/${f.id}/recap`);
   const { called, waiting } = tally(f.marks);
   // Found before the app could call shots, or left halfway.
   if (canCall && f.rim && f.marks.some(toCall)) return router.navigate(`/film/${f.id}/find`);
@@ -81,6 +83,7 @@ export function FilmHome({ onClose }: { /** Leave out where there is nothing to 
     });
   }, [add]);
 
+  const total = useMemo(() => (list ? progress(list) : null), [list]);
   const web = Platform.OS === 'web';
   const width = Math.min(win.width - insets.left - insets.right, 520);
 
@@ -116,6 +119,7 @@ export function FilmHome({ onClose }: { /** Leave out where there is nothing to 
             <SetupTips testID="film-tips" title="Before you film" />
           </View>
         ) : null}
+        {total?.called ? <Total made={total.made} called={total.called} /> : null}
         {list?.map((f, i) => (i === 0 ? <Latest key={f.id} f={f} width={width - 40} height={148 * (width / 390)} /> : <Row key={f.id} f={f} index={i} />))}
         {list ? (
           <View style={styles.send}>
@@ -150,6 +154,26 @@ function Action({ testID, title, icon, main, busy, disabled, onPress }: { testID
   );
 }
 
+/** Every session together, and the way to how it changed over time. */
+function Total({ made, called }: { made: number; called: number }) {
+  return (
+    <Pressable
+      testID="film-progress"
+      accessibilityRole="button"
+      accessibilityLabel={`Your progress. ${made} of ${called} in all`}
+      onPress={() => router.navigate('/film/progress')}
+      style={({ pressed }) => [styles.total, pressed && { backgroundColor: colors.surface }]}
+    >
+      <View style={{ flex: 1 }}>
+        <Text style={styles.day}>Your progress</Text>
+        <Text style={font.small}>{made} of {called} in all</Text>
+      </View>
+      <Text style={styles.tally} maxFontSizeMultiplier={1.2}>{Math.round((100 * made) / called)}%</Text>
+      <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+    </Pressable>
+  );
+}
+
 /** The newest video, big: how it went, or what is still to do. */
 function Latest({ f, width, height }: { f: Film; width: number; height: number }) {
   const { made, called, waiting } = tally(f.marks);
@@ -169,7 +193,7 @@ function Latest({ f, width, height }: { f: Film; width: number; height: number }
           ) : (
             <Text style={[styles.of, { marginLeft: 0 }]} maxFontSizeMultiplier={1.3}>{waiting ? `${waiting} to call` : 'No shots yet'}</Text>
           )}
-          <Text style={styles.when} maxFontSizeMultiplier={1.3}>{day(f.createdAt)}, {fmtDuration(f.durationS)}{'\n'}{size(f.bytes)}</Text>
+          <Text style={styles.when} maxFontSizeMultiplier={1.3}>{day(f.createdAt)}, {fmtDuration(f.durationS)}{'\n'}{f.kind ? `${kindLabel(f.kind)}, ` : ''}{size(f)}</Text>
         </View>
       </View>
       {f.marks.length ? (
@@ -194,7 +218,8 @@ function Row({ f, index }: { f: Film; index: number }) {
     >
       <View style={{ width: 104 }}>
         <Text style={styles.day}>{day(f.createdAt)}</Text>
-        <Text style={font.small}>{fmtDuration(f.durationS)}, {size(f.bytes)}</Text>
+        <Text style={font.small}>{fmtDuration(f.durationS)}, {size(f)}</Text>
+        {f.kind ? <Text style={font.small}>{kindLabel(f.kind)}</Text> : null}
       </View>
       <View style={{ flex: 1 }}>{f.marks.length ? <ShotStrip marks={tape(f.marks)} size={8} gap={3} /> : null}</View>
       <Text style={called ? styles.tally : font.small} maxFontSizeMultiplier={1.2}>{called ? `${made}/${called}` : waiting ? `${waiting} to call` : 'No shots yet'}</Text>
@@ -216,6 +241,7 @@ const styles = StyleSheet.create({
   of: { fontFamily: text.semibold, fontSize: 18, lineHeight: 24, color: colors.text, marginLeft: 8, marginBottom: 4 },
   when: { fontFamily: text.medium, fontSize: 13, lineHeight: 18, color: colors.text, textAlign: 'right' },
   send: { marginTop: space.lg, paddingTop: space.lg, borderTopWidth: 1, borderColor: colors.border },
+  total: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 68, marginTop: space.lg, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.lg, minHeight: 68, borderTopWidth: 1, borderColor: colors.border },
   day: { fontFamily: text.semibold, fontSize: 15, color: colors.text },
   tally: { fontFamily: display.num, fontSize: 26, lineHeight: 30, minWidth: 64, textAlign: 'right', color: colors.text, ...tnum },

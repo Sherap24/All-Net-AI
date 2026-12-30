@@ -1,23 +1,41 @@
 import { router } from 'expo-router';
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { type Call, isChanged, tally, tallyLine, whoCalled } from '../../film/model';
+import { canSaveClips, saveClip } from '../../film/clips';
+import { type Call, type FilmMeta, isChanged, tally, tallyLine, whoCalled } from '../../film/model';
 import type { Film } from '../../film/store';
-import { fmtDate, fmtDuration } from '../../lib/format';
+import { fmtBytes, fmtDate, fmtDuration } from '../../lib/format';
 import { bestRun, halves } from '../../lib/recap';
 import { colors, display, font, space, text, tnum } from '../../theme';
 import { Actions, type DockAction } from '../Actions';
 import { useCountUp } from '../score/motion';
 import { MarkLegend, ShotMark, ShotStrip } from '../score/ShotMarks';
+import { ErrorBanner } from '../ui';
 import { ChangedMark, IconButton, TextButton } from './parts';
+import { SessionNotes } from './SessionNotes';
 
 const WORD = { made: ['make', 'makes'], missed: ['miss', 'misses'] } as const;
 const COLUMNS = 6;
 const GAP = 3;
 
 /** How a filmed session went, who made the calls, and the way back into every shot. */
-export function FilmRecap({ film, onClose, onDelete }: { film: Film; onClose: () => void; onDelete: () => void }) {
+export function FilmRecap({
+  film,
+  change,
+  error,
+  onClose,
+  onDelete,
+  onFreeUp,
+}: {
+  film: Film;
+  change: (c: Partial<FilmMeta>) => Promise<boolean>;
+  error: string | null;
+  onClose: () => void;
+  onDelete: () => void;
+  /** Delete only the video. */
+  onFreeUp: () => void;
+}) {
   const win = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { marks } = film;
@@ -38,11 +56,31 @@ export function FilmRecap({ film, onClose, onDelete }: { film: Film; onClose: ()
   const whole: DockAction = { testID: 'recap-whole', title: 'Watch the whole video', onPress: () => router.navigate(`/film/${film.id}`) };
   const actions = [rest, watch('missed'), watch('made')].filter((a): a is DockAction => a !== null);
   const [primary, secondary] = actions.length ? actions : [whole];
+  const makes = marks.filter((m) => m.call === 'made');
+  const saving = useRef(false);
+  const [saved, setSaved] = useState<string | null>(null);
+  const saveMakes = async () => {
+    if (saving.current) return;
+    saving.current = true;
+    let n = 0;
+    try {
+      for (const m of makes) {
+        setSaved(`Saving ${n + 1} of ${makes.length}`);
+        await saveClip(film, m, 1);
+        n++;
+      }
+      setSaved(`${n} ${n === 1 ? 'clip is' : 'clips are'} in your gallery`);
+    } catch {
+      setSaved(`Saved ${n} of ${makes.length}. Free up some space and try again.`);
+    } finally {
+      saving.current = false;
+    }
+  };
   const facts = [...(parts ? [[`${parts[0].made} of ${parts[0].judged}`, 'First half'], [`${parts[1].made} of ${parts[1].judged}`, 'Second half']] : []), ...(called ? [[String(bestRun(marks.map((m) => m.call))), 'Best run of makes']] : [])];
   const cell = Math.floor((width - 40 - GAP * (COLUMNS - 1)) / COLUMNS);
 
   return (
-    <ScrollView testID="screen-film-recap" style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ alignItems: 'center', paddingTop: insets.top, paddingBottom: insets.bottom + space.xl }}>
+    <ScrollView testID="screen-film-recap" style={{ flex: 1, backgroundColor: colors.bg }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ alignItems: 'center', paddingTop: insets.top, paddingBottom: insets.bottom + space.xl }}>
       <View style={{ width, paddingHorizontal: 20 }}>
         <View style={styles.head}>
           <Text style={styles.when} testID="recap-when">{fmtDate(film.createdAt)}, {fmtDuration(film.durationS)}</Text>
@@ -80,9 +118,11 @@ export function FilmRecap({ film, onClose, onDelete }: { film: Film; onClose: ()
             ))}
           </View>
         ) : null}
-        <View style={{ marginTop: space.xl }}>
-          <Actions primary={primary} secondary={secondary} />
-        </View>
+        {film.freed ? null : (
+          <View style={{ marginTop: space.xl }}>
+            <Actions primary={primary} secondary={secondary} />
+          </View>
+        )}
         <View style={styles.grid}>
           {marks.map((m, i) => (
             <Pressable
@@ -90,6 +130,7 @@ export function FilmRecap({ film, onClose, onDelete }: { film: Film; onClose: ()
               testID={`recap-shot-${i + 1}`}
               accessibilityRole="button"
               accessibilityLabel={`Shot ${i + 1}, ${m.call ? WORD[m.call][0] : 'no call yet'}${isChanged(m) ? ', changed by you' : ''}`}
+              disabled={film.freed}
               onPress={() => router.navigate(`/film/${film.id}?close=1&shot=${m.id}`)}
               style={({ pressed }) => [styles.cell, { width: cell }, pressed && { backgroundColor: colors.surfaceAlt }]}
             >
@@ -99,11 +140,20 @@ export function FilmRecap({ film, onClose, onDelete }: { film: Film; onClose: ()
             </Pressable>
           ))}
         </View>
-        {primary === whole ? null : (
+        {film.freed ? (
+          <Text style={[font.small, { marginTop: space.md }]} testID="recap-freed">You deleted this video and kept its results.</Text>
+        ) : (
           <View style={{ alignItems: 'flex-start', marginLeft: -8, marginTop: space.sm }}>
-            <TextButton testID="recap-whole" title={whole.title} onPress={whole.onPress} />
+            {primary === whole ? null : <TextButton testID="recap-whole" title={whole.title} onPress={whole.onPress} />}
+            {canSaveClips && makes.length ? <TextButton testID="recap-save-makes" title={makes.length === 1 ? 'Save the make to your gallery' : `Save the ${makes.length} makes to your gallery`} onPress={() => void saveMakes()} /> : null}
+            {saved ? <Text style={[font.small, { marginLeft: 8 }]} accessibilityLiveRegion="polite" testID="recap-saved">{saved}</Text> : null}
+            {called ? <TextButton testID="recap-free-up" title={`Delete the video, keep the results (${fmtBytes(film.bytes)})`} onPress={onFreeUp} /> : null}
           </View>
         )}
+        <View style={{ marginTop: space.lg, paddingTop: space.lg, borderTopWidth: 1, borderColor: colors.border }}>
+          <ErrorBanner message={error} testID="recap-error" />
+          <SessionNotes film={film} change={change} />
+        </View>
       </View>
     </ScrollView>
   );

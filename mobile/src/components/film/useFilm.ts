@@ -19,14 +19,13 @@ export function useFilm(id: string) {
     };
   }, []);
   // Again on coming back: a shot may have been called on another screen.
-  useOnFocus(
-    useCallback(async () => {
-      const f = await films.get(id).catch(() => null);
-      if (!live.current) return;
-      if (f) setFilm(f);
-      else setMissing(true);
-    }, [id]),
-  );
+  const load = useCallback(async () => {
+    const f = await films.get(id).catch(() => null);
+    if (!live.current) return;
+    if (f) setFilm(f);
+    else setMissing(true);
+  }, [id]);
+  useOnFocus(load);
   /** Shows the change at once, then saves it. */
   const change = useCallback(
     async (c: Partial<FilmMeta>) => {
@@ -42,7 +41,7 @@ export function useFilm(id: string) {
     },
     [id],
   );
-  return { film, missing, error, change };
+  return { film, missing, error, change, reload: load };
 }
 
 /** A silent player for the video. The first time it loads, the video's own details are read and kept. */

@@ -97,6 +97,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Install ffprobe, which checks the clips the app saves
+        run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
       - name: Install Maestro
         env:
           VERSION: "2.13.0"

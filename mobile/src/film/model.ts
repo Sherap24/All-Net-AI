@@ -26,6 +26,18 @@ export interface Rim {
   r: number;
 }
 
+/** What the player was shooting. One per session. */
+export type Kind = 'free' | 'close' | 'mid' | 'three' | 'mixed';
+export const KINDS: Array<{ value: Kind; label: string }> = [
+  { value: 'free', label: 'Free throws' },
+  { value: 'close', label: 'Close range' },
+  { value: 'mid', label: 'Mid-range' },
+  { value: 'three', label: 'Threes' },
+  { value: 'mixed', label: 'Mixed' },
+];
+export const kindLabel = (k: Kind | null): string | null => KINDS.find((x) => x.value === k)?.label ?? null;
+export const MAX_SESSION_NOTE = 200;
+
 export interface FilmMeta {
   createdAt: string;
   source: 'camera' | 'library';
@@ -43,6 +55,10 @@ export interface FilmMeta {
   marks: Mark[];
   /** Shots the app had called and the player took out. They count as changes too. */
   removed: Mark[];
+  kind: Kind | null;
+  note: string;
+  /** The player deleted the video to free up space and kept the results. */
+  freed: boolean;
 }
 
 export interface Size {
@@ -62,6 +78,9 @@ export const newMeta = (createdAt: string, source: FilmMeta['source']): FilmMeta
   searched: false,
   marks: [],
   removed: [],
+  kind: null,
+  note: '',
+  freed: false,
 });
 
 const positive = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
@@ -115,6 +134,9 @@ export function parseMeta(raw: string | null, fallbackDate: string): FilmMeta {
   out.searched = d.searched === true;
   out.marks = parseMarks(d.marks);
   out.removed = parseMarks(d.removed);
+  out.kind = KINDS.find((k) => k.value === d.kind)?.value ?? null;
+  out.note = typeof d.note === 'string' ? d.note.slice(0, MAX_SESSION_NOTE) : '';
+  out.freed = d.freed === true;
   return out;
 }
 
@@ -180,6 +202,12 @@ export function tally(marks: Mark[]) {
 /** The part of the video to replay for a shot. People tap a moment after the ball is through or off. */
 export function shotWindow(t: number, durationS: number): { start: number; end: number } {
   return { start: Math.max(0, t - 3), end: Math.min(durationS > 0 ? durationS : t + 0.7, t + 0.7) };
+}
+
+/** The part to save as a clip: the same, and a second longer, so it does not stop on the rim. */
+export function clipWindow(t: number, durationS: number): { start: number; end: number } {
+  const { start, end } = shotWindow(t, durationS);
+  return { start, end: durationS > 0 ? Math.min(durationS, end + 1) : end + 1 };
 }
 
 /** The next shot without a call: later ones first, then any left earlier. Null when all are called. */

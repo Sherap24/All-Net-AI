@@ -1,0 +1,37 @@
+appId: com.airballhoops.app
+---
+# From the recap: the make at normal speed, then the same shot at a quarter of the speed.
+- scrollUntilVisible:
+    element:
+      id: "recap-save-makes"
+- tapOn:
+    id: "recap-save-makes"
+- extendedWaitUntil:
+    visible: "1 clip is in your gallery"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "recap-shot-1"
+    direction: UP
+- tapOn:
+    id: "recap-shot-1"
+- extendedWaitUntil:
+    visible: "Make at .*"
+    timeout: 15000
+- tapOn:
+    id: "film-speed-1-4"
+- tapOn:
+    id: "film-save-clip"
+- extendedWaitUntil:
+    visible: "Clip saved to your gallery, at 1/4 speed"
+    timeout: 20000
+- tapOn:
+    id: "film-back"
+- extendedWaitUntil:
+    visible:
+      id: "film-recap-tally"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "recap-close"
+    direction: UP

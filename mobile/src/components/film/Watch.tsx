@@ -4,6 +4,7 @@ import * as Haptics from 'expo-haptics';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { canSaveClips, saveClip } from '../../film/clips';
 import { addMark, type Call, clock, type FilmMeta, isChanged, type Mark, neighbour, nextWaiting, removeMark, setCall, shotWindow, type Speed, speedsFor, tally, tallyLine } from '../../film/model';
 import type { Film } from '../../film/store';
 import { fmtDate } from '../../lib/format';
@@ -142,6 +143,12 @@ export function Watch({
     setShotId(null);
   }, []);
 
+  /** Stops, also when the shot was just being repeated. Otherwise the next tap on Play would do nothing. */
+  const halt = () => {
+    setTurning(false);
+    player.pause();
+  };
+
   const toggle = () => {
     if (player.playing || turning) {
       setTurning(false);
@@ -189,7 +196,7 @@ export function Watch({
     const n = going ? nextWaiting(next.marks, shot.t) : null;
     if (going) rest();
     if (n) open(n, true);
-    else if (going) player.pause();
+    else if (going) halt();
     const saved = await change({ marks: next.marks });
     if (!saved) setUndo(null);
     else if (going && !n) onRecap();
@@ -203,17 +210,37 @@ export function Watch({
     if (n) open(n, true);
     else {
       setShotId(null);
-      if (shot.call === null) player.pause();
+      if (shot.call === null) halt();
     }
     const saved = await change({ marks: left, removed });
     if (saved && shot.call === null && !n && left.length) onRecap();
+  };
+
+  /** Saves the shot at the speed it is playing at. `saved` is what to say about it. */
+  const [saved, setSaved] = useState<string | null>(null);
+  const saving = useRef(false);
+  useEffect(() => setSaved(null), [shotId, rate]);
+  const save = async (m: Mark) => {
+    if (saving.current) return;
+    saving.current = true;
+    setUndo(null);
+    setSaved('Saving the clip');
+    const speed = speeds.find((s) => s.rate === rate);
+    try {
+      await saveClip(film, m, rate);
+      setSaved(`Clip saved to your gallery${rate === 1 || !speed ? '' : `, at ${speed.label} speed`}`);
+    } catch {
+      setSaved('The clip could not be saved. Free up some space and try again.');
+    } finally {
+      saving.current = false;
+    }
   };
 
   const { shots, waiting, called } = tally(marks);
   const wide = win.width > win.height;
   /** Waiting for a call, as opposed to watching the whole video or a shot that has one. */
   const asking = shot !== null && shot.call === null;
-  const note = error ?? undo?.said ?? null;
+  const note = error ?? undo?.said ?? saved;
   const line = note ?? (shot?.call ? `${SAID[shot.call]} at ${clock(shot.t)}${isChanged(shot) ? `, app said ${SAID[shot.app as Call].toLowerCase()}` : ', on repeat'}` : shots ? 'Tap when a shot lands' : 'Watch, and tap when a shot lands');
   const panelW = wide ? Math.min(400, Math.max(330, win.width * 0.45)) : Math.min(win.width, 520);
   const [headH, setHeadH] = useState(84);
@@ -231,7 +258,10 @@ export function Watch({
       {!shot ? (
         <IconButton testID="film-delete" icon="trash-outline" label="Delete this video" onPress={onDelete} />
       ) : asking ? null : (
-        <IconButton testID="film-remove-shot" icon="trash-outline" label="Not a shot, remove it" onPress={() => void removeShot()} />
+        <>
+          {canSaveClips ? <IconButton testID="film-save-clip" icon="download-outline" label="Save this shot to your gallery, at this speed" onPress={() => void save(shot)} /> : null}
+          <IconButton testID="film-remove-shot" icon="trash-outline" label="Not a shot, remove it" onPress={() => void removeShot()} />
+        </>
       )}
     </View>
   );
